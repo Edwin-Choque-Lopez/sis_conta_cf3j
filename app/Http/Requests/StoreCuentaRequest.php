@@ -13,6 +13,12 @@ class StoreCuentaRequest extends FormRequest
 {
     use NormalizaTextos;
 
+    // Largo máximo del nombre de la cuenta
+    public const MAX_NOMBRE = 100;
+
+    // Largo máximo de la descripción de uso
+    public const MAX_DESCRIPCION = 250;
+
     // El permiso ya lo valida el middleware del controlador
     public function authorize(): bool
     {
@@ -34,9 +40,9 @@ class StoreCuentaRequest extends FormRequest
     {
         return [
             'cuenta_padre_id' => ['required', 'integer', 'exists:plan_cuentas,id'],
-            'nombre_cuenta' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_GENERAL,
+            'nombre_cuenta' => ['required', 'string', 'max:'.self::MAX_NOMBRE, 'regex:'.self::NOMBRE_GENERAL,
                 Rule::unique('plan_cuentas', 'nombre_cuenta')->where('cuenta_padre_id', $this->integer('cuenta_padre_id'))],
-            'descripcion_uso' => ['nullable', 'string', 'max:500'],
+            'descripcion_uso' => ['nullable', 'string', 'max:'.self::MAX_DESCRIPCION, 'regex:'.self::TEXTO_DESCRIPTIVO],
         ];
     }
 
@@ -45,6 +51,7 @@ class StoreCuentaRequest extends FormRequest
     {
         return [
             'nombre_cuenta.regex' => 'El nombre solo puede contener letras, números, espacios y los signos . , - ( ) " / &',
+            'descripcion_uso.regex' => 'La descripción solo puede contener letras, números, espacios y los signos . , ; : - ( ) " \' / & % ¿ ? ¡ !',
             'nombre_cuenta.unique' => 'Ya existe una subcuenta con este nombre en la misma cuenta padre.',
         ];
     }

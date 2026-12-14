@@ -33,9 +33,9 @@ class UpdateCuentaRequest extends FormRequest
         $cuenta = $this->route('cuenta');
 
         return [
-            'nombre_cuenta' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_GENERAL,
+            'nombre_cuenta' => ['required', 'string', 'max:'.StoreCuentaRequest::MAX_NOMBRE, 'regex:'.self::NOMBRE_GENERAL,
                 Rule::unique('plan_cuentas', 'nombre_cuenta')->where('cuenta_padre_id', $cuenta?->cuenta_padre_id)->ignore($cuenta)],
-            'descripcion_uso' => ['nullable', 'string', 'max:500'],
+            'descripcion_uso' => ['nullable', 'string', 'max:'.StoreCuentaRequest::MAX_DESCRIPCION, 'regex:'.self::TEXTO_DESCRIPTIVO],
         ];
     }
 
@@ -44,6 +44,7 @@ class UpdateCuentaRequest extends FormRequest
     {
         return [
             'nombre_cuenta.regex' => 'El nombre solo puede contener letras, números, espacios y los signos . , - ( ) " / &',
+            'descripcion_uso.regex' => 'La descripción solo puede contener letras, números, espacios y los signos . , ; : - ( ) " \' / & % ¿ ? ¡ !',
             'nombre_cuenta.unique' => 'Ya existe otra cuenta con este nombre en la misma cuenta padre.',
         ];
     }

@@ -159,6 +159,48 @@ test('editar solo cambia el nombre y la descripción', function () {
         ->and($caja->padre->codigo_cuenta)->toBe('1010101');
 });
 
+test('el nombre admite hasta 100 caracteres y la descripción hasta 250', function () {
+    $padre = cuenta('1010101002');
+    $datos = fn (int $nombre, int $descripcion) => [
+        'cuenta_padre_id' => $padre->id,
+        'nombre_cuenta' => str_repeat('A', $nombre),
+        'descripcion_uso' => str_repeat('b', $descripcion),
+    ];
+
+    $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $datos(101, 251))
+        ->assertSessionHasErrors(['nombre_cuenta', 'descripcion_uso']);
+    $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $datos(100, 250))
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($this->admin)->put(route('plan_cuentas.update', cuenta('1010101001')), [
+        'nombre_cuenta' => str_repeat('A', 101), 'descripcion_uso' => str_repeat('b', 251),
+    ])->assertSessionHasErrors(['nombre_cuenta', 'descripcion_uso']);
+});
+
+test('el nombre y la descripción solo aceptan los caracteres permitidos', function () {
+    $padre = cuenta('1010101002');
+    $caja = cuenta('1010101001');
+
+    foreach (['CAJA @ CHICA', 'CAJA #2'] as $nombre) {
+        $this->actingAs($this->admin)
+            ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $padre->id, 'nombre_cuenta' => $nombre])
+            ->assertSessionHasErrors('nombre_cuenta');
+    }
+
+    foreach (['<script>alert(1)</script>', '=SUMA(A1)', 'correo@empresa.com'] as $descripcion) {
+        $this->actingAs($this->admin)
+            ->put(route('plan_cuentas.update', $caja), ['nombre_cuenta' => 'CAJA', 'descripcion_uso' => $descripcion])
+            ->assertSessionHasErrors('descripcion_uso');
+    }
+
+    $valida = 'Pagos de alquiler: oficina central (50%), ¿anual? ¡Revisar! "Contrato" 1/2 & más; otros.';
+    $this->actingAs($this->admin)
+        ->put(route('plan_cuentas.update', $caja), ['nombre_cuenta' => 'CAJA (M/N), "CENTRAL" & OTROS.', 'descripcion_uso' => $valida])
+        ->assertSessionHasNoErrors();
+
+    expect($caja->refresh()->descripcion_uso)->toBe($valida);
+});
+
 test('eliminar la única subcuenta devuelve el movimiento al padre', function () {
     $padre = cuenta('1010101002');
     $hija = crearSubcuenta($this, $padre);

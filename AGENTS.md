@@ -42,7 +42,9 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   1, +2, +2, +2, +3, +3, +3). Código, nivel y padre no se editan. `store` bloquea al padre con `lockForUpdate()`.
 - Solo las hojas aceptan movimiento (`acepta_movimiento` lo mantiene el controlador).
 - Se elimina solo sin subcuentas ni movimientos; si no, se desactiva (en cascada). Para activar, el padre debe estar activo.
-- El nombre se guarda en mayúsculas, sin espacios sobrantes y no se repite entre cuentas hermanas.
+- El nombre se guarda en mayúsculas, sin espacios sobrantes y no se repite entre cuentas hermanas. Máximo 100 caracteres
+  (`StoreCuentaRequest::MAX_NOMBRE`) con `NOMBRE_GENERAL`; la descripción, máximo 250 (`MAX_DESCRIPCION`) con
+  `NormalizaTextos::TEXTO_DESCRIPTIVO` (letras, números, espacios y `. , ; : - ( ) " ' / & % ¿ ? ¡ !`). `CuentaForm` filtra en vivo.
 - Se exporta completo en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador`
   (permiso `plan_cuentas.exportar`). Los datos de la empresa de los reportes están en `config/empresa.php`.
   Los textos se exportan como texto (en CSV, con `'` delante de `= + - @`) para que Excel no los ejecute como fórmula.
