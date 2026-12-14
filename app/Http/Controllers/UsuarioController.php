@@ -103,6 +103,10 @@ class UsuarioController extends Controller implements HasMiddleware
 
     public function store(StoreUsuarioRequest $request): RedirectResponse
     {
+        if ($request->validated('rol') === Usuario::ROL_SUPER_ADMINISTRADOR) {
+            return back()->withErrors(['rol' => Usuario::ERROR_ROL_UNICO]);
+        }
+
         if (! $request->user()->puedeAsignarRol(Role::findByName($request->validated('rol')))) {
             return back()->withErrors(['rol' => self::ROL_NO_PERMITIDO]);
         }
@@ -168,6 +172,10 @@ class UsuarioController extends Controller implements HasMiddleware
 
         if ($cambiaRol && $usuario->esUltimoSuperAdministrador()) {
             return back()->withErrors(['rol' => 'Es el único SUPER ADMINISTRADOR activo: no se le puede quitar el rol.']);
+        }
+
+        if ($cambiaRol && $rolNuevo === Usuario::ROL_SUPER_ADMINISTRADOR) {
+            return back()->withErrors(['rol' => Usuario::ERROR_ROL_UNICO]);
         }
 
         if ($cambiaRol && ! $request->user()->puedeAsignarRol(Role::findByName($rolNuevo))) {
@@ -240,7 +248,7 @@ class UsuarioController extends Controller implements HasMiddleware
         return back();
     }
 
-    // Roles que el usuario actual puede asignar (nunca uno con permisos que él no tiene)
+    // Roles que el usuario actual puede asignar (nunca SUPER ADMINISTRADOR ni uno con permisos que él no tiene)
     private function rolesAsignables(Usuario $actual): Collection
     {
         return Role::query()

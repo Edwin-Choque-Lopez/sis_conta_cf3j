@@ -64,6 +64,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   pasa siempre): `Usuario::puedeAsignarRol()` al crear un usuario o cambiarle el rol, `Usuario::puedeAdministrar()`
   para editar, desactivar o restablecer la contraseña de otro usuario (o cambiar el estado de su empleado) y
   `StoreRolRequest::after()` para los permisos de un rol. El listado de usuarios envía `administrable` por fila.
+- El rol SUPER ADMINISTRADOR es **único**: solo lo tiene el usuario de `UsuariosSeeder` y nadie lo asigna, ni siquiera
+  otro súper administrador (`puedeAsignarRol()` lo rechaza siempre y el controlador responde `Usuario::ERROR_ROL_UNICO`).
 - Textos de personas: solo letras y espacios (`NormalizaTextos::SOLO_LETRAS`), nombres y apellidos máx. 35.
   CI: `NormalizaTextos::CI` (5–10 dígitos y complemento opcional `-1B`). Nombres de cuentas y razones
   sociales: `NormalizaTextos::NOMBRE_GENERAL`.

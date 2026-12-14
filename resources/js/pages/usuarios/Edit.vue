@@ -44,6 +44,8 @@ const guardar = () => form.transform((datos) => (props.puedeCambiarRol ? datos :
                         :ayuda="puedeCambiarRol ? '' : 'No tiene permiso para cambiar este rol'"
                     >
                         <select v-model="form.rol" class="select w-full" :class="{ 'select-error': form.errors.rol }" :disabled="!puedeCambiarRol">
+                            <!-- Rol actual que ya no se puede asignar (por ejemplo, SUPER ADMINISTRADOR) -->
+                            <option v-if="usuario.rol && !roles.includes(usuario.rol)" :value="usuario.rol" disabled>{{ usuario.rol }}</option>
                             <option v-for="rol in roles" :key="rol" :value="rol">{{ rol }}</option>
                         </select>
                     </CampoFormulario>

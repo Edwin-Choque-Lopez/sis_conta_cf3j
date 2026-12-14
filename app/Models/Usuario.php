@@ -27,6 +27,9 @@ class Usuario extends Authenticatable
     // Rol del área contable
     public const ROL_CONTADOR = 'CONTADOR';
 
+    // Error al intentar dar el rol SUPER ADMINISTRADOR a otra cuenta (solo existe uno)
+    public const ERROR_ROL_UNICO = 'El rol SUPER ADMINISTRADOR es único: no se puede asignar a otro usuario.';
+
     // La contraseña está en la columna password_hash (esquema aprobado)
     protected $authPasswordName = 'password_hash';
 
@@ -80,12 +83,16 @@ class Usuario extends Authenticatable
     // ¿Puede dar este rol a alguien? Nadie otorga permisos que no tiene (evita la escalada de privilegios)
     public function puedeAsignarRol(Role $rol): bool
     {
+        // El rol SUPER ADMINISTRADOR es único: nadie lo asigna, ni siquiera el propio súper administrador
+        if ($rol->name === self::ROL_SUPER_ADMINISTRADOR) {
+            return false;
+        }
+
         if ($this->esSuperAdministrador()) {
             return true;
         }
 
-        return $rol->name !== self::ROL_SUPER_ADMINISTRADOR
-            && $this->tieneTodosLosPermisos($rol->permissions->pluck('name'));
+        return $this->tieneTodosLosPermisos($rol->permissions->pluck('name'));
     }
 
     // ¿Puede editar, desactivar o cambiar la contraseña de otro usuario? Solo si este no tiene más permisos

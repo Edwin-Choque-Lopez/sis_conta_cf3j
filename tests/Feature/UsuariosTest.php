@@ -83,16 +83,51 @@ test('el formulario solo ofrece empleados activos sin usuario', function () {
 });
 
 test('editar cambia el correo y el único rol', function () {
+    Role::create(['name' => 'AUXILIAR CONTABLE'])->syncPermissions(['plan_cuentas.ver']);
     $usuario = Usuario::factory()->create(['empleado_id' => $this->empleado->id]);
     $usuario->assignRole(Usuario::ROL_CONTADOR);
 
     $this->actingAs($this->admin)
-        ->put(route('usuarios.update', $usuario), ['email' => 'cambiado@campoferial3dejulio.com', 'rol' => Usuario::ROL_SUPER_ADMINISTRADOR])
+        ->put(route('usuarios.update', $usuario), ['email' => 'cambiado@campoferial3dejulio.com', 'rol' => 'AUXILIAR CONTABLE'])
         ->assertRedirect(route('usuarios.index'));
 
     $usuario->refresh();
     expect($usuario->email)->toBe('cambiado@campoferial3dejulio.com')
-        ->and($usuario->getRoleNames()->all())->toBe([Usuario::ROL_SUPER_ADMINISTRADOR]);
+        ->and($usuario->getRoleNames()->all())->toBe(['AUXILIAR CONTABLE']);
+});
+
+test('el rol SUPER ADMINISTRADOR es único: el súper administrador no lo asigna al crear ni al editar', function () {
+    $this->actingAs($this->admin)
+        ->post(route('usuarios.store'), datosUsuario($this->empleado, ['rol' => Usuario::ROL_SUPER_ADMINISTRADOR]))
+        ->assertSessionHasErrors(['rol' => Usuario::ERROR_ROL_UNICO]);
+    expect(Usuario::where('email', 'nuevo@campoferial3dejulio.com')->exists())->toBeFalse();
+
+    $contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+    $this->actingAs($this->admin)
+        ->put(route('usuarios.update', $contador), ['email' => $contador->email, 'rol' => Usuario::ROL_SUPER_ADMINISTRADOR])
+        ->assertSessionHasErrors(['rol' => Usuario::ERROR_ROL_UNICO]);
+    expect($contador->refresh()->getRoleNames()->all())->toBe([Usuario::ROL_CONTADOR]);
+
+    // Los formularios no ofrecen el rol
+    $this->actingAs($this->admin)->get(route('usuarios.create'))
+        ->assertInertia(fn (Assert $page) => $page->where('roles', [Usuario::ROL_CONTADOR]));
+    $this->actingAs($this->admin)->get(route('usuarios.edit', $contador))
+        ->assertInertia(fn (Assert $page) => $page->where('roles', [Usuario::ROL_CONTADOR]));
+
+    expect(Usuario::role(Usuario::ROL_SUPER_ADMINISTRADOR)->count())->toBe(1);
+});
+
+test('un súper administrador duplicado de antes se corrige quitándole el rol', function () {
+    // Datos creados antes de la regla: dos cuentas con el rol
+    $duplicado = Usuario::factory()->create()->assignRole(Usuario::ROL_SUPER_ADMINISTRADOR);
+
+    $this->actingAs($this->admin)
+        ->put(route('usuarios.update', $duplicado), ['email' => $duplicado->email, 'rol' => Usuario::ROL_CONTADOR])
+        ->assertSessionHasNoErrors();
+
+    expect($duplicado->refresh()->getRoleNames()->all())->toBe([Usuario::ROL_CONTADOR])
+        ->and(Usuario::role(Usuario::ROL_SUPER_ADMINISTRADOR)->count())->toBe(1)
+        ->and($this->admin->esUltimoSuperAdministrador())->toBeTrue();
 });
 
 test('nadie puede desactivarse ni cambiarse el rol a sí mismo', function () {
@@ -106,6 +141,7 @@ test('nadie puede desactivarse ni cambiarse el rol a sí mismo', function () {
 });
 
 test('no se puede desactivar al último super administrador activo', function () {
+    // Duplicado creado antes de que el rol fuera único (la aplicación ya no lo permite)
     $otroAdmin = Usuario::factory()->create()->assignRole(Usuario::ROL_SUPER_ADMINISTRADOR);
 
     // Con dos súper administradores, uno puede desactivar al otro
