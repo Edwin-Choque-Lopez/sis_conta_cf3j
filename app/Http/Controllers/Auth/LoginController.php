@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Usuario;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,11 +24,13 @@ class LoginController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $credenciales = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required', 'email', 'max:60'],
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credenciales, $request->boolean('remember'))) {
+        // Solo entra si la contraseña es correcta y el usuario y su empleado están activos
+        if (! Auth::attemptWhen($credenciales, fn (Usuario $usuario) => $usuario->puedeIniciarSesion())) {
+            // Mensaje genérico: no revela si falló el correo, la contraseña o el estado
             throw ValidationException::withMessages([
                 'email' => 'Las credenciales no coinciden con nuestros registros.',
             ]);

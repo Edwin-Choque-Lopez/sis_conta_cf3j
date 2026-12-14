@@ -15,15 +15,22 @@ defineProps({
             :class="{ 'input-error': form.errors.nombre_cuenta }"
             maxlength="150"
             autofocus
+            @input="form.nombre_cuenta = form.nombre_cuenta.toUpperCase()"
         />
     </CampoFormulario>
 
-    <CampoFormulario etiqueta="Descripción de uso" opcional :error="form.errors.descripcion_uso">
+    <CampoFormulario
+        etiqueta="Descripción de uso"
+        opcional
+        :error="form.errors.descripcion_uso"
+        :ayuda="`${(form.descripcion_uso ?? '').length}/500 caracteres`"
+    >
         <textarea
             v-model="form.descripcion_uso"
             class="textarea w-full"
             :class="{ 'textarea-error': form.errors.descripcion_uso }"
             rows="3"
+            maxlength="500"
             placeholder="Qué operaciones se registran en esta cuenta (ej.: pagos de alquiler de oficina)"
         ></textarea>
     </CampoFormulario>

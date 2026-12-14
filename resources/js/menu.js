@@ -3,7 +3,7 @@
 // Un ítem solo se muestra si su ruta existe (Ziggy) y el usuario tiene el permiso (Spatie);
 // un grupo sin ítems visibles no se muestra. El backend valida siempre el permiso de cada ruta.
 import {
-    BookOpen, FileSpreadsheet, FileText, LayoutDashboard, ShieldCheck, Users,
+    BookOpen, FileSpreadsheet, FileText, IdCard, LayoutDashboard, ShieldCheck, Users,
 } from 'lucide-vue-next';
 
 export const menu = [
@@ -24,6 +24,7 @@ export const menu = [
     {
         grupo: 'Administración',
         items: [
+            { label: 'Empleados', ruta: 'empleados.index', icono: IdCard, permiso: 'empleados.ver' },
             { label: 'Usuarios', ruta: 'usuarios.index', icono: Users, permiso: 'usuarios.ver' },
             { label: 'Roles', ruta: 'roles.index', icono: ShieldCheck, permiso: 'roles.ver' },
         ],

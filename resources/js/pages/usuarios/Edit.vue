@@ -1,0 +1,67 @@
+<script setup>
+// Editar el correo y el rol de un usuario (UsuarioController@edit / @update)
+import { Link, useForm } from '@inertiajs/vue3';
+import { Mail, Save } from 'lucide-vue-next';
+import AppLayout from '@/layouts/AppLayout.vue';
+import CampoFormulario from '@/components/ui/CampoFormulario.vue';
+
+const props = defineProps({
+    usuario: { type: Object, required: true },
+    roles: { type: Array, required: true },
+    puedeCambiarRol: { type: Boolean, default: false },
+});
+
+const form = useForm({
+    email: props.usuario.email,
+    rol: props.usuario.rol ?? '',
+});
+
+// Si no puede cambiar el rol, no se envía
+const guardar = () => form.transform((datos) => (props.puedeCambiarRol ? datos : { email: datos.email })).put(route('usuarios.update', props.usuario.id));
+</script>
+
+<template>
+    <AppLayout :titulo="`Editar usuario: ${usuario.email}`">
+        <form class="card bg-base-100 border border-base-300 max-w-3xl" @submit.prevent="guardar">
+            <div class="card-body">
+                <div>
+                    <p class="text-sm text-base-content/60">Empleado</p>
+                    <p class="font-medium">{{ usuario.empleado.nombre }} — CI {{ usuario.empleado.ci }}</p>
+                    <p class="text-sm text-base-content/60">{{ usuario.empleado.cargo }}</p>
+                </div>
+
+                <div class="grid sm:grid-cols-2 gap-x-4">
+                    <CampoFormulario etiqueta="Correo electrónico" :error="form.errors.email">
+                        <label class="input w-full" :class="{ 'input-error': form.errors.email }">
+                            <Mail class="size-4 opacity-60" />
+                            <input v-model="form.email" type="email" maxlength="60" required />
+                        </label>
+                    </CampoFormulario>
+
+                    <CampoFormulario
+                        etiqueta="Rol"
+                        :error="form.errors.rol"
+                        :ayuda="puedeCambiarRol ? '' : 'No tiene permiso para cambiar este rol'"
+                    >
+                        <select v-model="form.rol" class="select w-full" :class="{ 'select-error': form.errors.rol }" :disabled="!puedeCambiarRol">
+                            <option v-for="rol in roles" :key="rol" :value="rol">{{ rol }}</option>
+                        </select>
+                    </CampoFormulario>
+                </div>
+
+                <p class="text-sm text-base-content/60 mt-2">
+                    La contraseña se cambia con el botón "Restablecer contraseña" del listado de usuarios.
+                </p>
+
+                <div class="card-actions justify-end mt-4">
+                    <Link :href="route('usuarios.index')" class="btn btn-ghost">Cancelar</Link>
+                    <button class="btn btn-primary" :disabled="form.processing">
+                        <span v-if="form.processing" class="loading loading-spinner loading-sm"></span>
+                        <Save v-else class="size-4" />
+                        Guardar cambios
+                    </button>
+                </div>
+            </div>
+        </form>
+    </AppLayout>
+</template>

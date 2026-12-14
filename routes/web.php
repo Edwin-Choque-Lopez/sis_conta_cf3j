@@ -3,6 +3,9 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EmpleadoController;
+use App\Http\Controllers\RolController;
+use App\Http\Controllers\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
 // La raíz redirige al dashboard (si no hay sesión, el middleware auth manda a /login)
@@ -14,8 +17,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:5,1');
 });
 
-// Rutas protegidas: requieren sesión iniciada
-Route::middleware('auth')->group(function () {
+// Rutas protegidas: requieren sesión iniciada con usuario y empleado activos
+Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
@@ -29,4 +32,21 @@ Route::middleware('auth')->group(function () {
     Route::get('/plan-cuentas/exportar/{formato}', [CuentaController::class, 'exportar'])
         ->whereIn('formato', ['csv', 'xlsx', 'pdf'])
         ->name('plan_cuentas.exportar');
+
+    // Empleados (no se eliminan, se desactivan)
+    Route::resource('empleados', EmpleadoController::class)->except(['show', 'destroy']);
+    Route::patch('/empleados/{empleado}/estado', [EmpleadoController::class, 'cambiarEstado'])
+        ->name('empleados.estado');
+
+    // Usuarios de los empleados (no se eliminan, se desactivan)
+    Route::resource('usuarios', UsuarioController::class)->except(['show', 'destroy']);
+    Route::patch('/usuarios/{usuario}/estado', [UsuarioController::class, 'cambiarEstado'])
+        ->name('usuarios.estado');
+    Route::patch('/usuarios/{usuario}/password', [UsuarioController::class, 'restablecerPassword'])
+        ->name('usuarios.password');
+
+    // Roles y sus permisos
+    Route::resource('roles', RolController::class)
+        ->except('show')
+        ->parameters(['roles' => 'rol']);
 });

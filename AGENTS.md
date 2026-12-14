@@ -19,7 +19,22 @@ trasladando al código módulo por módulo. El primer módulo real es el **Plan 
 - Se exporta completo en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador`
   (permiso `plan_cuentas.exportar`).
 - Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`).
+- El nombre se guarda en mayúsculas, sin espacios sobrantes y no se repite entre cuentas hermanas.
 - `Cuenta::tieneMovimientos()` está pendiente de conectar con `detalle_comprobantes`.
+
+### Reglas de empleados, usuarios y roles
+- `empleados` (personal) y `usuarios` (cuenta de acceso: `empleado_id` único, `email`, `password_hash`,
+  `estado`). El modelo de autenticación es `App\Models\Usuario` (no hay `User` ni tabla `users`); la
+  contraseña está en `password_hash` (`$authPasswordName`) y no hay "recordarme".
+- Login solo si `usuarios.estado` **y** `empleados.estado` son `true` (`Usuario::puedeIniciarSesion()`,
+  `Auth::attemptWhen`). El middleware `activo` (`VerificarUsuarioActivo`) cierra la sesión si se desactivan.
+- Empleados y usuarios no se eliminan: se desactivan. Un solo rol por usuario (`syncRoles([$rol])`).
+- Nadie se desactiva ni se cambia el rol a sí mismo; siempre queda un SUPER ADMINISTRADOR activo
+  (`Usuario::esUltimoSuperAdministrador()`). El rol SUPER ADMINISTRADOR no se edita ni se elimina.
+- Textos de personas: solo letras y espacios (`NormalizaTextos::SOLO_LETRAS`), nombres y apellidos máx. 35.
+  CI: `NormalizaTextos::CI` (5–10 dígitos y complemento opcional `-1B`).
+- Contraseñas: mínimo 8, letras y números, escritas dos veces (`confirmed`); en Vue con `CampoPassword`.
+- Diccionario de datos (fuera del repositorio): `../DiccionarioDeDatos.md`.
 
 - Idioma del dominio, de la interfaz y de los comentarios: **español**. Usa nombres en español para modelos,
   tablas, rutas, permisos y textos (`Cuenta`, `cuentas.index`, `asientos.crear`).
@@ -59,10 +74,12 @@ Inertia, nunca Vue Router.
 ```
 app/Http/Controllers/          Controladores (uno por módulo; Auth/ para login)
 app/Http/Requests/             Form Requests de validación (Store*/Update*)
+app/Http/Requests/Concerns/NormalizaTextos.php  Limpieza de textos y regex comunes (solo letras, CI, nombre de cuenta)
+app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
 app/Models/                    Modelos Eloquent
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo
-bootstrap/app.php              Registro de middleware (Inertia) y alias de Spatie
+bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie y `activo`
 routes/web.php                 Todas las rutas (no hay routes/api.php)
 database/migrations/           Migraciones
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
@@ -102,6 +119,8 @@ tests/Feature/                 Pruebas Pest
   }
   ```
 - **Validación:** siempre en Form Requests. `authorize()` devuelve `true` porque el permiso ya lo valida el middleware.
+  Limpia los textos en `prepareForValidation()` con el trait `NormalizaTextos` y escribe los mensajes en español.
+- **Rutas:** todas las rutas con sesión van en el grupo `['auth', 'activo']` de `routes/web.php`.
 - **Respuestas:** `Inertia::render('modulo/Pagina', [...])` para mostrar; para guardar,
   `Inertia::flash('success'|'error', 'texto')` seguido de `to_route(...)` o `back()`.
   **No** uses `->with('success')`: el layout lee `usePage().flash` (flash nativo de Inertia 3).
@@ -117,9 +136,10 @@ tests/Feature/                 Pruebas Pest
 - Las páginas usan `<AppLayout titulo="..." subtitulo="...">` (o `GuestLayout` si no hay sesión). El layout
   pinta el título; los botones del encabezado van en `<template #acciones>`.
 - Reutiliza los componentes de `components/ui/` antes de crear otros:
-  `CampoFormulario` (fieldset + etiqueta + error), `EncabezadoPagina`, `ModalConfirmacion` (vía
+  `CampoFormulario` (fieldset + etiqueta + error + ayuda), `CampoPassword` (contraseña con botón de ojo),
+  `CampoBusqueda` (búsqueda con espera de 400 ms), `EncabezadoPagina`, `ModalConfirmacion` (vía
   `useConfirmacion().confirmar({...})`, **no** uses `window.confirm`), `MensajesFlash`, `SelectorTema`,
-  `Logo`, `EnConstruccion`, `Paginacion` y `BotonExportar` (descarga CSV/Excel/PDF desde una ruta `{formato}`).
+  `Logo`, `EnConstruccion`, `Paginacion` (de un `paginate()` de Laravel) y `BotonExportar` (descarga CSV/Excel/PDF desde una ruta `{formato}`).
 - Colores: usa siempre los colores semánticos de daisyUI (`primary`, `base-100/200/300`, `base-content`,
   `success`, `error`...), nunca hex ni colores fijos de Tailwind (`bg-blue-600`): así funcionan en los dos temas.
   Tipografía del sistema, 14 px de base (definida en `app.css`).
@@ -183,6 +203,7 @@ Después de `php artisan migrate:fresh --seed`:
 - `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 64 permisos y `Gate::before`).
 - `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (47 permisos: todo menos usuarios,
   roles, empleados, auditoría y `plan_cuentas.eliminar`).
-- Los usuarios iniciales están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo para desarrollo).
-- Los nombres de los roles están en `User::ROL_SUPER_ADMINISTRADOR` / `User::ROL_CONTADOR`.
-- Pendiente: pasar del `users` de Laravel a las tablas `usuarios` + `empleados` del esquema aprobado.
+- Los usuarios iniciales y sus empleados están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
+  para desarrollo).
+- Los nombres de los roles están en `Usuario::ROL_SUPER_ADMINISTRADOR` / `Usuario::ROL_CONTADOR`.
+- En las pruebas usa `Usuario::factory()` (crea también su empleado; contraseña `password1`) y `Empleado::factory()`.

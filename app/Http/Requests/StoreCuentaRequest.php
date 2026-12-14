@@ -2,25 +2,50 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizaTextos;
 use App\Models\Cuenta;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 // Validación al crear una subcuenta (el código, el nivel y acepta_movimiento los calcula el sistema)
 class StoreCuentaRequest extends FormRequest
 {
+    use NormalizaTextos;
+
     // El permiso ya lo valida el middleware del controlador
     public function authorize(): bool
     {
         return true;
     }
 
+    // Limpia espacios y pone el nombre en mayúsculas, como el resto del plan
+    protected function prepareForValidation(): void
+    {
+        $this->limpiarCampos(['nombre_cuenta', 'descripcion_uso']);
+
+        if (is_string($this->input('nombre_cuenta'))) {
+            $this->merge(['nombre_cuenta' => mb_strtoupper($this->input('nombre_cuenta'))]);
+        }
+    }
+
+    // El nombre no puede repetirse entre cuentas del mismo padre
     public function rules(): array
     {
         return [
             'cuenta_padre_id' => ['required', 'integer', 'exists:plan_cuentas,id'],
-            'nombre_cuenta' => ['required', 'string', 'max:150'],
-            'descripcion_uso' => ['nullable', 'string', 'max:2000'],
+            'nombre_cuenta' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_CUENTA,
+                Rule::unique('plan_cuentas', 'nombre_cuenta')->where('cuenta_padre_id', $this->integer('cuenta_padre_id'))],
+            'descripcion_uso' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    // Mensajes propios
+    public function messages(): array
+    {
+        return [
+            'nombre_cuenta.regex' => 'El nombre solo puede contener letras, números, espacios y los signos . , - ( ) " / &',
+            'nombre_cuenta.unique' => 'Ya existe una subcuenta con este nombre en la misma cuenta padre.',
         ];
     }
 

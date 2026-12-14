@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
+use App\Models\Usuario;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -49,7 +49,7 @@ class RolesPermisosSeeder extends Seeder
         }
 
         // El súper administrador recibe todos los permisos
-        Role::firstOrCreate(['name' => User::ROL_SUPER_ADMINISTRADOR])
+        Role::firstOrCreate(['name' => Usuario::ROL_SUPER_ADMINISTRADOR])
             ->syncPermissions(Permission::all());
 
         // El contador recibe todo menos la administración del sistema
@@ -57,7 +57,7 @@ class RolesPermisosSeeder extends Seeder
             ->reject(fn (Permission $permiso) => in_array(strtok($permiso->name, '.'), self::MODULOS_SOLO_ADMINISTRADOR)
                 || in_array($permiso->name, self::PERMISOS_SOLO_ADMINISTRADOR));
 
-        Role::firstOrCreate(['name' => User::ROL_CONTADOR])
+        Role::firstOrCreate(['name' => Usuario::ROL_CONTADOR])
             ->syncPermissions($permisosContador);
     }
 }

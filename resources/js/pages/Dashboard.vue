@@ -6,7 +6,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import EnConstruccion from '@/components/ui/EnConstruccion.vue';
 
 const page = usePage();
-const nombre = computed(() => page.props.auth.user?.name ?? '');
+const nombre = computed(() => page.props.auth.user?.nombre ?? '');
 </script>
 
 <template>

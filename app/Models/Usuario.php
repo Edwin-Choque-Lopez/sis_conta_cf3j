@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\UsuarioFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Spatie\Permission\Traits\HasRoles;
+
+// Cuenta de acceso de un empleado; sus roles y permisos los maneja Spatie (HasRoles)
+#[Table('usuarios', timestamps: false)]
+#[Fillable(['empleado_id', 'email', 'password_hash', 'estado'])]
+#[Hidden(['password_hash'])]
+class Usuario extends Authenticatable
+{
+    /** @use HasFactory<UsuarioFactory> */
+    use HasFactory, HasRoles;
+
+    // Rol con acceso total (ver Gate::before en AppServiceProvider)
+    public const ROL_SUPER_ADMINISTRADOR = 'SUPER ADMINISTRADOR';
+
+    // Rol del área contable
+    public const ROL_CONTADOR = 'CONTADOR';
+
+    // La contraseña está en la columna password_hash (esquema aprobado)
+    protected $authPasswordName = 'password_hash';
+
+    // Sin columna remember_token: el sistema no usa "recordarme"
+    protected $rememberTokenName = '';
+
+    // Conversión de tipos de las columnas
+    protected function casts(): array
+    {
+        return [
+            'password_hash' => 'hashed',
+            'estado' => 'boolean',
+        ];
+    }
+
+    // Empleado dueño de la cuenta
+    public function empleado(): BelongsTo
+    {
+        return $this->belongsTo(Empleado::class);
+    }
+
+    // Solo entra si la cuenta y el empleado están activos
+    public function puedeIniciarSesion(): bool
+    {
+        return $this->estado && (bool) $this->empleado?->estado;
+    }
+
+    // ¿Es súper administrador?
+    public function esSuperAdministrador(): bool
+    {
+        return $this->hasRole(self::ROL_SUPER_ADMINISTRADOR);
+    }
+
+    // ¿Es el único súper administrador que puede entrar? (no se le puede desactivar ni quitar el rol)
+    public function esUltimoSuperAdministrador(): bool
+    {
+        if (! $this->esSuperAdministrador() || ! $this->puedeIniciarSesion()) {
+            return false;
+        }
+
+        // Otros súper administradores con cuenta y empleado activos
+        $otros = static::role(self::ROL_SUPER_ADMINISTRADOR)
+            ->whereKeyNot($this->id)
+            ->where('estado', true)
+            ->whereHas('empleado', fn ($query) => $query->where('estado', true))
+            ->count();
+
+        return $otros === 0;
+    }
+}

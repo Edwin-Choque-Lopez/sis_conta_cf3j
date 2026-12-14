@@ -3,7 +3,7 @@
 // Pruebas de la configuración base: login, Inertia, Spatie y acceso al plan de cuentas
 
 use App\Models\Cuenta;
-use App\Models\User;
+use App\Models\Usuario;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -34,7 +34,7 @@ test('el administrador inicia sesión y ve el dashboard con sus permisos', funct
         ->assertInertia(fn (Assert $page) => $page
             ->component('Dashboard')
             ->where('auth.user.email', 'admin@campoferial3dejulio.com')
-            ->where('auth.user.roles', [User::ROL_SUPER_ADMINISTRADOR])
+            ->where('auth.user.roles', [Usuario::ROL_SUPER_ADMINISTRADOR])
             ->has('auth.user.permissions'));
 });
 
@@ -48,13 +48,13 @@ test('credenciales incorrectas muestran error de validación', function () {
 });
 
 test('un usuario sin permiso recibe 403 en el plan de cuentas', function () {
-    $usuario = User::factory()->create();
+    $usuario = Usuario::factory()->create();
 
     $this->actingAs($usuario)->get('/plan-cuentas')->assertForbidden();
 });
 
 test('un usuario que solo puede ver el plan no puede crear cuentas', function () {
-    $usuario = User::factory()->create()->givePermissionTo('plan_cuentas.ver');
+    $usuario = Usuario::factory()->create()->givePermissionTo('plan_cuentas.ver');
     $activo = Cuenta::where('codigo_cuenta', '1')->first();
 
     $this->actingAs($usuario)->get('/plan-cuentas')->assertOk();
@@ -62,7 +62,7 @@ test('un usuario que solo puede ver el plan no puede crear cuentas', function ()
 });
 
 test('el contador crea una subcuenta y recibe un mensaje flash', function () {
-    $contador = User::factory()->create()->assignRole(User::ROL_CONTADOR);
+    $contador = Usuario::factory()->create()->assignRole(Usuario::ROL_CONTADOR);
     $activo = Cuenta::where('codigo_cuenta', '1')->first();
 
     $this->actingAs($contador)

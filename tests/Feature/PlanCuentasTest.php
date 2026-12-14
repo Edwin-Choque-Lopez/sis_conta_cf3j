@@ -3,7 +3,7 @@
 // Plan de cuentas: carga del plan 2026, jerarquía de 7 niveles, nivel 1 fijo y reglas de movimiento
 
 use App\Models\Cuenta;
-use App\Models\User;
+use App\Models\Usuario;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -12,7 +12,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed(DatabaseSeeder::class);
-    $this->admin = User::where('email', 'admin@campoferial3dejulio.com')->first();
+    $this->admin = Usuario::where('email', 'admin@campoferial3dejulio.com')->first();
 });
 
 function cuenta(string $codigo): Cuenta
@@ -53,7 +53,7 @@ test('el seeder carga el plan 2026 con los separadores como agrupadores', functi
 });
 
 test('sin el permiso plan_cuentas.ver no se accede al plan de cuentas', function () {
-    $this->actingAs(User::factory()->create())->get(route('plan_cuentas.index'))->assertForbidden();
+    $this->actingAs(Usuario::factory()->create())->get(route('plan_cuentas.index'))->assertForbidden();
 });
 
 test('el listado envía el plan completo con el conteo de subcuentas', function () {
@@ -194,7 +194,7 @@ test('desactivar alcanza a todas las subcuentas y no se activa una hija con el p
 });
 
 test('el contador no puede eliminar cuentas', function () {
-    $contador = User::factory()->create()->assignRole(User::ROL_CONTADOR);
+    $contador = Usuario::factory()->create()->assignRole(Usuario::ROL_CONTADOR);
 
     $this->actingAs($contador)->delete(route('plan_cuentas.destroy', cuenta('1010101003')))->assertForbidden();
 });
@@ -225,8 +225,31 @@ test('el plan de cuentas se exporta en PDF', function () {
 });
 
 test('sin el permiso de exportar no se descarga el plan de cuentas', function () {
-    $usuario = User::factory()->create()->givePermissionTo('plan_cuentas.ver');
+    $usuario = Usuario::factory()->create()->givePermissionTo('plan_cuentas.ver');
 
     $this->actingAs($usuario)->get(route('plan_cuentas.exportar', 'csv'))->assertForbidden();
     $this->actingAs($this->admin)->get('/plan-cuentas/exportar/doc')->assertNotFound();
+});
+
+test('el nombre de la cuenta se guarda en mayúsculas y sin espacios sobrantes', function () {
+    $nueva = crearSubcuenta($this, cuenta('1010101'), '  caja   chica oficina ');
+
+    expect($nueva->nombre_cuenta)->toBe('CAJA CHICA OFICINA');
+});
+
+test('no se repite el nombre entre cuentas hermanas ni se aceptan símbolos raros', function () {
+    $caja = cuenta('1010101001');
+
+    $this->actingAs($this->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $caja->cuenta_padre_id, 'nombre_cuenta' => strtolower($caja->nombre_cuenta)])
+        ->assertSessionHasErrors('nombre_cuenta');
+
+    $this->actingAs($this->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $caja->cuenta_padre_id, 'nombre_cuenta' => 'CUENTA <script>'])
+        ->assertSessionHasErrors('nombre_cuenta');
+
+    // El mismo nombre sí se permite bajo otro padre
+    $this->actingAs($this->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => cuenta('2')->id, 'nombre_cuenta' => $caja->nombre_cuenta])
+        ->assertSessionHasNoErrors();
 });

@@ -19,19 +19,20 @@ class HandleInertiaRequests extends Middleware
     // Props compartidas con todas las páginas Vue
     public function share(Request $request): array
     {
-        $user = $request->user();
+        $usuario = $request->user()?->loadMissing('empleado');
 
         return [
             ...parent::share($request),
 
             // Usuario autenticado con sus roles y permisos (Spatie), disponible en todas las páginas Vue
             'auth' => [
-                'user' => $user ? [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'roles' => $user->getRoleNames(),
-                    'permissions' => $user->getAllPermissions()->pluck('name'),
+                'user' => $usuario ? [
+                    'id' => $usuario->id,
+                    'email' => $usuario->email,
+                    'nombre' => $usuario->empleado?->nombre_completo,
+                    'cargo' => $usuario->empleado?->cargo,
+                    'roles' => $usuario->getRoleNames(),
+                    'permissions' => $usuario->getAllPermissions()->pluck('name'),
                 ] : null,
             ],
         ];

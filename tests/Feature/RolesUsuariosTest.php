@@ -2,7 +2,7 @@
 
 // Pruebas de los seeders de roles, permisos y usuarios iniciales
 
-use App\Models\User;
+use App\Models\Usuario;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
@@ -16,16 +16,16 @@ beforeEach(function () {
 
 test('se crean los dos roles con sus permisos', function () {
     expect(Role::pluck('name')->sort()->values()->all())
-        ->toBe([User::ROL_CONTADOR, User::ROL_SUPER_ADMINISTRADOR])
+        ->toBe([Usuario::ROL_CONTADOR, Usuario::ROL_SUPER_ADMINISTRADOR])
         ->and(Permission::count())->toBe(64)
-        ->and(Role::findByName(User::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(64)
-        ->and(Role::findByName(User::ROL_CONTADOR)->permissions()->count())->toBe(47);
+        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(64)
+        ->and(Role::findByName(Usuario::ROL_CONTADOR)->permissions()->count())->toBe(47);
 });
 
 test('el contador no administra usuarios, roles, empleados ni auditoría', function () {
-    $contador = User::where('email', 'contador@campoferial3dejulio.com')->first();
+    $contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
 
-    expect($contador->hasRole(User::ROL_CONTADOR))->toBeTrue()
+    expect($contador->hasRole(Usuario::ROL_CONTADOR))->toBeTrue()
         ->and($contador->can('plan_cuentas.crear'))->toBeTrue()
         ->and($contador->can('comprobantes.imprimir'))->toBeTrue()
         ->and($contador->can('plan_cuentas.eliminar'))->toBeFalse()
@@ -36,9 +36,9 @@ test('el contador no administra usuarios, roles, empleados ni auditoría', funct
 });
 
 test('el súper administrador puede todo, incluso permisos no registrados', function () {
-    $admin = User::where('email', 'admin@campoferial3dejulio.com')->first();
+    $admin = Usuario::where('email', 'admin@campoferial3dejulio.com')->first();
 
-    expect($admin->hasRole(User::ROL_SUPER_ADMINISTRADOR))->toBeTrue()
+    expect($admin->hasRole(Usuario::ROL_SUPER_ADMINISTRADOR))->toBeTrue()
         ->and($admin->can('usuarios.restablecer_password'))->toBeTrue()
         ->and($admin->can('permiso.que_no_existe'))->toBeTrue();
 });
@@ -54,7 +54,7 @@ test('el contador inicia sesión y ve el plan de cuentas pero no puede eliminar'
 test('volver a ejecutar los seeders no duplica datos', function () {
     $this->seed(DatabaseSeeder::class);
 
-    expect(User::count())->toBe(2)
+    expect(Usuario::count())->toBe(2)
         ->and(Role::count())->toBe(2)
         ->and(Permission::count())->toBe(64);
 });

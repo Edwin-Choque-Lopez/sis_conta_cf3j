@@ -2,7 +2,7 @@
 // Menú desplegable del usuario: sus datos, cambio de tema y cerrar sesión
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { ChevronDown, LogOut, Mail, Moon } from 'lucide-vue-next';
+import { Briefcase, ChevronDown, LogOut, Mail, Moon } from 'lucide-vue-next';
 import { useTema } from '@/composables/useTema';
 
 const page = usePage();
@@ -10,7 +10,7 @@ const usuario = computed(() => page.props.auth.user);
 const { esOscuro, alternarTema } = useTema();
 
 const iniciales = computed(() =>
-    (usuario.value?.name ?? '?')
+    (usuario.value?.nombre || usuario.value?.email || '?')
         .split(/\s+/)
         .filter(Boolean)
         .slice(0, 2)
@@ -27,7 +27,7 @@ const iniciales = computed(() =>
                     <span class="text-xs font-semibold">{{ iniciales }}</span>
                 </div>
             </div>
-            <span class="hidden sm:inline max-w-40 truncate font-medium">{{ usuario?.name }}</span>
+            <span class="hidden sm:inline max-w-40 truncate font-medium">{{ usuario?.nombre }}</span>
             <ChevronDown class="size-4 opacity-60" />
         </div>
 
@@ -39,7 +39,10 @@ const iniciales = computed(() =>
                     </div>
                 </div>
                 <div class="min-w-0">
-                    <p class="font-semibold truncate">{{ usuario?.name }}</p>
+                    <p class="font-semibold truncate">{{ usuario?.nombre }}</p>
+                    <p v-if="usuario?.cargo" class="flex items-center gap-1 text-xs text-base-content/60 truncate">
+                        <Briefcase class="size-3 shrink-0" /> {{ usuario.cargo }}
+                    </p>
                     <p class="flex items-center gap-1 text-xs text-base-content/60 truncate">
                         <Mail class="size-3 shrink-0" /> {{ usuario?.email }}
                     </p>
