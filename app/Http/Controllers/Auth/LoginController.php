@@ -23,6 +23,11 @@ class LoginController extends Controller
     // Valida las credenciales e inicia la sesión
     public function store(Request $request): RedirectResponse
     {
+        // El correo se guarda sin espacios y en minúsculas: se compara igual
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => mb_strtolower(trim($request->input('email')))]);
+        }
+
         $credenciales = $request->validate([
             'email' => ['required', 'email', 'max:60'],
             'password' => ['required', 'string'],

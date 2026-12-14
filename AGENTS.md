@@ -4,89 +4,150 @@ Guía para agentes de IA (y personas) que trabajen en este repositorio. Léela c
 
 ## Qué es este proyecto
 
-Sistema contable web para la empresa **Campo Ferial 3 de Julio**. Es un proyecto de grado.
-Está en etapa inicial: la configuración base está lista y el esquema de base de datos aprobado se está
-trasladando al código módulo por módulo. El primer módulo real es el **Plan de Cuentas** (tabla
-`plan_cuentas`), que además sirve de referencia del patrón a seguir.
+Sistema contable web para la empresa **Campo Ferial 3 de Julio** (Oruro, Bolivia). Es un proyecto de grado.
+El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módulo por módulo.
+
+### Estado de los módulos
+
+| Módulo | Estado | Ruta Ziggy | Controlador | Permisos (`RolesPermisosSeeder`) |
+|---|---|---|---|---|
+| Inicio de sesión | Listo | `login`, `logout` | `Auth\LoginController` | — (limitador `login`: 5 intentos/min por correo e IP y 20 por IP) |
+| Inicio (dashboard) | En construcción | `dashboard` | `DashboardController` | — |
+| Plan de cuentas | Listo | `plan_cuentas.*` | `CuentaController` | `plan_cuentas.ver/crear/editar/desactivar/eliminar/exportar` |
+| Entidades | Listo (sin documentos) | `entidades.*` | `EntidadController` | `entidades.ver/crear/editar/desactivar` |
+| Empleados | Listo | `empleados.*` | `EmpleadoController` | `empleados.ver/crear/editar/desactivar` |
+| Usuarios | Listo | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
+| Roles | Listo | `roles.*` | `RolController` | `roles.ver/crear/editar/eliminar` |
+| Comprobantes, reportes, activos fijos, depreciación, cotizaciones, tipos de documento, documentos (de entidad, generales, archivos), auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
+
+### Documentación fuera del repositorio (carpeta padre `../`)
+
+| Archivo | Contenido |
+|---|---|
+| `../BdD.md` | Esquema de base de datos aprobado (fuente de verdad del dominio) |
+| `../DiccionarioDeDatos.md` | Restricciones de cada tabla, diferencias con el esquema y observaciones pendientes |
+| `../CF3J/Manual de Usuario.odt` | Manual para el usuario final (contador, auxiliar, administrador), con capturas |
+| `../CF3J/Manual Tecnico.odt` | Manual de mantenimiento para desarrolladores (arquitectura, flujo, dónde corregir errores) |
+| `../CF3J/fuentes/` | Scripts que generan los dos manuales: `generar_manuales.sh`, `tomar_capturas.sh` (SQLite aparte) y `LEEME.md` |
+| `../Aspectos.md` | Requisitos que escribe el usuario (a la fecha, vacío en disco) |
+| `../GUIA_INSTALACION.md` | Guía histórica de la configuración inicial: **desactualizada** (habla de `users`, otros roles y `admin@campoferial.test`) |
+
+Si un cambio altera lo que ve el usuario (pantallas, botones, reglas) o la arquitectura, avisa al usuario de que los
+manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si lo pide.
 
 ### Reglas del Plan de Cuentas
 - Hasta 7 niveles; cada cuenta de nivel N cuelga de una de nivel N-1. Las de **nivel 1 son fijas**
-  (no se crean, editan, desactivan ni eliminan).
+  (no se crean, editan, desactivan ni eliminan): ACTIVO, PASIVO, PATRIMONIO, INGRESOS, EGRESOS.
 - El código lo genera el sistema: código del padre + correlativo (`Cuenta::DIGITOS_POR_NIVEL`:
-  1, +2, +2, +2, +3, +3, +3). Código, nivel y padre no se editan.
+  1, +2, +2, +2, +3, +3, +3). Código, nivel y padre no se editan. `store` bloquea al padre con `lockForUpdate()`.
 - Solo las hojas aceptan movimiento (`acepta_movimiento` lo mantiene el controlador).
-- Se elimina solo sin subcuentas ni movimientos; si no, se desactiva (en cascada).
-- Se exporta completo en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador`
-  (permiso `plan_cuentas.exportar`).
-- Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`).
+- Se elimina solo sin subcuentas ni movimientos; si no, se desactiva (en cascada). Para activar, el padre debe estar activo.
 - El nombre se guarda en mayúsculas, sin espacios sobrantes y no se repite entre cuentas hermanas.
-- `Cuenta::tieneMovimientos()` está pendiente de conectar con `detalle_comprobantes`.
+- Se exporta completo en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador`
+  (permiso `plan_cuentas.exportar`). Los datos de la empresa de los reportes están en `config/empresa.php`.
+  Los textos se exportan como texto (en CSV, con `'` delante de `= + - @`) para que Excel no los ejecute como fórmula.
+- Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`, 459 cuentas).
+- `Cuenta::tieneMovimientos()` devuelve `false`: está pendiente de conectar con `detalle_comprobantes`.
 
 ### Reglas de empleados, usuarios y roles
 - `empleados` (personal) y `usuarios` (cuenta de acceso: `empleado_id` único, `email`, `password_hash`,
   `estado`). El modelo de autenticación es `App\Models\Usuario` (no hay `User` ni tabla `users`); la
-  contraseña está en `password_hash` (`$authPasswordName`) y no hay "recordarme".
+  contraseña está en `password_hash` (`$authPasswordName`) y no hay "recordarme" (`$rememberTokenName = ''`).
 - Login solo si `usuarios.estado` **y** `empleados.estado` son `true` (`Usuario::puedeIniciarSesion()`,
-  `Auth::attemptWhen`). El middleware `activo` (`VerificarUsuarioActivo`) cierra la sesión si se desactivan.
+  `Auth::attemptWhen`), con un mensaje de error genérico. El middleware `activo` (`VerificarUsuarioActivo`)
+  cierra la sesión en la siguiente petición si se desactivan.
 - Empleados y usuarios no se eliminan: se desactivan. Un solo rol por usuario (`syncRoles([$rol])`).
 - Nadie se desactiva ni se cambia el rol a sí mismo; siempre queda un SUPER ADMINISTRADOR activo
-  (`Usuario::esUltimoSuperAdministrador()`). El rol SUPER ADMINISTRADOR no se edita ni se elimina.
+  (`Usuario::esUltimoSuperAdministrador()`). El rol SUPER ADMINISTRADOR no se edita ni se elimina; un rol con
+  usuarios no se elimina.
+- Nadie otorga ni administra más permisos de los que tiene (evita escalar privilegios; el SUPER ADMINISTRADOR
+  pasa siempre): `Usuario::puedeAsignarRol()` al crear un usuario o cambiarle el rol, `Usuario::puedeAdministrar()`
+  para editar, desactivar o restablecer la contraseña de otro usuario (o cambiar el estado de su empleado) y
+  `StoreRolRequest::after()` para los permisos de un rol. El listado de usuarios envía `administrable` por fila.
 - Textos de personas: solo letras y espacios (`NormalizaTextos::SOLO_LETRAS`), nombres y apellidos máx. 35.
-  CI: `NormalizaTextos::CI` (5–10 dígitos y complemento opcional `-1B`).
+  CI: `NormalizaTextos::CI` (5–10 dígitos y complemento opcional `-1B`). Nombres de cuentas y razones
+  sociales: `NormalizaTextos::NOMBRE_GENERAL`.
 - Contraseñas: mínimo 8, letras y números, escritas dos veces (`confirmed`); en Vue con `CampoPassword`.
-- Diccionario de datos (fuera del repositorio): `../DiccionarioDeDatos.md`.
+  El administrador las restablece (`usuarios.password`), lo que cierra las demás sesiones de ese usuario
+  (sesiones en base de datos); no hay recuperación por correo.
 
+### Reglas de entidades
+- `entidades`: `tipo_persona` (`NATURAL`/`JURIDICA`), `tipo_entidad` (`CLIENTE`, `PROVEEDOR`, `PERSONAL`,
+  `INSTITUCION`, `OTRO`), `nit_ci` obligatorio y único, `razon_social` y `estado`. Las listas están en
+  `Entidad::TIPOS_PERSONA` / `Entidad::TIPOS_ENTIDAD` y se envían a Vue como props.
+- No se eliminan (no hay `destroy`): se desactivan y las inactivas siguen en la lista.
+- NIT/CI: empresa solo dígitos (5–15); persona natural con complemento opcional (`-1B`).
+- Los documentos de la entidad (`documentos_entidad`) están pendientes; la ficha (`entidades/Show`) muestra
+  un `EnConstruccion` en su lugar.
+
+### Idioma
 - Idioma del dominio, de la interfaz y de los comentarios: **español**. Usa nombres en español para modelos,
   tablas, rutas, permisos y textos (`Cuenta`, `cuentas.index`, `asientos.crear`).
 - Los nombres de los frameworks y las APIs se mantienen en inglés (`index`, `store`, `useForm`...).
 
 ## Stack
 
-| Capa | Tecnología | Versión |
+| Capa | Tecnología | Versión instalada |
 |---|---|---|
 | Lenguaje backend | PHP | ^8.3 (en desarrollo, 8.5 vía Herd Lite) |
-| Framework | Laravel | 13 |
-| Puente backend ↔ frontend | Inertia.js (`inertiajs/inertia-laravel`, `@inertiajs/vue3`) | 3 |
+| Framework | Laravel | 13.46 |
+| Puente backend ↔ frontend | Inertia.js (`inertiajs/inertia-laravel` / `@inertiajs/vue3`) | 3.8 / 3.11 |
 | Frontend | Vue 3 (`<script setup>`, **JavaScript, no TypeScript**) | 3.5 |
-| Estilos | Tailwind CSS 4 + daisyUI 5 | — |
-| Íconos | `lucide-vue-next` | 1.x |
-| Rutas en JS | Ziggy (`tightenco/ziggy`) | 2 |
-| Roles y permisos | `spatie/laravel-permission` | 8 |
-| Build | Vite 8 + `laravel-vite-plugin` | — |
-| Base de datos | MariaDB (driver `mariadb`) | — |
-| Pruebas | Pest (SQLite en memoria) | — |
-| Traducciones | `laravel-lang/common` (dev), archivos en `lang/es` | — |
-| Exportar Excel | `phpoffice/phpspreadsheet` | 5 |
-| Exportar PDF | `barryvdh/laravel-dompdf` (vistas en `resources/views/pdf/`) | 3 |
+| Estilos | Tailwind CSS 4 + daisyUI 5 | 4.3 + 5.8 |
+| Íconos | `lucide-vue-next` | 1.0 |
+| Rutas en JS | Ziggy (`tightenco/ziggy`) | 2.7 |
+| Roles y permisos | `spatie/laravel-permission` | 8.6 |
+| Build | Vite + `laravel-vite-plugin` (Node 24 en desarrollo) | 8.4 + 3.2 |
+| Base de datos | MariaDB (driver `mariadb`) | 13 en desarrollo |
+| Pruebas | Pest (SQLite en memoria) + GitHub Actions (`.github/workflows/tests.yml`, PHP 8.3–8.5) | 5.4 |
+| Traducciones | `laravel-lang/common` (dev), archivos en `lang/es` | 20.3 |
+| Exportar Excel | `phpoffice/phpspreadsheet` | 5.12 |
+| Exportar PDF | `barryvdh/laravel-dompdf` (vistas en `resources/views/pdf/`) | 3.1 |
 
 **No hay** Vue Router, Pinia, Axios, API REST ni el *starter kit* oficial (no hay shadcn-vue).
 **No agregues** ninguno de ellos sin que el usuario lo pida.
 
-## Arquitectura en una frase
+## Arquitectura
 
 Laravel resuelve las rutas, la autorización, la validación y los datos. Cada controlador responde
 con `Inertia::render('carpeta/Pagina', [props])`, e Inertia monta el componente Vue
 `resources/js/pages/carpeta/Pagina.vue` con esas props. La navegación usa `<Link>` y `router` de
-Inertia, nunca Vue Router.
+Inertia, nunca Vue Router. `HandleInertiaRequests` comparte en todas las páginas `auth.user`
+(`id`, `email`, `nombre`, `cargo`, `roles`, `permissions`) y el flash. `bootstrap/app.php` convierte el error
+419 (página expirada) en un regreso (303) a la página anterior con un aviso.
+
+### Dónde se aplica cada restricción (de afuera hacia adentro)
+
+| Capa | Archivo | Qué controla |
+|---|---|---|
+| 1. Sesión | `routes/web.php` (grupos `guest` y `['auth', 'activo']`) | Sin sesión → `/login`; cuenta o empleado inactivo → cierra la sesión |
+| 2. Permiso | `middleware()` de cada controlador (`permission:modulo.accion`) | Sin permiso → 403. **Es la seguridad real** |
+| 3. Súper administrador | `AppServiceProvider` (`Gate::before`) | El rol SUPER ADMINISTRADOR pasa todas las verificaciones |
+| 4. Datos | Form Requests (`app/Http/Requests`) | Formato, obligatorios, únicos; mensajes en español |
+| 5. Negocio | Controladores y modelos | Nivel 1 fijo, autodesactivación, último súper administrador, cascadas... |
+| 6. Interfaz | `menu.js` + `can()` en Vue | Oculta menús y botones. **Solo visual**: nunca confiar solo en esto |
 
 ## Mapa de carpetas
 
 ```
 app/Http/Controllers/          Controladores (uno por módulo; Auth/ para login)
-app/Http/Requests/             Form Requests de validación (Store*/Update*)
-app/Http/Requests/Concerns/NormalizaTextos.php  Limpieza de textos y regex comunes (solo letras, CI, nombre de cuenta)
+app/Http/Requests/             Form Requests de validación (Store*/Update*; Update* suele heredar de Store*)
+app/Http/Requests/Concerns/NormalizaTextos.php  Limpieza de textos y regex comunes (SOLO_LETRAS, CI, NOMBRE_GENERAL)
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
-app/Models/                    Modelos Eloquent
+app/Models/                    Cuenta, Empleado, Entidad, Usuario (Spatie aporta Role y Permission)
+app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo
 bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie y `activo`
-routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones
-database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
-resources/views/app.blade.php  Plantilla raíz de Inertia (única vista Blade de las páginas)
-resources/views/pdf/           Vistas Blade solo para generar PDF con DomPDF
-app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
+config/auth.php                Proveedor de usuarios → App\Models\Usuario
+routes/web.php                 Todas las rutas (no hay routes/api.php)
+database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades)
+database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
+database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
+database/factories/            EmpleadoFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
+resources/views/app.blade.php  Plantilla raíz de Inertia (única vista Blade de las páginas) + script del tema
+resources/views/pdf/           Vistas Blade solo para generar PDF con DomPDF
 resources/css/app.css          Tailwind + daisyUI + temas "campoferial" (claro) y "campoferial-oscuro" (azul)
 resources/js/app.js            createInertiaApp + ZiggyVue
 resources/js/menu.js           Menú lateral (grupos e ítems con ruta, ícono y permiso)
@@ -94,18 +155,20 @@ resources/js/pages/            Páginas (lo que renderiza Inertia::render) — s
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
-resources/js/components/<modulo>/ Componentes propios de un módulo
+resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, EmpleadoForm, RolForm, ModalRestablecerPassword)
 resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
-tests/Feature/                 Pruebas Pest
+tests/Feature/                 Pruebas Pest (una por módulo)
+.github/workflows/tests.yml    CI: ejecuta las pruebas en cada push a main
 ```
 
 ## Convenciones obligatorias
 
 ### Backend (PHP)
-- **Modelos:** usa los atributos de Laravel 13: `#[Table('nombre_tabla')]` y `#[Fillable([...])]`.
+- **Modelos:** usa los atributos de Laravel 13: `#[Table('nombre_tabla', timestamps: false)]` y `#[Fillable([...])]`.
   Indica **siempre** la tabla con `#[Table]`, porque Laravel pluraliza en inglés
-  (`Proveedor` → `proveedors`). **No** actives `Pluralizer::useLanguage('spanish')`: rompe `User` → `useres`.
+  (`Proveedor` → `proveedors`). **No** actives `Pluralizer::useLanguage('spanish')`: rompe otros nombres.
+  Las listas fijas (tipos) van como constantes `valor => etiqueta` en el modelo (ver `Entidad::TIPOS_ENTIDAD`).
 - **Controladores:** *resource controllers* que implementan `HasMiddleware`, con un permiso de Spatie por acción:
   ```php
   public static function middleware(): array
@@ -118,14 +181,23 @@ tests/Feature/                 Pruebas Pest
       ];
   }
   ```
+- **Desactivar en lugar de eliminar** (empleados, usuarios, entidades, cuentas con historia): método
+  `cambiarEstado`, ruta `PATCH /{modulo}/{param}/estado` con nombre `{modulo}.estado`, permiso
+  `{modulo}.desactivar`, y en Vue confirmación con `useConfirmacion` y fila atenuada (`opacity-60`) con badge.
+- **Listados:** `paginate(15)->withQueryString()`, filtros devueltos en la prop `filtros`, y en Vue
+  `CampoBusqueda` + `Paginacion`. El plan de cuentas es la excepción: envía el árbol completo y filtra en Vue.
 - **Validación:** siempre en Form Requests. `authorize()` devuelve `true` porque el permiso ya lo valida el middleware.
-  Limpia los textos en `prepareForValidation()` con el trait `NormalizaTextos` y escribe los mensajes en español.
+  Limpia los textos en `prepareForValidation()` con el trait `NormalizaTextos` y escribe los mensajes en español
+  (`messages()` y `attributes()`).
 - **Rutas:** todas las rutas con sesión van en el grupo `['auth', 'activo']` de `routes/web.php`.
 - **Respuestas:** `Inertia::render('modulo/Pagina', [...])` para mostrar; para guardar,
   `Inertia::flash('success'|'error', 'texto')` seguido de `to_route(...)` o `back()`.
   **No** uses `->with('success')`: el layout lee `usePage().flash` (flash nativo de Inertia 3).
-- **Permisos:** nombre `{modulo}.{accion}` (`ver`, `crear`, `editar`, `eliminar` y otros especiales como
-  `activos_fijos.dar_baja`). Todo permiso nuevo va en la constante `PERMISOS` de `RolesPermisosSeeder`.
+- **Permisos:** nombre `{modulo}.{accion}` (`ver`, `crear`, `editar`, `eliminar`, `desactivar` y otros especiales como
+  `activos_fijos.dar_baja`). Todo permiso nuevo va en la constante `PERMISOS` de `RolesPermisosSeeder`; el seeder
+  borra los que ya no están en la lista, así que renombrar uno se aplica con
+  `php artisan db:seed --class=RolesPermisosSeeder` (sin `migrate:fresh`). Los módulos o permisos solo para el
+  administrador van en `MODULOS_SOLO_ADMINISTRADOR` / `PERMISOS_SOLO_ADMINISTRADOR`.
 - **Dinero:** columnas `decimal(15,2)` y cast `decimal:2`. Nunca `float`.
 - **Contabilidad:** partida doble (debe = haber); la cabecera y el detalle se guardan en `DB::transaction`;
   los asientos aprobados se anulan, no se borran; las llaves foráneas contables usan `restrictOnDelete()`.
@@ -136,14 +208,18 @@ tests/Feature/                 Pruebas Pest
 - Las páginas usan `<AppLayout titulo="..." subtitulo="...">` (o `GuestLayout` si no hay sesión). El layout
   pinta el título; los botones del encabezado van en `<template #acciones>`.
 - Reutiliza los componentes de `components/ui/` antes de crear otros:
-  `CampoFormulario` (fieldset + etiqueta + error + ayuda), `CampoPassword` (contraseña con botón de ojo),
-  `CampoBusqueda` (búsqueda con espera de 400 ms), `EncabezadoPagina`, `ModalConfirmacion` (vía
-  `useConfirmacion().confirmar({...})`, **no** uses `window.confirm`), `MensajesFlash`, `SelectorTema`,
-  `Logo`, `EnConstruccion`, `Paginacion` (de un `paginate()` de Laravel) y `BotonExportar` (descarga CSV/Excel/PDF desde una ruta `{formato}`).
+  `CampoFormulario` (fieldset + etiqueta + error + `ayuda`, que es una **prop**, no un slot), `CampoPassword`
+  (contraseña con botón de ojo), `CampoBusqueda` (búsqueda con espera de 400 ms), `EncabezadoPagina`,
+  `ModalConfirmacion` (vía `useConfirmacion().confirmar({...})`, **no** uses `window.confirm`), `MensajesFlash`,
+  `SelectorTema`, `Logo`, `EnConstruccion`, `Paginacion` (de un `paginate()` de Laravel) y `BotonExportar`
+  (descarga CSV/Excel/PDF desde una ruta `{formato}`).
 - Colores: usa siempre los colores semánticos de daisyUI (`primary`, `base-100/200/300`, `base-content`,
   `success`, `error`...), nunca hex ni colores fijos de Tailwind (`bg-blue-600`): así funcionan en los dos temas.
   Tipografía del sistema, 14 px de base (definida en `app.css`).
 - Para los formularios usa `useForm()` de `@inertiajs/vue3`; los errores llegan en `form.errors.campo`.
+  Los formularios compartidos por Create/Edit van en `components/<modulo>/<Nombre>Form.vue` y reciben `form`.
+- Los campos de texto filtran en vivo los caracteres no permitidos (ver `EmpleadoForm`, `EntidadForm`); es solo
+  ayuda: el Form Request vuelve a validar.
 - Las URLs siempre con `route('nombre.ruta', params)` de Ziggy; nunca escribas `/cuentas` a mano.
 - Para la UI usa clases de **daisyUI 5** (`btn`, `card`, `table`, `fieldset`, `input`, `select`, `badge`,
   `menu-active`...) y utilidades de Tailwind. No agregues otra librería de componentes.
@@ -152,6 +228,7 @@ tests/Feature/                 Pruebas Pest
   Es solo visual: el backend siempre debe validar.
 - Los módulos nuevos se agregan a su grupo en `resources/js/menu.js`. Un ítem solo aparece si su ruta
   existe y el usuario tiene el permiso; un grupo sin ítems visibles se oculta.
+- El tema (claro/oscuro) y el menú colapsado se guardan en `localStorage` (`tema`, `menuAbierto`).
 
 ### Comentarios
 - Comenta el código con comentarios breves de **una sola línea**: `// descripción breve` (en español).
@@ -161,20 +238,34 @@ tests/Feature/                 Pruebas Pest
 
 ## Receta: nuevo módulo
 
-1. `php artisan make:model Nombre -m -c -r -R`
-2. Escribe la migración → el modelo (`#[Table]`, `#[Fillable]`, `casts()`, relaciones)
-3. Las reglas en `StoreNombreRequest` / `UpdateNombreRequest`
+1. `php artisan make:model Nombre -m -c -r -R` (y `-f` si necesitas fábrica para las pruebas)
+2. Escribe la migración → el modelo (`#[Table]`, `#[Fillable]`, `casts()`, relaciones, constantes de tipos)
+3. Las reglas en `StoreNombreRequest` (con `NormalizaTextos`) y `UpdateNombreRequest extends StoreNombreRequest`
 4. El controlador con `HasMiddleware` y `Inertia::render('nombres/Index', ...)`
-5. `Route::resource('nombres', NombreController::class)` dentro del grupo `auth` de `routes/web.php`.
+5. `Route::resource('nombres', NombreController::class)` dentro del grupo `['auth', 'activo']` de `routes/web.php`.
    Si el plural en español no es "palabra + s", fija el parámetro:
    `->parameters(['proveedores' => 'proveedor'])` (si no, Laravel lo llamaría `{proveedore}`).
    Corrige también el nombre de la tabla en la migración generada (`proveedors` → `proveedores`).
-6. Los permisos en `RolesPermisosSeeder`
+6. Los permisos en `RolesPermisosSeeder` (y `php artisan db:seed --class=RolesPermisosSeeder` con permiso del usuario)
 7. Las páginas en `resources/js/pages/nombres/` y los componentes en `resources/js/components/nombres/`
 8. El ítem en `resources/js/menu.js`
-9. Las pruebas en `tests/Feature/`
+9. Las pruebas en `tests/Feature/NombresTest.php`
+10. El diccionario de datos (`../DiccionarioDeDatos.md`) y avisar de los manuales
 
-Referencia completa: `CuentaController`, `pages/cuentas/*`, `components/cuentas/CuentaForm.vue`.
+Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, filtros y ficha) y
+`CuentaController` + `pages/cuentas/*` (árbol, transacciones, exportación).
+
+## Pruebas
+
+- Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
+  `EntidadesTest`, `EmpleadosTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders).
+- Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
+  `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
+- Fábricas: `Usuario::factory()` (crea su empleado; contraseña `password1`), `Empleado::factory()->inactivo()`,
+  `Entidad::factory()->persona()->inactiva()`.
+- Inertia 3 guarda los errores de validación en la sesión como arreglo: usa `assertSessionHasErrors([...])`,
+  no `session('errors')->first()`.
+- Para revisar páginas: `->assertInertia(fn (Assert $page) => $page->component('modulo/Pagina')->where(...))`.
 
 ## Comandos
 
@@ -185,13 +276,27 @@ php artisan test          # pruebas (SQLite en memoria, no necesitan MariaDB)
 npm run build             # compilar frontend
 php artisan route:list --except-vendor
 php artisan permission:cache-reset
+php artisan db:seed --class=RolesPermisosSeeder   # aplicar cambios de permisos sin borrar datos
 ```
+
+## Problemas conocidos
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| 403 después de agregar un permiso | Caché de Spatie | `php artisan permission:cache-reset` |
+| La página queda en blanco o carga recursos de `localhost:5173` | Quedó `public/hot` de un `npm run dev` cerrado | Borrar `public/hot` o levantar `npm run dev` |
+| Un cambio en Vue no se ve | Falta compilar | `npm run build` (o `npm run dev` en desarrollo) |
+| El PDF agota la memoria | DomPDF con fuentes TTF | Usar fuentes base (Helvetica/Courier) y `ini_set('memory_limit', '512M')`, como `PlanCuentasExportador::pdf()` |
+| `route('x')` falla en Vue | La ruta no existe o está en caché | `php artisan route:clear` y revisar el nombre en `route:list` |
+| Mensajes de validación en inglés | Falta la traducción o el atributo | `lang/es/validation.php` y `attributes()` del Form Request |
 
 ## Reglas para agentes
 
 - **No** ejecutes `migrate`, `migrate:fresh`, `db:seed` ni comandos que modifiquen la base de datos del
   usuario sin pedir permiso: el usuario administra MariaDB manualmente y levanta el servicio solo cuando programa.
-- **No** modifiques las credenciales `DB_*` del `.env`.
+- **No** levantes el servidor (`composer run dev`, `php artisan serve`) sin permiso; si hace falta (capturas,
+  pruebas manuales), usa una base SQLite temporal aparte y apágalo al terminar.
+- **No** modifiques ni muestres las credenciales del `.env`.
 - **No** hagas commit ni push sin que te lo pidan.
 - Verifica tus cambios con `php artisan test`, `npm run build` y `./vendor/bin/pint --test`.
 - Si un requisito funcional no está claro, pregunta: el usuario tiene las especificaciones (esquema de BD,
@@ -205,5 +310,12 @@ Después de `php artisan migrate:fresh --seed`:
   roles, empleados, auditoría y `plan_cuentas.eliminar`).
 - Los usuarios iniciales y sus empleados están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).
-- Los nombres de los roles están en `Usuario::ROL_SUPER_ADMINISTRADOR` / `Usuario::ROL_CONTADOR`.
-- En las pruebas usa `Usuario::factory()` (crea también su empleado; contraseña `password1`) y `Empleado::factory()`.
+- Los nombres de los roles están en `Usuario::ROL_SUPER_ADMINISTRADOR` / `Usuario::ROL_CONTADOR`
+  (y en `ROL_SUPER_ADMINISTRADOR` de `composables/usePermission.js`).
+
+## Pendientes conocidos
+
+- Conectar `Cuenta::tieneMovimientos()` con `detalle_comprobantes` cuando exista el módulo de comprobantes.
+- Documentos de entidad (`documentos_entidad` + `tipos_documento`), contenido del dashboard y el resto de módulos.
+- Observaciones abiertas del diccionario de datos: `decimal(14,2)` vs `decimal(15,2)`, estado de los
+  comprobantes, `vidautil` como texto y alcance del número correlativo.

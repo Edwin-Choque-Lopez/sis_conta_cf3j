@@ -8,6 +8,7 @@ use Database\Seeders\RolesPermisosSeeder;
 use Database\Seeders\UsuariosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -99,4 +100,19 @@ test('el contador no tiene acceso al módulo de empleados', function () {
 
     $this->actingAs($contador)->get(route('empleados.index'))->assertForbidden();
     $this->actingAs($contador)->post(route('empleados.store'), datosEmpleado())->assertForbidden();
+});
+
+test('quien no es súper administrador no desactiva al empleado de un usuario con más permisos', function () {
+    $rol = Role::create(['name' => 'PERSONAL']);
+    $rol->syncPermissions(['empleados.ver', 'empleados.desactivar']);
+    $encargado = Usuario::factory()->create()->assignRole($rol);
+    $contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+    $sinUsuario = Empleado::factory()->create();
+
+    $this->actingAs($encargado)->patch(route('empleados.estado', $contador->empleado_id))
+        ->assertSessionHas('inertia.flash_data.error');
+    $this->actingAs($encargado)->patch(route('empleados.estado', $sinUsuario));
+
+    expect($contador->empleado->refresh()->estado)->toBeTrue()
+        ->and($sinUsuario->refresh()->estado)->toBeFalse();
 });

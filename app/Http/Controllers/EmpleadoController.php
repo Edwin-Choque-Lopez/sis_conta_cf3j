@@ -92,6 +92,13 @@ class EmpleadoController extends Controller implements HasMiddleware
             return back();
         }
 
+        // Nadie bloquea ni devuelve el acceso a un usuario con más permisos que él
+        if ($empleado->usuario && ! $request->user()->puedeAdministrar($empleado->usuario)) {
+            Inertia::flash('error', 'No puede cambiar el estado de este empleado: su usuario tiene más permisos que usted.');
+
+            return back();
+        }
+
         // El sistema siempre debe tener un súper administrador que pueda entrar
         if ($empleado->estado && $empleado->usuario?->esUltimoSuperAdministrador()) {
             Inertia::flash('error', 'No se puede desactivar: es el único SUPER ADMINISTRADOR activo del sistema.');

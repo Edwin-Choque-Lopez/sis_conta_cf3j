@@ -6,6 +6,7 @@ use App\Models\Cuenta;
 use App\Models\Usuario;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -77,4 +78,13 @@ test('el contador crea una subcuenta y recibe un mensaje flash', function () {
             ->component('cuentas/Index')
             ->has('cuentas', 460)
             ->hasFlash('success', 'Cuenta 103 creada correctamente.'));
+});
+
+test('si la página expiró (419) vuelve atrás con un aviso en lugar de mostrar el error', function () {
+    Route::middleware('web')->post('/prueba-pagina-expirada', fn () => abort(419));
+
+    $this->from('/login')->post('/prueba-pagina-expirada')
+        ->assertStatus(303)
+        ->assertRedirect('/login')
+        ->assertSessionHas('inertia.flash_data.error');
 });

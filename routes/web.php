@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmpleadoController;
+use App\Http\Controllers\EntidadController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\UsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -14,7 +15,7 @@ Route::redirect('/', '/dashboard');
 // Rutas solo para invitados (no autenticados)
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
-    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:5,1');
+    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login'); // límite en AppServiceProvider
 });
 
 // Rutas protegidas: requieren sesión iniciada con usuario y empleado activos
@@ -32,6 +33,13 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/plan-cuentas/exportar/{formato}', [CuentaController::class, 'exportar'])
         ->whereIn('formato', ['csv', 'xlsx', 'pdf'])
         ->name('plan_cuentas.exportar');
+
+    // Entidades: personas o empresas (no se eliminan, se desactivan)
+    Route::resource('entidades', EntidadController::class)
+        ->except('destroy')
+        ->parameters(['entidades' => 'entidad']);
+    Route::patch('/entidades/{entidad}/estado', [EntidadController::class, 'cambiarEstado'])
+        ->name('entidades.estado');
 
     // Empleados (no se eliminan, se desactivan)
     Route::resource('empleados', EmpleadoController::class)->except(['show', 'destroy']);

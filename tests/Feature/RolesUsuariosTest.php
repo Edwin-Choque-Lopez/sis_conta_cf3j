@@ -4,6 +4,7 @@
 
 use App\Models\Usuario;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\RolesPermisosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -65,4 +66,14 @@ test('cada usuario de prueba tiene su propia contraseña', function () {
 
     $this->post('/login', ['email' => 'admin@campoferial3dejulio.com', 'password' => 'admin123'])
         ->assertRedirect('/dashboard');
+});
+
+test('el seeder elimina los permisos que ya no están en la lista', function () {
+    Permission::create(['name' => 'entidades.eliminar']);
+
+    $this->seed(RolesPermisosSeeder::class);
+
+    expect(Permission::where('name', 'entidades.eliminar')->exists())->toBeFalse()
+        ->and(Permission::count())->toBe(64)
+        ->and(Permission::where('name', 'entidades.desactivar')->exists())->toBeTrue();
 });

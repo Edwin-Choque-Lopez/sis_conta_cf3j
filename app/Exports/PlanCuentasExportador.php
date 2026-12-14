@@ -6,6 +6,7 @@ use App\Models\Cuenta;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -59,7 +60,7 @@ class PlanCuentasExportador
             fputcsv($salida, self::COLUMNAS, ';', escape: '');
 
             foreach ($filas as $fila) {
-                fputcsv($salida, array_values($fila), ';', escape: '');
+                fputcsv($salida, array_map($this->textoSeguroCsv(...), array_values($fila)), ';', escape: '');
             }
 
             fclose($salida);
@@ -89,13 +90,17 @@ class PlanCuentasExportador
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
         ]);
 
-        // Datos: el código se guarda como texto para no perder ceros ni convertirlo a número
+        // Datos: los textos se guardan como texto explícito (los códigos no pierden ceros y nada se vuelve fórmula)
+        $columnasTexto = [
+            'A' => 'codigo', 'B' => 'nombre', 'D' => 'tipo', 'E' => 'codigo_padre',
+            'F' => 'nombre_padre', 'G' => 'acepta_movimiento', 'H' => 'estado', 'I' => 'descripcion',
+        ];
         $fila = 6;
         foreach ($filas as $datos) {
-            $hoja->setCellValueExplicit("A{$fila}", $datos['codigo'], 's');
-            $hoja->setCellValueExplicit("E{$fila}", $datos['codigo_padre'], 's');
-            $hoja->fromArray([$datos['nombre'], $datos['nivel'], $datos['tipo']], null, "B{$fila}");
-            $hoja->fromArray([$datos['nombre_padre'], $datos['acepta_movimiento'], $datos['estado'], $datos['descripcion']], null, "F{$fila}");
+            foreach ($columnasTexto as $columna => $clave) {
+                $hoja->setCellValueExplicit("{$columna}{$fila}", $datos[$clave], DataType::TYPE_STRING);
+            }
+            $hoja->setCellValue("C{$fila}", $datos['nivel']);
 
             // Sangría por nivel y negrita en las cuentas principales
             $hoja->getStyle("B{$fila}")->getAlignment()->setIndent($datos['nivel'] - 1);
@@ -140,6 +145,12 @@ class PlanCuentasExportador
         $pdf->getDomPDF()->getCanvas()->page_text(700, 585, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 7, [0.4, 0.4, 0.4]);
 
         return $pdf->download($this->nombreArchivo('pdf'));
+    }
+
+    // Antepone ' a los textos que empiezan con = + - @ para que Excel no los ejecute como fórmula
+    private function textoSeguroCsv(mixed $valor): mixed
+    {
+        return is_string($valor) && preg_match('/^[=+\-@\t\r]/', $valor) ? "'".$valor : $valor;
     }
 
     // Nombre del archivo descargado, con la fecha del día

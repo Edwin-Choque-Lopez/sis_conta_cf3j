@@ -75,5 +75,27 @@ test('un rol con usuarios no se elimina; uno sin usuarios sí', function () {
 test('el contador no tiene acceso al módulo de roles', function () {
     $contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
 
-    $this->actingAs($contador)->get(route('roles.index'))->assertForbidden();
+    $this->actingAs($contador)->get(route('roles.index'))
+        ->assertForbidden()
+        ->assertSee('No tiene permiso para realizar esta acción.');
+});
+
+test('quien no es súper administrador no otorga permisos que no tiene', function () {
+    $rol = Role::create(['name' => 'JEFE DE AREA']);
+    $rol->syncPermissions(['roles.ver', 'roles.crear', 'roles.editar', 'plan_cuentas.ver']);
+    $jefe = Usuario::factory()->create()->assignRole($rol);
+
+    $this->actingAs($jefe)
+        ->post(route('roles.store'), ['name' => 'AYUDANTE', 'permisos' => ['plan_cuentas.ver', 'usuarios.crear']])
+        ->assertSessionHasErrors('permisos');
+    $this->actingAs($jefe)
+        ->put(route('roles.update', $rol), ['name' => 'JEFE DE AREA', 'permisos' => [...$rol->permissions->pluck('name'), 'usuarios.crear']])
+        ->assertSessionHasErrors('permisos');
+    expect(Role::where('name', 'AYUDANTE')->exists())->toBeFalse()
+        ->and($jefe->refresh()->can('usuarios.crear'))->toBeFalse();
+
+    // Con permisos que sí tiene, puede crear el rol
+    $this->actingAs($jefe)
+        ->post(route('roles.store'), ['name' => 'AYUDANTE', 'permisos' => ['plan_cuentas.ver']])
+        ->assertSessionHasNoErrors();
 });

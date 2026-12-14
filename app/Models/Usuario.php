@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
 // Cuenta de acceso de un empleado; sus roles y permisos los maneja Spatie (HasRoles)
@@ -74,5 +75,33 @@ class Usuario extends Authenticatable
             ->count();
 
         return $otros === 0;
+    }
+
+    // ¿Puede dar este rol a alguien? Nadie otorga permisos que no tiene (evita la escalada de privilegios)
+    public function puedeAsignarRol(Role $rol): bool
+    {
+        if ($this->esSuperAdministrador()) {
+            return true;
+        }
+
+        return $rol->name !== self::ROL_SUPER_ADMINISTRADOR
+            && $this->tieneTodosLosPermisos($rol->permissions->pluck('name'));
+    }
+
+    // ¿Puede editar, desactivar o cambiar la contraseña de otro usuario? Solo si este no tiene más permisos
+    public function puedeAdministrar(Usuario $otro): bool
+    {
+        if ($this->esSuperAdministrador()) {
+            return true;
+        }
+
+        return ! $otro->esSuperAdministrador()
+            && $this->tieneTodosLosPermisos($otro->getAllPermissions()->pluck('name'));
+    }
+
+    // ¿Tiene todos los permisos de la lista?
+    public function tieneTodosLosPermisos(iterable $permisos): bool
+    {
+        return collect($permisos)->diff($this->getAllPermissions()->pluck('name'))->isEmpty();
     }
 }

@@ -6,7 +6,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title inertia>{{ config('app.name') }}</title>
-        <link rel="icon" type="image/png" href="/images/logo.png">
+        <link rel="icon" type="image/png" href="{{ asset('images/logo.png') }}">
 
         {{-- Aplica el tema guardado (o el del sistema operativo) antes de pintar, para que no parpadee --}}
         <script>

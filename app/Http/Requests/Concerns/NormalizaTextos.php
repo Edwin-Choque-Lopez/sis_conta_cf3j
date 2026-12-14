@@ -11,8 +11,8 @@ trait NormalizaTextos
     // Cédula de identidad: 5 a 10 dígitos y complemento opcional (1234567 o 1234567-1B)
     public const CI = '/^\d{5,10}(-\d[A-Z])?$/';
 
-    // Nombre de cuenta contable: letras, números, espacios y . , - ( ) " / &
-    public const NOMBRE_CUENTA = '/^[\pL\pN\s.,\-()"\/&]+$/u';
+    // Nombres de cuentas y razones sociales: letras, números, espacios y . , - ( ) " / &
+    public const NOMBRE_GENERAL = '/^[\pL\pN\s.,\-()"\/&]+$/u';
 
     // Quita espacios al inicio y al final y deja un solo espacio entre palabras
     protected function textoLimpio(mixed $valor): mixed

@@ -107,8 +107,15 @@ const cambiarEstado = async (usuario) => {
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
+                                        <span
+                                            v-if="!usuario.administrable"
+                                            class="text-xs text-base-content/50"
+                                            title="Tiene más permisos que usted"
+                                        >
+                                            Sin acciones
+                                        </span>
                                         <Link
-                                            v-if="can('usuarios.editar')"
+                                            v-if="usuario.administrable && can('usuarios.editar')"
                                             :href="route('usuarios.edit', usuario.id)"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Editar"
@@ -116,7 +123,7 @@ const cambiarEstado = async (usuario) => {
                                             <Pencil class="size-4" />
                                         </Link>
                                         <button
-                                            v-if="can('usuarios.restablecer_password')"
+                                            v-if="usuario.administrable && can('usuarios.restablecer_password')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Restablecer contraseña"
@@ -125,7 +132,7 @@ const cambiarEstado = async (usuario) => {
                                             <KeyRound class="size-4" />
                                         </button>
                                         <button
-                                            v-if="can('usuarios.desactivar') && usuario.id !== miId"
+                                            v-if="usuario.administrable && can('usuarios.desactivar') && usuario.id !== miId"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
                                             :class="usuario.estado ? 'text-warning' : 'text-success'"

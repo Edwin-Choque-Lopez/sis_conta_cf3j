@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,6 +20,9 @@ use Spatie\Permission\Models\Role;
 // Cuentas de acceso de los empleados registrados (no se eliminan: se desactivan)
 class UsuarioController extends Controller implements HasMiddleware
 {
+    // Error al elegir un rol que da más permisos de los que tiene quien lo asigna
+    private const ROL_NO_PERMITIDO = 'No puede asignar un rol con permisos que usted no tiene.';
+
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
     {
@@ -36,9 +40,10 @@ class UsuarioController extends Controller implements HasMiddleware
     {
         $buscar = $request->string('buscar')->trim()->value();
         $estado = $request->string('estado')->value();
+        $actual = $request->user();
 
         $usuarios = Usuario::query()
-            ->with(['empleado', 'roles:id,name'])
+            ->with(['empleado', 'roles.permissions', 'permissions'])
             ->when($buscar, fn ($query) => $query->where(fn ($q) => $q
                 ->where('email', 'like', "%{$buscar}%")
                 ->orWhereHas('empleado', fn ($e) => $e
@@ -55,6 +60,8 @@ class UsuarioController extends Controller implements HasMiddleware
                 'email' => $usuario->email,
                 'estado' => $usuario->estado,
                 'rol' => $usuario->roles->first()?->name,
+                // false: tiene más permisos que el usuario actual, así que no lo puede modificar
+                'administrable' => $actual->puedeAdministrar($usuario),
                 'empleado' => [
                     'ci' => $usuario->empleado->ci,
                     'nombre' => $usuario->empleado->nombre_completo,
@@ -89,13 +96,17 @@ class UsuarioController extends Controller implements HasMiddleware
 
         return Inertia::render('usuarios/Create', [
             'empleados' => $empleados,
-            'roles' => $this->roles(),
+            'roles' => $this->rolesAsignables($request->user()),
             'empleadoId' => $empleados->contains('id', $preseleccionado) ? $preseleccionado : null,
         ]);
     }
 
     public function store(StoreUsuarioRequest $request): RedirectResponse
     {
+        if (! $request->user()->puedeAsignarRol(Role::findByName($request->validated('rol')))) {
+            return back()->withErrors(['rol' => self::ROL_NO_PERMITIDO]);
+        }
+
         $usuario = DB::transaction(function () use ($request) {
             $usuario = Usuario::create([
                 'empleado_id' => $request->validated('empleado_id'),
@@ -115,8 +126,12 @@ class UsuarioController extends Controller implements HasMiddleware
         return to_route('usuarios.index');
     }
 
-    public function edit(Request $request, Usuario $usuario): Response
+    public function edit(Request $request, Usuario $usuario): Response|RedirectResponse
     {
+        if (! $request->user()->puedeAdministrar($usuario)) {
+            return $this->sinPermisoSobre();
+        }
+
         $usuario->load('empleado', 'roles:id,name');
 
         return Inertia::render('usuarios/Edit', [
@@ -131,7 +146,7 @@ class UsuarioController extends Controller implements HasMiddleware
                     'cargo' => $usuario->empleado->cargo,
                 ],
             ],
-            'roles' => $this->roles(),
+            'roles' => $this->rolesAsignables($request->user()),
             // El rol solo se cambia con permiso y nunca el propio
             'puedeCambiarRol' => $request->user()->can('usuarios.asignar_roles') && ! $request->user()->is($usuario),
         ]);
@@ -139,6 +154,10 @@ class UsuarioController extends Controller implements HasMiddleware
 
     public function update(UpdateUsuarioRequest $request, Usuario $usuario): RedirectResponse
     {
+        if (! $request->user()->puedeAdministrar($usuario)) {
+            return $this->sinPermisoSobre();
+        }
+
         $rolNuevo = $request->validated('rol');
         $rolActual = $usuario->roles()->value('name');
         $cambiaRol = $rolNuevo && $rolNuevo !== $rolActual && $request->user()->can('usuarios.asignar_roles');
@@ -149,6 +168,10 @@ class UsuarioController extends Controller implements HasMiddleware
 
         if ($cambiaRol && $usuario->esUltimoSuperAdministrador()) {
             return back()->withErrors(['rol' => 'Es el único SUPER ADMINISTRADOR activo: no se le puede quitar el rol.']);
+        }
+
+        if ($cambiaRol && ! $request->user()->puedeAsignarRol(Role::findByName($rolNuevo))) {
+            return back()->withErrors(['rol' => self::ROL_NO_PERMITIDO]);
         }
 
         DB::transaction(function () use ($request, $usuario, $cambiaRol, $rolNuevo) {
@@ -173,6 +196,10 @@ class UsuarioController extends Controller implements HasMiddleware
             return back();
         }
 
+        if (! $request->user()->puedeAdministrar($usuario)) {
+            return $this->sinPermisoSobre();
+        }
+
         if ($usuario->estado && $usuario->esUltimoSuperAdministrador()) {
             Inertia::flash('error', 'No se puede desactivar: es el único SUPER ADMINISTRADOR activo del sistema.');
 
@@ -194,16 +221,42 @@ class UsuarioController extends Controller implements HasMiddleware
     // Asigna una nueva contraseña escrita por el administrador
     public function restablecerPassword(RestablecerPasswordRequest $request, Usuario $usuario): RedirectResponse
     {
+        if (! $request->user()->puedeAdministrar($usuario)) {
+            return $this->sinPermisoSobre();
+        }
+
         $usuario->update(['password_hash' => $request->validated('password')]);
+
+        // Cierra las sesiones abiertas de ese usuario: quien conocía la contraseña anterior queda fuera
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))
+                ->where('user_id', $usuario->id)
+                ->where('id', '!=', $request->session()->getId())
+                ->delete();
+        }
 
         Inertia::flash('success', "Contraseña de {$usuario->email} restablecida.");
 
         return back();
     }
 
-    // Roles disponibles para elegir
-    private function roles()
+    // Roles que el usuario actual puede asignar (nunca uno con permisos que él no tiene)
+    private function rolesAsignables(Usuario $actual): Collection
     {
-        return Role::query()->orderBy('name')->pluck('name');
+        return Role::query()
+            ->with('permissions')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Role $rol) => $actual->puedeAsignarRol($rol))
+            ->pluck('name')
+            ->values();
+    }
+
+    // Respuesta cuando se intenta modificar a un usuario con más permisos que el actual
+    private function sinPermisoSobre(): RedirectResponse
+    {
+        Inertia::flash('error', 'No puede modificar a un usuario con más permisos que usted.');
+
+        return to_route('usuarios.index');
     }
 }

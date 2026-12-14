@@ -68,3 +68,18 @@ test('si se desactiva al empleado con la sesión abierta, se cierra en la siguie
     $this->get('/dashboard')->assertRedirect(route('login'));
     $this->assertGuest();
 });
+
+test('el correo se acepta con mayúsculas y espacios', function () {
+    $this->post('/login', ['email' => ' Contador@CampoFerial3deJulio.com ', 'password' => 'contador123'])
+        ->assertRedirect('/dashboard');
+});
+
+test('se bloquea tras 5 intentos fallidos con un correo, sin bloquear a los demás usuarios', function () {
+    foreach (range(1, 5) as $intento) {
+        $this->post('/login', ['email' => 'contador@campoferial3dejulio.com', 'password' => 'incorrecta'])
+            ->assertSessionHasErrors('email');
+    }
+
+    $this->post('/login', ['email' => 'contador@campoferial3dejulio.com', 'password' => 'incorrecta'])->assertTooManyRequests();
+    $this->post('/login', ['email' => 'admin@campoferial3dejulio.com', 'password' => 'admin123'])->assertRedirect('/dashboard');
+});

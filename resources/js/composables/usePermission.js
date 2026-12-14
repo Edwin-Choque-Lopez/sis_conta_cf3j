@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 
-// Mismo nombre que User::ROL_SUPER_ADMINISTRADOR en Laravel
+// Mismo nombre que Usuario::ROL_SUPER_ADMINISTRADOR en Laravel
 export const ROL_SUPER_ADMINISTRADOR = 'SUPER ADMINISTRADOR';
 
 export function usePermission() {

@@ -43,7 +43,7 @@ const contraerTodo = () => (expandidas.value = new Set());
 
 // Búsqueda por código (inicio) o nombre (sin distinguir mayúsculas ni tildes)
 const buscar = ref('');
-const normalizar = (texto) => (texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const normalizar = (texto) => (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const visibles = computed(() => {
     const termino = normalizar(buscar.value.trim());

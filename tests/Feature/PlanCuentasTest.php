@@ -7,6 +7,7 @@ use App\Models\Usuario;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 uses(RefreshDatabase::class);
 
@@ -252,4 +253,21 @@ test('no se repite el nombre entre cuentas hermanas ni se aceptan símbolos raro
     $this->actingAs($this->admin)
         ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => cuenta('2')->id, 'nombre_cuenta' => $caja->nombre_cuenta])
         ->assertSessionHasNoErrors();
+});
+
+test('la exportación no convierte en fórmula un texto que empieza con =', function () {
+    cuenta('101')->update(['descripcion_uso' => '=HYPERLINK("http://ejemplo.com","clic")']);
+
+    $csv = $this->actingAs($this->admin)->get(route('plan_cuentas.exportar', 'csv'))->streamedContent();
+    expect($csv)->toContain(";\"'=HYPERLINK(")->not->toContain(';"=HYPERLINK(');
+
+    // En Excel la celda queda como texto, no como fórmula
+    $archivo = tempnam(sys_get_temp_dir(), 'plan').'.xlsx';
+    file_put_contents($archivo, $this->actingAs($this->admin)->get(route('plan_cuentas.exportar', 'xlsx'))->streamedContent());
+    $hoja = IOFactory::load($archivo)->getActiveSheet();
+    $fila = collect(range(6, $hoja->getHighestRow()))->first(fn ($f) => $hoja->getCell("A{$f}")->getValue() === '101');
+    unlink($archivo);
+
+    expect($hoja->getCell("I{$fila}")->getDataType())->toBe('s')
+        ->and($hoja->getCell("I{$fila}")->getValue())->toStartWith('=HYPERLINK(');
 });

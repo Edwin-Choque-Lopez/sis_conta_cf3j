@@ -33,7 +33,7 @@ class UpdateCuentaRequest extends FormRequest
         $cuenta = $this->route('cuenta');
 
         return [
-            'nombre_cuenta' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_CUENTA,
+            'nombre_cuenta' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_GENERAL,
                 Rule::unique('plan_cuentas', 'nombre_cuenta')->where('cuenta_padre_id', $cuenta?->cuenta_padre_id)->ignore($cuenta)],
             'descripcion_uso' => ['nullable', 'string', 'max:500'],
         ];

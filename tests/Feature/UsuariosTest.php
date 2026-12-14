@@ -7,8 +7,10 @@ use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
 use Database\Seeders\UsuariosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -136,4 +138,68 @@ test('el contador no tiene acceso al módulo de usuarios', function () {
 
     $this->actingAs($contador)->get(route('usuarios.index'))->assertForbidden();
     $this->actingAs($contador)->post(route('usuarios.store'), datosUsuario($this->empleado))->assertForbidden();
+});
+
+// Usuario con un rol que administra usuarios sin ser súper administrador
+function administradorDeUsuarios(): Usuario
+{
+    $rol = Role::create(['name' => 'RECURSOS HUMANOS']);
+    $rol->syncPermissions(['usuarios.ver', 'usuarios.crear', 'usuarios.editar', 'usuarios.desactivar',
+        'usuarios.asignar_roles', 'usuarios.restablecer_password']);
+
+    return Usuario::factory()->create()->assignRole($rol);
+}
+
+test('quien no es súper administrador solo asigna roles con permisos que él tiene', function () {
+    $rrhh = administradorDeUsuarios();
+
+    foreach ([Usuario::ROL_SUPER_ADMINISTRADOR, Usuario::ROL_CONTADOR] as $rol) {
+        $this->actingAs($rrhh)
+            ->post(route('usuarios.store'), datosUsuario($this->empleado, ['rol' => $rol]))
+            ->assertSessionHasErrors('rol');
+    }
+    expect(Usuario::where('email', 'nuevo@campoferial3dejulio.com')->exists())->toBeFalse();
+
+    // Su propio rol sí lo puede asignar, y el formulario solo ofrece ese
+    $this->actingAs($rrhh)
+        ->post(route('usuarios.store'), datosUsuario($this->empleado, ['rol' => 'RECURSOS HUMANOS']))
+        ->assertSessionHasNoErrors();
+    $this->actingAs($rrhh)->get(route('usuarios.create'))
+        ->assertInertia(fn (Assert $page) => $page->where('roles', ['RECURSOS HUMANOS']));
+});
+
+test('quien no es súper administrador no modifica a usuarios con más permisos que él', function () {
+    $rrhh = administradorDeUsuarios();
+    $contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+
+    $this->actingAs($rrhh)
+        ->patch(route('usuarios.password', $this->admin), ['password' => 'robada2026', 'password_confirmation' => 'robada2026'])
+        ->assertSessionHas('inertia.flash_data.error');
+    $this->actingAs($rrhh)->patch(route('usuarios.estado', $contador));
+    $this->actingAs($rrhh)->put(route('usuarios.update', $contador), ['email' => 'otro@campoferial3dejulio.com']);
+    $this->actingAs($rrhh)->get(route('usuarios.edit', $this->admin))->assertRedirect(route('usuarios.index'));
+
+    expect(Hash::check('robada2026', $this->admin->refresh()->password_hash))->toBeFalse()
+        ->and($contador->refresh()->estado)->toBeTrue()
+        ->and($contador->email)->toBe('contador@campoferial3dejulio.com');
+
+    // El listado marca a quién puede administrar
+    $this->actingAs($rrhh)->get(route('usuarios.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('usuarios.data', fn ($filas) => collect($filas)->every(
+                fn ($fila) => $fila['administrable'] === ($fila['email'] === $rrhh->email))));
+});
+
+test('restablecer la contraseña cierra las sesiones abiertas de ese usuario', function () {
+    config(['session.driver' => 'database']);
+    $contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+    foreach (['sesion-contador' => $contador->id, 'sesion-admin' => $this->admin->id] as $id => $usuarioId) {
+        DB::table('sessions')->insert(['id' => $id, 'user_id' => $usuarioId, 'payload' => '', 'last_activity' => time()]);
+    }
+
+    $this->actingAs($this->admin)
+        ->patch(route('usuarios.password', $contador), ['password' => 'nueva2026', 'password_confirmation' => 'nueva2026'])
+        ->assertSessionHasNoErrors();
+
+    expect(DB::table('sessions')->pluck('id')->all())->not->toContain('sesion-contador')->toContain('sesion-admin');
 });

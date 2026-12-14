@@ -34,7 +34,7 @@ class StoreCuentaRequest extends FormRequest
     {
         return [
             'cuenta_padre_id' => ['required', 'integer', 'exists:plan_cuentas,id'],
-            'nombre_cuenta' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_CUENTA,
+            'nombre_cuenta' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_GENERAL,
                 Rule::unique('plan_cuentas', 'nombre_cuenta')->where('cuenta_padre_id', $this->integer('cuenta_padre_id'))],
             'descripcion_uso' => ['nullable', 'string', 'max:500'],
         ];

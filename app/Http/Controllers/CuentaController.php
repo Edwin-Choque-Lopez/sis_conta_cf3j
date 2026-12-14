@@ -158,20 +158,18 @@ class CuentaController extends Controller implements HasMiddleware
             return $this->cuentaBloqueada();
         }
 
-        if ($cuenta->hijas()->exists()) {
-            Inertia::flash('error', 'No se puede eliminar: la cuenta tiene subcuentas.');
+        $error = DB::transaction(function () use ($cuenta) {
+            // Bloquea al padre y a la cuenta (en ese orden, como store): nadie le crea subcuentas mientras se revisa
+            $padre = Cuenta::lockForUpdate()->findOrFail($cuenta->cuenta_padre_id);
+            Cuenta::lockForUpdate()->findOrFail($cuenta->id);
 
-            return back();
-        }
+            if ($cuenta->hijas()->exists()) {
+                return 'No se puede eliminar: la cuenta tiene subcuentas.';
+            }
 
-        if ($cuenta->tieneMovimientos()) {
-            Inertia::flash('error', 'No se puede eliminar: la cuenta tiene movimientos registrados. Puede desactivarla.');
-
-            return back();
-        }
-
-        DB::transaction(function () use ($cuenta) {
-            $padre = $cuenta->padre()->lockForUpdate()->first();
+            if ($cuenta->tieneMovimientos()) {
+                return 'No se puede eliminar: la cuenta tiene movimientos registrados. Puede desactivarla.';
+            }
 
             $cuenta->delete();
 
@@ -179,7 +177,15 @@ class CuentaController extends Controller implements HasMiddleware
             if (! $padre->esBloqueada() && ! $padre->hijas()->exists()) {
                 $padre->update(['acepta_movimiento' => true]);
             }
+
+            return null;
         });
+
+        if ($error) {
+            Inertia::flash('error', $error);
+
+            return back();
+        }
 
         Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} eliminada.");
 
