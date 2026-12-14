@@ -5,9 +5,21 @@ Guía para agentes de IA (y personas) que trabajen en este repositorio. Léela c
 ## Qué es este proyecto
 
 Sistema contable web para la empresa **Campo Ferial 3 de Julio**. Es un proyecto de grado.
-Está en etapa inicial: la configuración base está lista, pero **los requisitos funcionales y el esquema
-de base de datos definitivo aún no se han trasladado al código**. El módulo "Plan de Cuentas" que existe
-es solo un **ejemplo** del patrón a seguir.
+Está en etapa inicial: la configuración base está lista y el esquema de base de datos aprobado se está
+trasladando al código módulo por módulo. El primer módulo real es el **Plan de Cuentas** (tabla
+`plan_cuentas`), que además sirve de referencia del patrón a seguir.
+
+### Reglas del Plan de Cuentas
+- Hasta 7 niveles; cada cuenta de nivel N cuelga de una de nivel N-1. Las de **nivel 1 son fijas**
+  (no se crean, editan, desactivan ni eliminan).
+- El código lo genera el sistema: código del padre + correlativo (`Cuenta::DIGITOS_POR_NIVEL`:
+  1, +2, +2, +2, +3, +3, +3). Código, nivel y padre no se editan.
+- Solo las hojas aceptan movimiento (`acepta_movimiento` lo mantiene el controlador).
+- Se elimina solo sin subcuentas ni movimientos; si no, se desactiva (en cascada).
+- Se exporta completo en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador`
+  (permiso `plan_cuentas.exportar`).
+- Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`).
+- `Cuenta::tieneMovimientos()` está pendiente de conectar con `detalle_comprobantes`.
 
 - Idioma del dominio, de la interfaz y de los comentarios: **español**. Usa nombres en español para modelos,
   tablas, rutas, permisos y textos (`Cuenta`, `cuentas.index`, `asientos.crear`).
@@ -29,6 +41,8 @@ es solo un **ejemplo** del patrón a seguir.
 | Base de datos | MariaDB (driver `mariadb`) | — |
 | Pruebas | Pest (SQLite en memoria) | — |
 | Traducciones | `laravel-lang/common` (dev), archivos en `lang/es` | — |
+| Exportar Excel | `phpoffice/phpspreadsheet` | 5 |
+| Exportar PDF | `barryvdh/laravel-dompdf` (vistas en `resources/views/pdf/`) | 3 |
 
 **No hay** Vue Router, Pinia, Axios, API REST ni el *starter kit* oficial (no hay shadcn-vue).
 **No agregues** ninguno de ellos sin que el usuario lo pida.
@@ -47,18 +61,25 @@ app/Http/Controllers/          Controladores (uno por módulo; Auth/ para login)
 app/Http/Requests/             Form Requests de validación (Store*/Update*)
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
 app/Models/                    Modelos Eloquent
-app/Providers/AppServiceProvider.php            Gate::before → el rol Administrador puede todo
+app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo
 bootstrap/app.php              Registro de middleware (Inertia) y alias de Spatie
 routes/web.php                 Todas las rutas (no hay routes/api.php)
 database/migrations/           Migraciones
-database/seeders/              RolesPermisosSeeder (roles/permisos) y DatabaseSeeder (admin)
-resources/views/app.blade.php  ÚNICA vista Blade (plantilla raíz de Inertia)
-resources/css/app.css          Tailwind + daisyUI + tema "campoferial"
+database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
+resources/views/app.blade.php  Plantilla raíz de Inertia (única vista Blade de las páginas)
+resources/views/pdf/           Vistas Blade solo para generar PDF con DomPDF
+app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
+config/empresa.php             Nombre, NIT, ciudad y logo para reportes
+resources/css/app.css          Tailwind + daisyUI + temas "campoferial" (claro) y "campoferial-oscuro" (azul)
 resources/js/app.js            createInertiaApp + ZiggyVue
+resources/js/menu.js           Menú lateral (grupos e ítems con ruta, ícono y permiso)
 resources/js/pages/            Páginas (lo que renderiza Inertia::render) — solo páginas aquí
-resources/js/layouts/          AppLayout.vue (menú + flash), GuestLayout.vue (login)
-resources/js/components/       Componentes reutilizables (components/<modulo>/ para los de un módulo)
-resources/js/composables/      usePermission.js (can, hasRole)
+resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
+resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
+resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
+resources/js/components/<modulo>/ Componentes propios de un módulo
+resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion
+public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
 tests/Feature/                 Pruebas Pest
 ```
 
@@ -85,7 +106,7 @@ tests/Feature/                 Pruebas Pest
   `Inertia::flash('success'|'error', 'texto')` seguido de `to_route(...)` o `back()`.
   **No** uses `->with('success')`: el layout lee `usePage().flash` (flash nativo de Inertia 3).
 - **Permisos:** nombre `{modulo}.{accion}` (`ver`, `crear`, `editar`, `eliminar` y otros especiales como
-  `asientos.aprobar`). Todo permiso nuevo va en `RolesPermisosSeeder`.
+  `activos_fijos.dar_baja`). Todo permiso nuevo va en la constante `PERMISOS` de `RolesPermisosSeeder`.
 - **Dinero:** columnas `decimal(15,2)` y cast `decimal:2`. Nunca `float`.
 - **Contabilidad:** partida doble (debe = haber); la cabecera y el detalle se guardan en `DB::transaction`;
   los asientos aprobados se anulan, no se borran; las llaves foráneas contables usan `restrictOnDelete()`.
@@ -93,7 +114,15 @@ tests/Feature/                 Pruebas Pest
 
 ### Frontend (Vue)
 - `<script setup>` en JavaScript. Imports con el alias `@` → `resources/js`.
-- Las páginas usan `<AppLayout titulo="...">` (o `GuestLayout` si no hay sesión).
+- Las páginas usan `<AppLayout titulo="..." subtitulo="...">` (o `GuestLayout` si no hay sesión). El layout
+  pinta el título; los botones del encabezado van en `<template #acciones>`.
+- Reutiliza los componentes de `components/ui/` antes de crear otros:
+  `CampoFormulario` (fieldset + etiqueta + error), `EncabezadoPagina`, `ModalConfirmacion` (vía
+  `useConfirmacion().confirmar({...})`, **no** uses `window.confirm`), `MensajesFlash`, `SelectorTema`,
+  `Logo`, `EnConstruccion`, `Paginacion` y `BotonExportar` (descarga CSV/Excel/PDF desde una ruta `{formato}`).
+- Colores: usa siempre los colores semánticos de daisyUI (`primary`, `base-100/200/300`, `base-content`,
+  `success`, `error`...), nunca hex ni colores fijos de Tailwind (`bg-blue-600`): así funcionan en los dos temas.
+  Tipografía del sistema, 14 px de base (definida en `app.css`).
 - Para los formularios usa `useForm()` de `@inertiajs/vue3`; los errores llegan en `form.errors.campo`.
 - Las URLs siempre con `route('nombre.ruta', params)` de Ziggy; nunca escribas `/cuentas` a mano.
 - Para la UI usa clases de **daisyUI 5** (`btn`, `card`, `table`, `fieldset`, `input`, `select`, `badge`,
@@ -101,12 +130,14 @@ tests/Feature/                 Pruebas Pest
 - Íconos: solo `lucide-vue-next` (`import { Plus } from 'lucide-vue-next'`, tamaño con `class="size-4"`).
 - Para mostrar u ocultar según el permiso: `const { can } = usePermission()` y `v-if="can('cuentas.crear')"`.
   Es solo visual: el backend siempre debe validar.
-- Los módulos nuevos se agregan al arreglo `menu` de `resources/js/layouts/AppLayout.vue`. Un ítem
-  solo aparece si su ruta existe y el usuario tiene el permiso.
+- Los módulos nuevos se agregan a su grupo en `resources/js/menu.js`. Un ítem solo aparece si su ruta
+  existe y el usuario tiene el permiso; un grupo sin ítems visibles se oculta.
 
-### Comentarios de configuración
-Los archivos tocados durante la configuración llevan un comentario de una línea con `[CONFIG]`
-(configuración base) o `[EJEMPLO]` (módulo de ejemplo Plan de Cuentas). Respeta esas marcas.
+### Comentarios
+- Comenta el código con comentarios breves de **una sola línea**: `// descripción breve` (en español).
+- Sin etiquetas como `[CONFIG]` o `[EJEMPLO]` y sin bloques `/** ... */` de varias líneas.
+- En Vue, el comentario que describe el archivo va como primera línea de `<script setup>`.
+- Donde `//` no es válido se usa el equivalente de una línea: `/* ... */` en CSS y `{{-- ... --}}` en Blade.
 
 ## Receta: nuevo módulo
 
@@ -120,7 +151,7 @@ Los archivos tocados durante la configuración llevan un comentario de una líne
    Corrige también el nombre de la tabla en la migración generada (`proveedors` → `proveedores`).
 6. Los permisos en `RolesPermisosSeeder`
 7. Las páginas en `resources/js/pages/nombres/` y los componentes en `resources/js/components/nombres/`
-8. El ítem en el `menu` de `AppLayout.vue`
+8. El ítem en `resources/js/menu.js`
 9. Las pruebas en `tests/Feature/`
 
 Referencia completa: `CuentaController`, `pages/cuentas/*`, `components/cuentas/CuentaForm.vue`.
@@ -148,6 +179,10 @@ php artisan permission:cache-reset
 
 ## Datos de desarrollo
 
-Después de `php artisan migrate --seed` (el usuario lo ejecuta):
-- Usuario `admin@campoferial.test` / `password` con el rol Administrador.
-- Roles: Administrador, Contador, Auxiliar contable, Consulta.
+Después de `php artisan migrate:fresh --seed`:
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 64 permisos y `Gate::before`).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (47 permisos: todo menos usuarios,
+  roles, empleados, auditoría y `plan_cuentas.eliminar`).
+- Los usuarios iniciales están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo para desarrollo).
+- Los nombres de los roles están en `User::ROL_SUPER_ADMINISTRADOR` / `User::ROL_CONTADOR`.
+- Pendiente: pasar del `users` de Laravel a las tablas `usuarios` + `empleados` del esquema aprobado.

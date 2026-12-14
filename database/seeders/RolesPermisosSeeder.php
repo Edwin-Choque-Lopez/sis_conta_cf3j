@@ -2,50 +2,62 @@
 
 namespace Database\Seeders;
 
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
-// [CONFIG] Spatie: crea los permisos por módulo y los roles iniciales (ajustar a los requisitos reales)
+// Crea los permisos de cada módulo y los roles SUPER ADMINISTRADOR y CONTADOR
 class RolesPermisosSeeder extends Seeder
 {
+    // Permisos por módulo: el nombre final es "modulo.accion"
+    private const PERMISOS = [
+        'activos_fijos' => ['ver', 'crear', 'editar', 'dar_baja'],
+        'archivos' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
+        'auditoria' => ['ver', 'exportar'],
+        'comprobantes' => ['ver', 'crear', 'editar', 'eliminar', 'imprimir'],
+        'cotizaciones' => ['ver', 'crear', 'editar'],
+        'depreciacion_activos' => ['ver', 'calcular', 'generar_comprobante'],
+        'documentos_entidad' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
+        'documentos_generales' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
+        'empleados' => ['ver', 'crear', 'editar', 'desactivar'],
+        'entidades' => ['ver', 'crear', 'editar', 'eliminar'],
+        'plan_cuentas' => ['ver', 'crear', 'editar', 'desactivar', 'eliminar', 'exportar'],
+        'reportes' => ['libro_diario', 'libro_mayor', 'balance_comprobacion', 'exportar'],
+        'roles' => ['ver', 'crear', 'editar', 'eliminar'],
+        'tipos_documento' => ['ver', 'crear', 'editar', 'desactivar'],
+        'usuarios' => ['ver', 'crear', 'editar', 'desactivar', 'asignar_roles', 'restablecer_password'],
+    ];
+
+    // Módulos de administración que el CONTADOR no maneja
+    private const MODULOS_SOLO_ADMINISTRADOR = ['auditoria', 'empleados', 'roles', 'usuarios'];
+
+    // Permisos sueltos que el CONTADOR tampoco tiene
+    private const PERMISOS_SOLO_ADMINISTRADOR = ['plan_cuentas.eliminar'];
+
     public function run(): void
     {
-        // Limpia la caché de permisos antes de crearlos
+        // Limpia la caché de Spatie antes de crear permisos
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        $modulos = ['usuarios', 'roles', 'cuentas', 'asientos', 'reportes'];
-        $acciones = ['ver', 'crear', 'editar', 'eliminar'];
-
-        foreach ($modulos as $modulo) {
+        // Crea cada permiso si todavía no existe
+        foreach (self::PERMISOS as $modulo => $acciones) {
             foreach ($acciones as $accion) {
                 Permission::firstOrCreate(['name' => "{$modulo}.{$accion}"]);
             }
         }
 
-        // Permisos especiales del negocio contable
-        Permission::firstOrCreate(['name' => 'asientos.aprobar']);
-        Permission::firstOrCreate(['name' => 'asientos.anular']);
-
-        // Administrador: todos los permisos (además Gate::before en AppServiceProvider)
-        Role::firstOrCreate(['name' => 'Administrador'])
+        // El súper administrador recibe todos los permisos
+        Role::firstOrCreate(['name' => User::ROL_SUPER_ADMINISTRADOR])
             ->syncPermissions(Permission::all());
 
-        Role::firstOrCreate(['name' => 'Contador'])->syncPermissions([
-            'cuentas.ver', 'cuentas.crear', 'cuentas.editar',
-            'asientos.ver', 'asientos.crear', 'asientos.editar',
-            'asientos.aprobar', 'asientos.anular',
-            'reportes.ver',
-        ]);
+        // El contador recibe todo menos la administración del sistema
+        $permisosContador = Permission::all()
+            ->reject(fn (Permission $permiso) => in_array(strtok($permiso->name, '.'), self::MODULOS_SOLO_ADMINISTRADOR)
+                || in_array($permiso->name, self::PERMISOS_SOLO_ADMINISTRADOR));
 
-        Role::firstOrCreate(['name' => 'Auxiliar contable'])->syncPermissions([
-            'cuentas.ver',
-            'asientos.ver', 'asientos.crear',
-        ]);
-
-        Role::firstOrCreate(['name' => 'Consulta'])->syncPermissions([
-            'cuentas.ver', 'asientos.ver', 'reportes.ver',
-        ]);
+        Role::firstOrCreate(['name' => User::ROL_CONTADOR])
+            ->syncPermissions($permisosContador);
     }
 }

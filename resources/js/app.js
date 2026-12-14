@@ -1,4 +1,4 @@
-// [CONFIG] Punto de entrada del frontend: arranca Vue + Inertia + Ziggy
+// Punto de entrada del frontend: arranca Vue + Inertia + Ziggy
 import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
@@ -30,6 +30,6 @@ createInertiaApp({
 
     // Barra de progreso al navegar entre páginas
     progress: {
-        color: '#15803d',
+        color: '#3b82f6', // azul visible en los dos temas
     },
 });

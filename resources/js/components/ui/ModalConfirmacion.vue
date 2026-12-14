@@ -1,0 +1,48 @@
+<script setup>
+// Modal de confirmación (daisyUI) controlado por composables/useConfirmacion.js; se monta una vez en AppLayout
+import { computed, ref, watch } from 'vue';
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-vue-next';
+import { useConfirmacion } from '@/composables/useConfirmacion';
+
+const { estado, responder } = useConfirmacion();
+const dialogo = ref(null);
+
+watch(
+    () => estado.abierto,
+    (abierto) => {
+        if (abierto && !dialogo.value.open) dialogo.value.showModal();
+        if (!abierto && dialogo.value.open) dialogo.value.close();
+    },
+);
+
+// Clases completas (Tailwind no detecta clases armadas con variables)
+const estilos = {
+    primary: { boton: 'btn-primary', icono: 'text-primary', componente: Info },
+    error: { boton: 'btn-error', icono: 'text-error', componente: CircleAlert },
+    warning: { boton: 'btn-warning', icono: 'text-warning', componente: TriangleAlert },
+    success: { boton: 'btn-success', icono: 'text-success', componente: CircleCheck },
+};
+const estilo = computed(() => estilos[estado.tipo] ?? estilos.primary);
+</script>
+
+<template>
+    <!-- "close" cubre la tecla Esc y el clic fuera del cuadro -->
+    <dialog ref="dialogo" class="modal" @close="estado.abierto && responder(false)">
+        <div class="modal-box max-w-md">
+            <div class="flex gap-3">
+                <component :is="estilo.componente" class="size-6 shrink-0" :class="estilo.icono" />
+                <div>
+                    <h3 class="font-semibold text-base">{{ estado.titulo }}</h3>
+                    <p class="mt-2 text-base-content/80 whitespace-pre-line">{{ estado.mensaje }}</p>
+                </div>
+            </div>
+            <div class="modal-action">
+                <button type="button" class="btn btn-ghost" @click="responder(false)">Cancelar</button>
+                <button type="button" class="btn" :class="estilo.boton" @click="responder(true)">{{ estado.textoBoton }}</button>
+            </div>
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button>Cerrar</button>
+        </form>
+    </dialog>
+</template>

@@ -10,20 +10,16 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-// [CONFIG] Autenticación manual: login y logout (sin registro público, los usuarios los crea el administrador)
+// Autenticación manual: login y logout (sin registro público, los usuarios los crea el administrador)
 class LoginController extends Controller
 {
-    /**
-     * Muestra el formulario de inicio de sesión.
-     */
+    // Muestra el formulario de inicio de sesión
     public function create(): Response
     {
         return Inertia::render('auth/Login');
     }
 
-    /**
-     * Valida las credenciales e inicia la sesión.
-     */
+    // Valida las credenciales e inicia la sesión
     public function store(Request $request): RedirectResponse
     {
         $credenciales = $request->validate([
@@ -42,9 +38,7 @@ class LoginController extends Controller
         return redirect()->intended(route('dashboard'));
     }
 
-    /**
-     * Cierra la sesión.
-     */
+    // Cierra la sesión
     public function destroy(Request $request): RedirectResponse
     {
         Auth::guard('web')->logout();

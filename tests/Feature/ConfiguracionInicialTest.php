@@ -1,6 +1,6 @@
 <?php
 
-// [CONFIG] Pruebas de la configuración base: login, Inertia, Spatie y módulo de ejemplo (php artisan test)
+// Pruebas de la configuración base: login, Inertia, Spatie y acceso al plan de cuentas
 
 use App\Models\Cuenta;
 use App\Models\User;
@@ -26,21 +26,21 @@ test('la página de login se renderiza con Inertia', function () {
 });
 
 test('el administrador inicia sesión y ve el dashboard con sus permisos', function () {
-    $this->post('/login', ['email' => 'admin@campoferial.test', 'password' => 'password'])
+    $this->post('/login', ['email' => 'admin@campoferial3dejulio.com', 'password' => 'admin123'])
         ->assertRedirect('/dashboard');
 
     $this->get('/dashboard')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Dashboard')
-            ->where('auth.user.email', 'admin@campoferial.test')
-            ->where('auth.user.roles', ['Administrador'])
+            ->where('auth.user.email', 'admin@campoferial3dejulio.com')
+            ->where('auth.user.roles', [User::ROL_SUPER_ADMINISTRADOR])
             ->has('auth.user.permissions'));
 });
 
 test('credenciales incorrectas muestran error de validación', function () {
     $this->from('/login')
-        ->post('/login', ['email' => 'admin@campoferial.test', 'password' => 'incorrecta'])
+        ->post('/login', ['email' => 'admin@campoferial3dejulio.com', 'password' => 'incorrecta'])
         ->assertRedirect('/login')
         ->assertSessionHasErrors('email');
 
@@ -50,36 +50,31 @@ test('credenciales incorrectas muestran error de validación', function () {
 test('un usuario sin permiso recibe 403 en el plan de cuentas', function () {
     $usuario = User::factory()->create();
 
-    $this->actingAs($usuario)->get('/cuentas')->assertForbidden();
+    $this->actingAs($usuario)->get('/plan-cuentas')->assertForbidden();
 });
 
-test('el rol Consulta puede ver pero no crear cuentas', function () {
-    $usuario = User::factory()->create()->assignRole('Consulta');
+test('un usuario que solo puede ver el plan no puede crear cuentas', function () {
+    $usuario = User::factory()->create()->givePermissionTo('plan_cuentas.ver');
+    $activo = Cuenta::where('codigo_cuenta', '1')->first();
 
-    $this->actingAs($usuario)->get('/cuentas')->assertOk();
-    $this->actingAs($usuario)->get('/cuentas/create')->assertForbidden();
+    $this->actingAs($usuario)->get('/plan-cuentas')->assertOk();
+    $this->actingAs($usuario)->get("/plan-cuentas/create?padre={$activo->id}")->assertForbidden();
 });
 
-test('el contador crea una cuenta y recibe un mensaje flash', function () {
-    $contador = User::factory()->create()->assignRole('Contador');
+test('el contador crea una subcuenta y recibe un mensaje flash', function () {
+    $contador = User::factory()->create()->assignRole(User::ROL_CONTADOR);
+    $activo = Cuenta::where('codigo_cuenta', '1')->first();
 
     $this->actingAs($contador)
-        ->post('/cuentas', [
-            'codigo' => '1',
-            'nombre' => 'Activo',
-            'tipo' => 'activo',
-            'nivel' => 1,
-            'cuenta_padre_id' => null,
-            'es_de_movimiento' => false,
-        ])
-        ->assertRedirect('/cuentas');
+        ->post('/plan-cuentas', ['cuenta_padre_id' => $activo->id, 'nombre_cuenta' => 'OTROS ACTIVOS'])
+        ->assertRedirect('/plan-cuentas');
 
-    expect(Cuenta::where('codigo', '1')->exists())->toBeTrue();
+    expect(Cuenta::where('codigo_cuenta', '103')->value('nombre_cuenta'))->toBe('OTROS ACTIVOS');
 
     $this->actingAs($contador)
-        ->get('/cuentas')
+        ->get('/plan-cuentas')
         ->assertInertia(fn (Assert $page) => $page
             ->component('cuentas/Index')
-            ->has('cuentas.data', 1)
-            ->hasFlash('success', 'Cuenta creada correctamente.'));
+            ->has('cuentas', 460)
+            ->hasFlash('success', 'Cuenta 103 creada correctamente.'));
 });

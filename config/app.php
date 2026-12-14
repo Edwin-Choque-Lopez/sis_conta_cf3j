@@ -65,7 +65,7 @@ return [
     |
     */
 
-    'timezone' => env('APP_TIMEZONE', 'UTC'), // [CONFIG] Zona horaria desde .env
+    'timezone' => env('APP_TIMEZONE', 'UTC'), // Zona horaria desde .env
 
     /*
     |--------------------------------------------------------------------------

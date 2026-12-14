@@ -1,5 +1,5 @@
-<!-- [CONFIG] Paginación reutilizable para los resultados de ->paginate() de Laravel -->
 <script setup>
+// Paginación reutilizable para los resultados de ->paginate() de Laravel
 import { Link } from '@inertiajs/vue3';
 
 defineProps({

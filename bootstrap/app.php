@@ -16,12 +16,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // [CONFIG] Inertia: se ejecuta en cada petición web y comparte datos con Vue
+        // Inertia: se ejecuta en cada petición web y comparte datos con Vue
         $middleware->web(append: [
             HandleInertiaRequests::class,
         ]);
 
-        // [CONFIG] Spatie: alias para proteger rutas con ->middleware('permission:...')
+        // Spatie: alias para proteger rutas con ->middleware('permission:...')
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,

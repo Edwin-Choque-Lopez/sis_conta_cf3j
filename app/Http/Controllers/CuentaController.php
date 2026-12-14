@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\PlanCuentasExportador;
 use App\Http\Requests\StoreCuentaRequest;
 use App\Http\Requests\UpdateCuentaRequest;
 use App\Models\Cuenta;
@@ -9,100 +10,186 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
-// [EJEMPLO] CRUD del plan de cuentas: patrón a repetir en cada módulo
+// Plan de cuentas: árbol de hasta 7 niveles; el nivel 1 es fijo y solo las hojas aceptan movimientos
 class CuentaController extends Controller implements HasMiddleware
 {
-    /**
-     * Permisos de Spatie requeridos por cada acción.
-     */
+    // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:cuentas.ver', only: ['index']),
-            new Middleware('permission:cuentas.crear', only: ['create', 'store']),
-            new Middleware('permission:cuentas.editar', only: ['edit', 'update']),
-            new Middleware('permission:cuentas.eliminar', only: ['destroy']),
+            new Middleware('permission:plan_cuentas.ver', only: ['index']),
+            new Middleware('permission:plan_cuentas.crear', only: ['create', 'store']),
+            new Middleware('permission:plan_cuentas.editar', only: ['edit', 'update']),
+            new Middleware('permission:plan_cuentas.desactivar', only: ['cambiarEstado']),
+            new Middleware('permission:plan_cuentas.eliminar', only: ['destroy']),
+            new Middleware('permission:plan_cuentas.exportar', only: ['exportar']),
         ];
     }
 
-    public function index(Request $request): Response
+    public function index(): Response
     {
+        // El plan completo (~500 cuentas) se envía de una vez: Vue arma el árbol y filtra
         $cuentas = Cuenta::query()
-            ->when($request->string('buscar')->trim()->value(), function ($query, $buscar) {
-                $query->where(fn ($q) => $q
-                    ->where('codigo', 'like', "%{$buscar}%")
-                    ->orWhere('nombre', 'like', "%{$buscar}%"));
-            })
-            ->orderBy('codigo')
-            ->paginate(15)
-            ->withQueryString();
+            ->withCount('hijas')
+            ->orderBy('codigo_cuenta')
+            ->get(['id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'cuenta_padre_id', 'acepta_movimiento', 'estado']);
 
         return Inertia::render('cuentas/Index', [
             'cuentas' => $cuentas,
-            'filtros' => $request->only('buscar'),
+            'nivelMaximo' => Cuenta::NIVEL_MAXIMO,
         ]);
     }
 
-    public function create(): Response
+    // Descarga el plan de cuentas completo en el formato pedido (csv, xlsx o pdf)
+    public function exportar(string $formato, PlanCuentasExportador $exportador): SymfonyResponse
     {
+        return match ($formato) {
+            'csv' => $exportador->csv(),
+            'xlsx' => $exportador->excel(),
+            'pdf' => $exportador->pdf(),
+        };
+    }
+
+    public function create(Request $request): Response|RedirectResponse
+    {
+        $padre = Cuenta::findOrFail($request->integer('padre'));
+
+        if (! $padre->puedeTenerHijas() || $padre->tieneMovimientos()) {
+            Inertia::flash('error', "No se pueden crear subcuentas en la cuenta {$padre->codigo_cuenta}.");
+
+            return to_route('plan_cuentas.index');
+        }
+
         return Inertia::render('cuentas/Create', [
-            'padres' => $this->cuentasPadre(),
+            'padre' => $padre->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel', 'acepta_movimiento'),
+            'codigo' => $padre->siguienteCodigoHijo(),
+            'nivel' => $padre->nivel + 1,
         ]);
     }
 
     public function store(StoreCuentaRequest $request): RedirectResponse
     {
-        Cuenta::create($request->validated());
+        $cuenta = DB::transaction(function () use ($request) {
+            // Bloquea al padre para que dos usuarios no generen el mismo código a la vez
+            $padre = Cuenta::lockForUpdate()->findOrFail($request->integer('cuenta_padre_id'));
 
-        Inertia::flash('success', 'Cuenta creada correctamente.');
+            $cuenta = Cuenta::create([
+                'codigo_cuenta' => $padre->siguienteCodigoHijo(),
+                'nombre_cuenta' => $request->validated('nombre_cuenta'),
+                'descripcion_uso' => $request->validated('descripcion_uso'),
+                'nivel' => $padre->nivel + 1,
+                'cuenta_padre_id' => $padre->id,
+                'acepta_movimiento' => true, // una cuenta nueva siempre es hoja
+                'estado' => true,
+            ]);
 
-        return to_route('cuentas.index');
+            // El padre deja de ser hoja: ya no recibe movimientos
+            $padre->update(['acepta_movimiento' => false]);
+
+            return $cuenta;
+        });
+
+        Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} creada correctamente.");
+
+        return to_route('plan_cuentas.index');
     }
 
-    public function edit(Cuenta $cuenta): Response
+    public function edit(Cuenta $cuenta): Response|RedirectResponse
     {
+        if ($cuenta->esBloqueada()) {
+            return $this->cuentaBloqueada();
+        }
+
         return Inertia::render('cuentas/Edit', [
-            'cuenta' => $cuenta,
-            'padres' => $this->cuentasPadre($cuenta),
+            'cuenta' => $cuenta->only('id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'acepta_movimiento', 'estado'),
+            'padre' => $cuenta->padre?->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel'),
         ]);
     }
 
     public function update(UpdateCuentaRequest $request, Cuenta $cuenta): RedirectResponse
     {
+        if ($cuenta->esBloqueada()) {
+            return $this->cuentaBloqueada();
+        }
+
         $cuenta->update($request->validated());
 
-        Inertia::flash('success', 'Cuenta actualizada correctamente.');
+        Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} actualizada correctamente.");
 
-        return to_route('cuentas.index');
+        return to_route('plan_cuentas.index');
+    }
+
+    // Activa o desactiva la cuenta junto con todas sus subcuentas
+    public function cambiarEstado(Cuenta $cuenta): RedirectResponse
+    {
+        if ($cuenta->esBloqueada()) {
+            return $this->cuentaBloqueada();
+        }
+
+        $activar = ! $cuenta->estado;
+
+        if ($activar && ! $cuenta->padre->estado) {
+            Inertia::flash('error', 'No se puede activar: la cuenta padre está desactivada.');
+
+            return back();
+        }
+
+        DB::transaction(function () use ($cuenta, $activar) {
+            Cuenta::query()
+                ->whereKey([$cuenta->id, ...$cuenta->idsDescendientes()])
+                ->update(['estado' => $activar]);
+        });
+
+        Inertia::flash('success', $activar
+            ? "Cuenta {$cuenta->codigo_cuenta} y sus subcuentas activadas."
+            : "Cuenta {$cuenta->codigo_cuenta} y sus subcuentas desactivadas.");
+
+        return back();
     }
 
     public function destroy(Cuenta $cuenta): RedirectResponse
     {
+        if ($cuenta->esBloqueada()) {
+            return $this->cuentaBloqueada();
+        }
+
         if ($cuenta->hijas()->exists()) {
             Inertia::flash('error', 'No se puede eliminar: la cuenta tiene subcuentas.');
 
             return back();
         }
 
-        $cuenta->delete();
+        if ($cuenta->tieneMovimientos()) {
+            Inertia::flash('error', 'No se puede eliminar: la cuenta tiene movimientos registrados. Puede desactivarla.');
 
-        Inertia::flash('success', 'Cuenta eliminada.');
+            return back();
+        }
+
+        DB::transaction(function () use ($cuenta) {
+            $padre = $cuenta->padre()->lockForUpdate()->first();
+
+            $cuenta->delete();
+
+            // Si el padre se quedó sin subcuentas vuelve a ser hoja y acepta movimientos (salvo el nivel 1)
+            if (! $padre->esBloqueada() && ! $padre->hijas()->exists()) {
+                $padre->update(['acepta_movimiento' => true]);
+            }
+        });
+
+        Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} eliminada.");
 
         return back();
     }
 
-    /**
-     * Cuentas que pueden ser padre (las que no son de movimiento).
-     */
-    private function cuentasPadre(?Cuenta $excepto = null)
+    private function cuentaBloqueada(): RedirectResponse
     {
-        return Cuenta::query()
-            ->where('es_de_movimiento', false)
-            ->when($excepto, fn ($q) => $q->whereKeyNot($excepto->id))
-            ->orderBy('codigo')
-            ->get(['id', 'codigo', 'nombre']);
+        Inertia::flash('error', 'Las cuentas de nivel 1 son fijas y no se pueden modificar.');
+
+        return to_route('plan_cuentas.index');
     }
 }

@@ -1,8 +1,7 @@
 import { defineConfig } from 'vite';
 import laravel from 'laravel-vite-plugin';
-import { bunny } from 'laravel-vite-plugin/fonts';
 import tailwindcss from '@tailwindcss/vite';
-import vue from '@vitejs/plugin-vue'; // [CONFIG] Plugin para compilar archivos .vue
+import vue from '@vitejs/plugin-vue'; // Plugin para compilar archivos .vue
 import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
@@ -10,13 +9,9 @@ export default defineConfig({
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.js'],
             refresh: true,
-            fonts: [
-                bunny('Instrument Sans', {
-                    weights: [400, 500, 600],
-                }),
-            ],
+            // Sin fuentes externas: se usa la tipografía del sistema (ver resources/css/app.css)
         }),
-        // [CONFIG] Vue: las rutas de imágenes en <template> no se reescriben (las resuelve Laravel)
+        // Vue: las rutas de imágenes en <template> no se reescriben (las resuelve Laravel)
         vue({
             template: {
                 transformAssetUrls: {
@@ -27,7 +22,7 @@ export default defineConfig({
         }),
         tailwindcss(),
     ],
-    // [CONFIG] Alias "@" = resources/js  (ej: import AppLayout from '@/layouts/AppLayout.vue')
+    // Alias "@" = resources/js  (ej: import AppLayout from '@/layouts/AppLayout.vue')
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./resources/js', import.meta.url)),

@@ -1,0 +1,31 @@
+// Menú lateral del sistema. Para agregar un módulo, agrega un ítem a su grupo:
+//   { label: 'Texto', ruta: 'nombre.index', icono: IconoLucide, permiso: 'modulo.ver' }
+// Un ítem solo se muestra si su ruta existe (Ziggy) y el usuario tiene el permiso (Spatie);
+// un grupo sin ítems visibles no se muestra. El backend valida siempre el permiso de cada ruta.
+import {
+    BookOpen, FileSpreadsheet, FileText, LayoutDashboard, ShieldCheck, Users,
+} from 'lucide-vue-next';
+
+export const menu = [
+    {
+        grupo: 'General',
+        items: [
+            { label: 'Dashboard', ruta: 'dashboard', icono: LayoutDashboard, permiso: null },
+        ],
+    },
+    {
+        grupo: 'Contabilidad',
+        items: [
+            { label: 'Plan de cuentas', ruta: 'plan_cuentas.index', icono: BookOpen, permiso: 'plan_cuentas.ver' },
+            { label: 'Comprobantes', ruta: 'comprobantes.index', icono: FileText, permiso: 'comprobantes.ver' },
+            { label: 'Reportes', ruta: 'reportes.index', icono: FileSpreadsheet, permiso: 'reportes.libro_diario' },
+        ],
+    },
+    {
+        grupo: 'Administración',
+        items: [
+            { label: 'Usuarios', ruta: 'usuarios.index', icono: Users, permiso: 'usuarios.ver' },
+            { label: 'Roles', ruta: 'roles.index', icono: ShieldCheck, permiso: 'roles.ver' },
+        ],
+    },
+];

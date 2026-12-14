@@ -1,32 +1,60 @@
-<!-- [EJEMPLO] Formulario para crear una cuenta (CuentaController@create / @store) -->
 <script setup>
+// Crear una subcuenta (CuentaController@create / @store): el código y el nivel los asigna el sistema
 import { Link, useForm } from '@inertiajs/vue3';
+import { TriangleAlert } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CuentaForm from '@/components/cuentas/CuentaForm.vue';
 
-defineProps({
-    padres: { type: Array, default: () => [] },
+const props = defineProps({
+    padre: { type: Object, required: true },
+    codigo: { type: String, required: true },
+    nivel: { type: Number, required: true },
 });
 
 const form = useForm({
-    codigo: '',
-    nombre: '',
-    tipo: '',
-    nivel: 1,
-    cuenta_padre_id: null,
-    es_de_movimiento: false,
+    cuenta_padre_id: props.padre.id,
+    nombre_cuenta: '',
+    descripcion_uso: '',
 });
 
-const guardar = () => form.post(route('cuentas.store'));
+const guardar = () => form.post(route('plan_cuentas.store'));
 </script>
 
 <template>
-    <AppLayout titulo="Nueva cuenta">
-        <form class="card bg-base-100 shadow max-w-3xl" @submit.prevent="guardar">
+    <AppLayout titulo="Nueva subcuenta">
+        <form class="card bg-base-100 border border-base-300 max-w-3xl" @submit.prevent="guardar">
             <div class="card-body">
-                <CuentaForm :form="form" :padres="padres" />
+                <div class="grid sm:grid-cols-3 gap-4">
+                    <div class="sm:col-span-3">
+                        <p class="text-sm text-base-content/60">Cuenta padre (nivel {{ padre.nivel }})</p>
+                        <p class="font-medium">
+                            <span class="font-mono">{{ padre.codigo_cuenta }}</span> — {{ padre.nombre_cuenta }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-base-content/60">Código asignado</p>
+                        <p class="font-mono font-medium">{{ codigo }}</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-base-content/60">Nivel</p>
+                        <p class="font-medium">{{ nivel }}</p>
+                    </div>
+                </div>
+
+                <div v-if="padre.acepta_movimiento" role="alert" class="alert alert-warning alert-soft mt-2">
+                    <TriangleAlert class="size-4" />
+                    <span>
+                        La cuenta {{ padre.codigo_cuenta }} dejará de aceptar movimientos: a partir de ahora los
+                        movimientos se registran en sus subcuentas.
+                    </span>
+                </div>
+
+                <p v-if="form.errors.cuenta_padre_id" class="text-error text-sm mt-2">{{ form.errors.cuenta_padre_id }}</p>
+
+                <CuentaForm :form="form" />
+
                 <div class="card-actions justify-end mt-4">
-                    <Link :href="route('cuentas.index')" class="btn btn-ghost">Cancelar</Link>
+                    <Link :href="route('plan_cuentas.index')" class="btn btn-ghost">Cancelar</Link>
                     <button class="btn btn-primary" :disabled="form.processing">Guardar</button>
                 </div>
             </div>

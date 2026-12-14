@@ -2,25 +2,23 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
+// Configuración general de la aplicación al arrancar
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
+    // Registro de servicios (por ahora ninguno)
     public function register(): void
     {
         //
     }
 
-    /**
-     * Bootstrap any application services.
-     */
+    // Se ejecuta al iniciar cada petición
     public function boot(): void
     {
-        // [CONFIG] Spatie: el rol Administrador tiene acceso a todo
-        Gate::before(fn ($user, $ability) => $user->hasRole('Administrador') ? true : null);
+        // El SUPER ADMINISTRADOR pasa cualquier verificación de permisos
+        Gate::before(fn (User $user) => $user->hasRole(User::ROL_SUPER_ADMINISTRADOR) ? true : null);
     }
 }
