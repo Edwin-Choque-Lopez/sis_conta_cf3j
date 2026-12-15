@@ -52,7 +52,7 @@ class Cuenta extends Model
         return $this->estado && $this->nivel < self::NIVEL_MAXIMO;
     }
 
-    // Siguiente código hijo (padre + correlativo); null si no admite subcuentas o se agotó el rango
+    // Siguiente código hijo: padre + el correlativo libre más bajo (reutiliza los de cuentas eliminadas); null si no hay
     public function siguienteCodigoHijo(): ?string
     {
         $nivelHija = $this->nivel + 1;
@@ -64,18 +64,18 @@ class Cuenta extends Model
         $digitos = self::DIGITOS_POR_NIVEL[$nivelHija];
         $prefijo = strlen($this->codigo_cuenta);
 
-        $ultimo = $this->hijas()
+        // Las cuentas desactivadas siguen ocupando su código; solo se libera al eliminar
+        $usados = $this->hijas()
             ->pluck('codigo_cuenta')
-            ->map(fn (string $codigo) => (int) substr($codigo, $prefijo))
-            ->max() ?? 0;
+            ->mapWithKeys(fn (string $codigo) => [(int) substr($codigo, $prefijo) => true]);
 
-        $siguiente = $ultimo + 1;
-
-        if ($siguiente >= 10 ** $digitos) {
-            return null;
+        for ($correlativo = 1; $correlativo < 10 ** $digitos; $correlativo++) {
+            if (! $usados->has($correlativo)) {
+                return $this->codigo_cuenta.str_pad((string) $correlativo, $digitos, '0', STR_PAD_LEFT);
+            }
         }
 
-        return $this->codigo_cuenta.str_pad((string) $siguiente, $digitos, '0', STR_PAD_LEFT);
+        return null;
     }
 
     // Ids de todas las subcuentas, a cualquier profundidad

@@ -1,9 +1,10 @@
 <script setup>
-// Campos editables de una cuenta (nombre y descripción), compartido por Create.vue y Edit.vue
+// Campos editables de una cuenta (nombre y descripción), compartido por Create, Edit y Show (bloqueado con soloLectura)
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
 const props = defineProps({
     form: { type: Object, required: true },
+    soloLectura: { type: Boolean, default: false }, // Show.vue: campos bloqueados, sin contadores
 });
 
 // Mismos límites que StoreCuentaRequest (MAX_NOMBRE y MAX_DESCRIPCION)
@@ -24,32 +25,34 @@ const limpiarDescripcion = () => {
 <template>
     <CampoFormulario
         etiqueta="Nombre de la cuenta"
-        :error="form.errors.nombre_cuenta"
-        :ayuda="`${(form.nombre_cuenta ?? '').length}/${MAX_NOMBRE} caracteres`"
+        :error="form.errors?.nombre_cuenta"
+        :ayuda="soloLectura ? '' : `${(form.nombre_cuenta ?? '').length}/${MAX_NOMBRE} caracteres`"
     >
         <input
             v-model="form.nombre_cuenta"
             class="input w-full"
-            :class="{ 'input-error': form.errors.nombre_cuenta }"
+            :class="{ 'input-error': form.errors?.nombre_cuenta, 'bg-base-200 cursor-default': soloLectura }"
             :maxlength="MAX_NOMBRE"
-            autofocus
+            :readonly="soloLectura"
+            :autofocus="!soloLectura"
             @input="limpiarNombre"
         />
     </CampoFormulario>
 
     <CampoFormulario
         etiqueta="Descripción de uso"
-        opcional
-        :error="form.errors.descripcion_uso"
-        :ayuda="`${(form.descripcion_uso ?? '').length}/${MAX_DESCRIPCION} caracteres`"
+        :opcional="!soloLectura"
+        :error="form.errors?.descripcion_uso"
+        :ayuda="soloLectura ? '' : `${(form.descripcion_uso ?? '').length}/${MAX_DESCRIPCION} caracteres`"
     >
         <textarea
             v-model="form.descripcion_uso"
             class="textarea w-full"
-            :class="{ 'textarea-error': form.errors.descripcion_uso }"
+            :class="{ 'textarea-error': form.errors?.descripcion_uso, 'bg-base-200 cursor-default': soloLectura }"
             rows="3"
             :maxlength="MAX_DESCRIPCION"
-            placeholder="Qué operaciones se registran en esta cuenta (ej.: pagos de alquiler de oficina)"
+            :readonly="soloLectura"
+            :placeholder="soloLectura ? 'Sin descripción de uso' : 'Qué operaciones se registran en esta cuenta (ej.: pagos de alquiler de oficina)'"
             @input="limpiarDescripcion"
         ></textarea>
     </CampoFormulario>

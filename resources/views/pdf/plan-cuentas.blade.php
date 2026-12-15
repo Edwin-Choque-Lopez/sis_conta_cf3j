@@ -18,6 +18,8 @@
         table.cuentas td { padding: 3px 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
         table.cuentas tr.principal td { font-weight: bold; background: #f1f5f9; }
         table.cuentas tr.inactiva td { color: #9ca3af; }
+        table.cuentas tr.contexto td { color: #6b7280; font-style: italic; }
+        .nota { color: #6b7280; font-style: italic; margin-bottom: 6px; }
         .codigo { font-family: Courier, monospace; white-space: nowrap; }
         .centro { text-align: center; }
     </style>
@@ -37,10 +39,15 @@
             </td>
             <td class="titulo">
                 PLAN DE CUENTAS
-                <div class="dato" style="font-size: 8px; font-weight: normal;">Generado el {{ $fecha }} · {{ $filas->count() }} cuentas</div>
+                <div style="font-size: 9px;">{{ mb_strtoupper($titulo) }}</div>
+                <div class="dato" style="font-size: 8px; font-weight: normal;">Generado el {{ $fecha }} · {{ $filas->where('contexto', false)->count() }} cuentas</div>
             </td>
         </tr>
     </table>
+
+    @if ($nota)
+        <div class="nota">{{ $nota }}</div>
+    @endif
 
     {{-- Detalle: una fila por cuenta, con sangría según el nivel --}}
     <table class="cuentas">
@@ -58,7 +65,7 @@
         </thead>
         <tbody>
             @foreach ($filas as $fila)
-                <tr @class(['principal' => $fila['nivel'] <= 2, 'inactiva' => $fila['estado'] === 'Inactiva'])>
+                <tr @class(['principal' => $fila['nivel'] <= 2 && ! $fila['contexto'], 'inactiva' => $fila['estado'] === 'Inactiva' && ! $nota, 'contexto' => $fila['contexto']])>
                     <td class="codigo">{{ $fila['codigo'] }}</td>
                     <td style="padding-left: {{ 4 + ($fila['nivel'] - 1) * 8 }}px;">{{ $fila['nombre'] }}</td>
                     <td class="centro">{{ $fila['nivel'] }}</td>

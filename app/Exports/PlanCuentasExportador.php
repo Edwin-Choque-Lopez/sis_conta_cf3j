@@ -14,28 +14,51 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-// Exporta el plan de cuentas completo a CSV, Excel (xlsx) y PDF
+// Exporta el plan de cuentas (activas, desactivadas o todas) a CSV, Excel (xlsx) y PDF
 class PlanCuentasExportador
 {
+    public const ALCANCE_ACTIVAS = 'activas';
+
+    public const ALCANCE_INACTIVAS = 'inactivas';
+
+    public const ALCANCE_TODAS = 'todas';
+
+    // Qué cuentas se exportan => título del reporte
+    public const ALCANCES = [
+        self::ALCANCE_ACTIVAS => 'Cuentas activas',
+        self::ALCANCE_INACTIVAS => 'Cuentas desactivadas',
+        self::ALCANCE_TODAS => 'Todas las cuentas',
+    ];
+
+    // Aviso del reporte de desactivadas
+    private const NOTA_CONTEXTO = 'En cursiva y gris: cuentas padre activas que se incluyen para mostrar la jerarquía.';
+
     // Encabezados de las columnas (mismo orden que cada fila de filas())
     public const COLUMNAS = [
         'Código', 'Nombre de la cuenta', 'Nivel', 'Tipo', 'Código padre',
         'Cuenta padre', 'Acepta movimiento', 'Estado', 'Descripción de uso',
     ];
 
-    // Todas las cuentas ordenadas por código, con su tipo (cuenta de nivel 1) y su padre
-    public function filas(): Collection
+    // Cuentas del alcance ordenadas por código, con su tipo (cuenta de nivel 1) y su padre
+    public function filas(string $alcance = self::ALCANCE_TODAS): Collection
     {
         $cuentas = Cuenta::query()->orderBy('codigo_cuenta')->get();
         $porId = $cuentas->keyBy('id');
         $raices = [];
+        $incluidas = $this->idsIncluidos($cuentas, $porId, $alcance);
 
-        return $cuentas->map(function (Cuenta $cuenta) use ($porId, &$raices) {
+        return $cuentas->map(function (Cuenta $cuenta) use ($porId, &$raices, $incluidas) {
             // El padre siempre aparece antes que la hija, así que su raíz ya está calculada
             $padre = $porId->get($cuenta->cuenta_padre_id);
             $raices[$cuenta->id] = $padre ? $raices[$padre->id] : $cuenta;
 
+            if (! isset($incluidas[$cuenta->id])) {
+                return null;
+            }
+
             return [
+                // true: cuenta padre activa que solo se muestra para ver la jerarquía de las desactivadas
+                'contexto' => $incluidas[$cuenta->id] === 'contexto',
                 'codigo' => $cuenta->codigo_cuenta,
                 'nombre' => $cuenta->nombre_cuenta,
                 'nivel' => $cuenta->nivel,
@@ -46,13 +69,37 @@ class PlanCuentasExportador
                 'estado' => $cuenta->estado ? 'Activa' : 'Inactiva',
                 'descripcion' => $cuenta->descripcion_uso ?? '',
             ];
-        });
+        })->filter()->values();
+    }
+
+    // Ids a exportar => 'cuenta' o 'contexto' (las desactivadas llevan sus cuentas padre para ver la jerarquía)
+    private function idsIncluidos(Collection $cuentas, Collection $porId, string $alcance): array
+    {
+        if ($alcance === self::ALCANCE_TODAS) {
+            return $cuentas->mapWithKeys(fn (Cuenta $cuenta) => [$cuenta->id => 'cuenta'])->all();
+        }
+
+        $activas = $alcance === self::ALCANCE_ACTIVAS;
+        $ids = $cuentas->filter(fn (Cuenta $cuenta) => $cuenta->estado === $activas)
+            ->mapWithKeys(fn (Cuenta $cuenta) => [$cuenta->id => 'cuenta'])
+            ->all();
+
+        // Las cuentas activas nunca tienen un padre inactivo, así que solo las desactivadas necesitan contexto
+        if (! $activas) {
+            foreach (array_keys($ids) as $id) {
+                for ($padre = $porId->get($porId->get($id)->cuenta_padre_id); $padre && ! isset($ids[$padre->id]); $padre = $porId->get($padre->cuenta_padre_id)) {
+                    $ids[$padre->id] = 'contexto';
+                }
+            }
+        }
+
+        return $ids;
     }
 
     // CSV separado por ";" y con BOM UTF-8 para que Excel en español lo abra con tildes y columnas
-    public function csv(): StreamedResponse
+    public function csv(string $alcance = self::ALCANCE_TODAS): StreamedResponse
     {
-        $filas = $this->filas();
+        $filas = $this->filas($alcance)->map(fn (array $fila) => array_diff_key($fila, ['contexto' => true]));
 
         return response()->streamDownload(function () use ($filas) {
             $salida = fopen('php://output', 'w');
@@ -64,13 +111,13 @@ class PlanCuentasExportador
             }
 
             fclose($salida);
-        }, $this->nombreArchivo('csv'), ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, $this->nombreArchivo('csv', $alcance), ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     // Libro de Excel con encabezado de la empresa, filtros y sangría según el nivel
-    public function excel(): StreamedResponse
+    public function excel(string $alcance = self::ALCANCE_TODAS): StreamedResponse
     {
-        $filas = $this->filas();
+        $filas = $this->filas($alcance);
         $libro = new Spreadsheet;
         $hoja = $libro->getActiveSheet()->setTitle('Plan de cuentas');
         $ultimaColumna = 'I';
@@ -78,7 +125,11 @@ class PlanCuentasExportador
         // Encabezado de la empresa
         $hoja->setCellValue('A1', config('empresa.nombre'));
         $hoja->setCellValue('A2', 'NIT: '.config('empresa.nit').'   ·   '.config('empresa.ciudad'));
-        $hoja->setCellValue('A3', 'PLAN DE CUENTAS — generado el '.now()->format('d/m/Y H:i'));
+        $hoja->setCellValue('A3', 'PLAN DE CUENTAS — '.mb_strtoupper(self::ALCANCES[$alcance]).' — generado el '.now()->format('d/m/Y H:i'));
+        if ($alcance === self::ALCANCE_INACTIVAS) {
+            $hoja->setCellValue('A4', self::NOTA_CONTEXTO);
+            $hoja->getStyle('A4')->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
+        }
         $hoja->getStyle('A1')->getFont()->setBold(true)->setSize(14);
         $hoja->getStyle('A3')->getFont()->setBold(true);
 
@@ -107,6 +158,10 @@ class PlanCuentasExportador
             if ($datos['nivel'] <= 2) {
                 $hoja->getStyle("A{$fila}:{$ultimaColumna}{$fila}")->getFont()->setBold(true);
             }
+            // Cuentas padre activas que solo dan contexto: cursiva y gris
+            if ($datos['contexto']) {
+                $hoja->getStyle("A{$fila}:{$ultimaColumna}{$fila}")->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
+            }
             $fila++;
         }
 
@@ -122,19 +177,21 @@ class PlanCuentasExportador
 
         return response()->streamDownload(
             fn () => (new Xlsx($libro))->save('php://output'),
-            $this->nombreArchivo('xlsx'),
+            $this->nombreArchivo('xlsx', $alcance),
             ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
         );
     }
 
     // PDF horizontal tamaño carta con encabezado de la empresa y número de página
-    public function pdf(): Response
+    public function pdf(string $alcance = self::ALCANCE_TODAS): Response
     {
         // DomPDF arma toda la tabla en memoria: ~150 MB para 459 cuentas, más que los 128 MB por defecto de PHP
         ini_set('memory_limit', '512M');
 
         $pdf = Pdf::loadView('pdf.plan-cuentas', [
-            'filas' => $this->filas(),
+            'filas' => $this->filas($alcance),
+            'titulo' => self::ALCANCES[$alcance],
+            'nota' => $alcance === self::ALCANCE_INACTIVAS ? self::NOTA_CONTEXTO : null,
             'empresa' => config('empresa'),
             'logo' => $this->logoBase64(),
             'fecha' => now()->format('d/m/Y H:i'),
@@ -144,7 +201,7 @@ class PlanCuentasExportador
         $pdf->render();
         $pdf->getDomPDF()->getCanvas()->page_text(700, 585, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 7, [0.4, 0.4, 0.4]);
 
-        return $pdf->download($this->nombreArchivo('pdf'));
+        return $pdf->download($this->nombreArchivo('pdf', $alcance));
     }
 
     // Antepone ' a los textos que empiezan con = + - @ para que Excel no los ejecute como fórmula
@@ -153,10 +210,16 @@ class PlanCuentasExportador
         return is_string($valor) && preg_match('/^[=+\-@\t\r]/', $valor) ? "'".$valor : $valor;
     }
 
-    // Nombre del archivo descargado, con la fecha del día
-    private function nombreArchivo(string $extension): string
+    // Nombre del archivo descargado, con el alcance (salvo el plan completo) y la fecha del día
+    private function nombreArchivo(string $extension, string $alcance): string
     {
-        return 'plan-de-cuentas-'.now()->format('Y-m-d').'.'.$extension;
+        $sufijo = match ($alcance) {
+            self::ALCANCE_ACTIVAS => '-activas',
+            self::ALCANCE_INACTIVAS => '-desactivadas',
+            default => '',
+        };
+
+        return 'plan-de-cuentas'.$sufijo.'-'.now()->format('Y-m-d').'.'.$extension;
     }
 
     // Logo incrustado en el PDF (DomPDF no necesita acceder a archivos externos)

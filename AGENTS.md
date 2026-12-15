@@ -38,15 +38,22 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 ### Reglas del Plan de Cuentas
 - Hasta 7 niveles; cada cuenta de nivel N cuelga de una de nivel N-1. Las de **nivel 1 son fijas**
   (no se crean, editan, desactivan ni eliminan): ACTIVO, PASIVO, PATRIMONIO, INGRESOS, EGRESOS.
-- El código lo genera el sistema: código del padre + correlativo (`Cuenta::DIGITOS_POR_NIVEL`:
-  1, +2, +2, +2, +3, +3, +3). Código, nivel y padre no se editan. `store` bloquea al padre con `lockForUpdate()`.
+- El código lo genera el sistema: código del padre + el correlativo libre más bajo (`Cuenta::DIGITOS_POR_NIVEL`:
+  1, +2, +2, +2, +3, +3, +3), así que reutiliza los códigos de cuentas eliminadas y los huecos del plan inicial; una
+  cuenta desactivada conserva el suyo. Código, nivel y padre no se editan. `store` bloquea al padre con `lockForUpdate()`.
 - Solo las hojas aceptan movimiento (`acepta_movimiento` lo mantiene el controlador).
-- Se elimina solo sin subcuentas ni movimientos; si no, se desactiva (en cascada). Para activar, el padre debe estar activo.
+- Se elimina solo sin subcuentas ni movimientos (comprobantes); si no, se desactiva (en cascada). Para activar, el padre
+  debe estar activo.
+- El índice filtra por estado en Vue (Activas por defecto / Inactivas con sus padres activos como contexto / Todas).
+  `plan_cuentas.show` (`cuentas/Show`, permiso `plan_cuentas.ver`) muestra cualquier cuenta en solo lectura con
+  `CuentaForm` en modo `soloLectura` y sus subcuentas directas.
 - El nombre se guarda en mayúsculas, sin espacios sobrantes y no se repite entre cuentas hermanas. Máximo 100 caracteres
   (`StoreCuentaRequest::MAX_NOMBRE`) con `NOMBRE_GENERAL`; la descripción, máximo 250 (`MAX_DESCRIPCION`) con
   `NormalizaTextos::TEXTO_DESCRIPTIVO` (letras, números, espacios y `. , ; : - ( ) " ' / & % ¿ ? ¡ !`). `CuentaForm` filtra en vivo.
-- Se exporta completo en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador`
-  (permiso `plan_cuentas.exportar`). Los datos de la empresa de los reportes están en `config/empresa.php`.
+- Se exporta en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador` (permiso
+  `plan_cuentas.exportar`) y `?alcance=activas|inactivas|todas` (`ALCANCES`; sin él, todas). Las desactivadas salen
+  con sus cuentas padre activas en cursiva para ver la jerarquía. En Vue, `BotonExportar` con la prop `alcances`
+  abre una ventana de dos pasos (qué exportar y formato). Los datos de la empresa de los reportes están en `config/empresa.php`.
   Los textos se exportan como texto (en CSV, con `'` delante de `= + - @`) para que Excel no los ejecute como fórmula.
 - Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`, 459 cuentas).
 - `Cuenta::tieneMovimientos()` devuelve `false`: está pendiente de conectar con `detalle_comprobantes`.

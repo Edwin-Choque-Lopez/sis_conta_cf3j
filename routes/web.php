@@ -25,7 +25,6 @@ Route::middleware(['auth', 'activo'])->group(function () {
 
     // Plan de cuentas (los permisos se validan dentro del controlador)
     Route::resource('plan-cuentas', CuentaController::class)
-        ->except('show')
         ->names('plan_cuentas')
         ->parameters(['plan-cuentas' => 'cuenta']);
     Route::patch('/plan-cuentas/{cuenta}/estado', [CuentaController::class, 'cambiarEstado'])

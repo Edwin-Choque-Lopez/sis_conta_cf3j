@@ -22,7 +22,7 @@ class CuentaController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:plan_cuentas.ver', only: ['index']),
+            new Middleware('permission:plan_cuentas.ver', only: ['index', 'show']),
             new Middleware('permission:plan_cuentas.crear', only: ['create', 'store']),
             new Middleware('permission:plan_cuentas.editar', only: ['edit', 'update']),
             new Middleware('permission:plan_cuentas.desactivar', only: ['cambiarEstado']),
@@ -45,13 +45,28 @@ class CuentaController extends Controller implements HasMiddleware
         ]);
     }
 
-    // Descarga el plan de cuentas completo en el formato pedido (csv, xlsx o pdf)
-    public function exportar(string $formato, PlanCuentasExportador $exportador): SymfonyResponse
+    // Ficha de solo lectura de cualquier cuenta (también las de nivel 1 y las desactivadas)
+    public function show(Cuenta $cuenta): Response
     {
+        return Inertia::render('cuentas/Show', [
+            'cuenta' => $cuenta->only('id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'acepta_movimiento', 'estado'),
+            'padre' => $cuenta->padre?->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel', 'estado'),
+            'subcuentas' => $cuenta->hijas()
+                ->orderBy('codigo_cuenta')
+                ->get(['id', 'codigo_cuenta', 'nombre_cuenta', 'acepta_movimiento', 'estado']),
+        ]);
+    }
+
+    // Descarga el plan de cuentas (activas, desactivadas o todas) en el formato pedido (csv, xlsx o pdf)
+    public function exportar(Request $request, string $formato, PlanCuentasExportador $exportador): SymfonyResponse
+    {
+        $alcance = $request->string('alcance', PlanCuentasExportador::ALCANCE_TODAS)->value();
+        abort_unless(array_key_exists($alcance, PlanCuentasExportador::ALCANCES), 404);
+
         return match ($formato) {
-            'csv' => $exportador->csv(),
-            'xlsx' => $exportador->excel(),
-            'pdf' => $exportador->pdf(),
+            'csv' => $exportador->csv($alcance),
+            'xlsx' => $exportador->excel($alcance),
+            'pdf' => $exportador->pdf($alcance),
         };
     }
 
@@ -152,6 +167,7 @@ class CuentaController extends Controller implements HasMiddleware
         return back();
     }
 
+    // Solo se elimina una cuenta sin subcuentas ni movimientos (las usadas se desactivan y conservan su código)
     public function destroy(Cuenta $cuenta): RedirectResponse
     {
         if ($cuenta->esBloqueada()) {
@@ -187,7 +203,7 @@ class CuentaController extends Controller implements HasMiddleware
             return back();
         }
 
-        Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} eliminada.");
+        Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} eliminada. Su código queda libre para una nueva subcuenta.");
 
         return back();
     }

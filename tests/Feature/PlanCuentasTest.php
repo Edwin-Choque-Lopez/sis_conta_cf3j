@@ -28,7 +28,7 @@ function crearSubcuenta($test, Cuenta $padre, string $nombre = 'NUEVA'): Cuenta
         ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $padre->id, 'nombre_cuenta' => $nombre])
         ->assertSessionHasNoErrors();
 
-    return Cuenta::where('cuenta_padre_id', $padre->id)->orderByDesc('codigo_cuenta')->first();
+    return Cuenta::where('cuenta_padre_id', $padre->id)->latest('id')->first();
 }
 
 test('el seeder carga el plan 2026 con los separadores como agrupadores', function () {
@@ -98,9 +98,54 @@ test('una cuenta de nivel 2 se crea bajo una de nivel 1', function () {
         ->and($nueva->nivel)->toBe(2);
 });
 
-test('el correlativo continúa después del código más alto, aunque haya huecos', function () {
-    // Las hijas de nivel 5 de 4010102 terminan en 4010102054 (los separadores se reestructuraron)
-    expect(crearSubcuenta($this, cuenta('4010102'))->codigo_cuenta)->toBe('4010102055');
+test('el correlativo usa el primer hueco libre, también los del plan inicial', function () {
+    // Las hijas de nivel 5 de 4010102 son 001-010, 025, 032, 038, 046 y 054 (los separadores se reestructuraron)
+    expect(crearSubcuenta($this, cuenta('4010102'))->codigo_cuenta)->toBe('4010102011')
+        ->and(crearSubcuenta($this, cuenta('4010102'), 'OTRA')->codigo_cuenta)->toBe('4010102012');
+});
+
+test('al eliminar una cuenta su código se reutiliza, pero el de una desactivada no', function () {
+    $padre = cuenta('1010101002');
+    $primera = crearSubcuenta($this, $padre, 'PRIMERA');
+    $segunda = crearSubcuenta($this, $padre, 'SEGUNDA');
+    $tercera = crearSubcuenta($this, $padre, 'TERCERA');
+    expect($segunda->codigo_cuenta)->toBe('1010101002002');
+
+    // Desactivada: conserva su código
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', $segunda));
+    expect(crearSubcuenta($this, $padre, 'CUARTA')->codigo_cuenta)->toBe('1010101002004');
+
+    // Eliminada (sin subcuentas ni movimientos): su código queda libre para la siguiente
+    $this->actingAs($this->admin)->delete(route('plan_cuentas.destroy', $segunda))->assertSessionHasNoErrors();
+    expect(Cuenta::find($segunda->id))->toBeNull()
+        ->and(crearSubcuenta($this, $padre, 'QUINTA')->codigo_cuenta)->toBe('1010101002002')
+        ->and($primera->fresh()->codigo_cuenta)->toBe('1010101002001')
+        ->and($tercera->fresh()->codigo_cuenta)->toBe('1010101002003');
+});
+
+test('la ficha de una cuenta muestra sus datos y subcuentas, también si está inactiva o es de nivel 1', function () {
+    $caja = cuenta('1010101');
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', cuenta('1010101002')));
+
+    $this->actingAs($this->admin)->get(route('plan_cuentas.show', $caja))
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('cuentas/Show')
+            ->where('cuenta.codigo_cuenta', '1010101')
+            ->where('padre.codigo_cuenta', '10101')
+            ->where('subcuentas.0.codigo_cuenta', '1010101001')
+            ->where('subcuentas.1.estado', false)
+            ->has('subcuentas', $caja->hijas()->count()));
+
+    $this->actingAs($this->admin)->get(route('plan_cuentas.show', cuenta('1010101002')))
+        ->assertInertia(fn (Assert $page) => $page->component('cuentas/Show')->where('cuenta.estado', false));
+
+    $this->actingAs($this->admin)->get(route('plan_cuentas.show', cuenta('1')))
+        ->assertInertia(fn (Assert $page) => $page->where('padre', null)->where('cuenta.nombre_cuenta', 'ACTIVO'));
+
+    // Basta con poder ver el plan de cuentas
+    $lector = Usuario::factory()->create()->givePermissionTo('plan_cuentas.ver');
+    $this->actingAs($lector)->get(route('plan_cuentas.show', $caja))->assertOk();
+    $this->actingAs(Usuario::factory()->create())->get(route('plan_cuentas.show', $caja))->assertForbidden();
 });
 
 test('no se pueden crear cuentas por debajo del nivel 7', function () {
@@ -265,6 +310,48 @@ test('el plan de cuentas se exporta en PDF', function () {
 
     $respuesta->assertOk()->assertDownload('plan-de-cuentas-'.now()->format('Y-m-d').'.pdf');
     expect(substr($respuesta->getContent(), 0, 4))->toBe('%PDF');
+});
+
+// Códigos de las cuentas de un CSV exportado (sin la fila de encabezados)
+function codigosCsv(string $csv): array
+{
+    $lineas = array_values(array_filter(explode("\n", $csv)));
+
+    return array_map(fn (string $linea) => explode(';', $linea)[0], array_slice($lineas, 1));
+}
+
+test('se exportan solo las cuentas activas', function () {
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', cuenta('1010101002')));
+    $activas = Cuenta::where('estado', true)->count();
+
+    $respuesta = $this->actingAs($this->admin)->get(route('plan_cuentas.exportar', ['formato' => 'csv', 'alcance' => 'activas']));
+
+    $respuesta->assertOk()->assertDownload('plan-de-cuentas-activas-'.now()->format('Y-m-d').'.csv');
+    expect(codigosCsv($respuesta->streamedContent()))->toHaveCount($activas)->not->toContain('1010101002');
+});
+
+test('las cuentas desactivadas se exportan con sus cuentas padre para ver la jerarquía', function () {
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', cuenta('1010101002')));
+    $inactivas = Cuenta::where('estado', false)->pluck('codigo_cuenta')->all();
+
+    $respuesta = $this->actingAs($this->admin)->get(route('plan_cuentas.exportar', ['formato' => 'csv', 'alcance' => 'inactivas']));
+    $respuesta->assertOk()->assertDownload('plan-de-cuentas-desactivadas-'.now()->format('Y-m-d').'.csv');
+
+    // Las inactivas (la cuenta y sus subcuentas) más la cadena de padres 1 > 101 > 10101 > 1010101, en orden de código
+    expect(codigosCsv($respuesta->streamedContent()))->toBe(['1', '101', '10101', '1010101', ...$inactivas]);
+
+    foreach (['xlsx', 'pdf'] as $formato) {
+        $this->actingAs($this->admin)->get(route('plan_cuentas.exportar', ['formato' => $formato, 'alcance' => 'inactivas']))->assertOk();
+    }
+});
+
+test('todas las cuentas se exportan y un alcance desconocido no existe', function () {
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', cuenta('1010101002')));
+
+    $csv = $this->actingAs($this->admin)->get(route('plan_cuentas.exportar', ['formato' => 'csv', 'alcance' => 'todas']))->streamedContent();
+    expect(codigosCsv($csv))->toHaveCount(459);
+
+    $this->actingAs($this->admin)->get(route('plan_cuentas.exportar', ['formato' => 'csv', 'alcance' => 'borradas']))->assertNotFound();
 });
 
 test('sin el permiso de exportar no se descarga el plan de cuentas', function () {
