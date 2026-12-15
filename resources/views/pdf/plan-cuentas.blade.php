@@ -29,24 +29,24 @@
     <table class="encabezado">
         <tr>
             <td style="width: 50px;">
-                @if ($logo)
-                    <img src="{{ $logo }}" style="width: 44px; height: 44px;" alt="Logo">
+                @if ($cf3j_logo)
+                    <img src="{{ $cf3j_logo }}" style="width: 44px; height: 44px;" alt="Logo">
                 @endif
             </td>
             <td>
-                <div class="empresa">{{ $empresa['nombre'] }}</div>
-                <div class="dato">NIT: {{ $empresa['nit'] }} · {{ $empresa['ciudad'] }}</div>
+                <div class="empresa">{{ $cf3j_empresa['nombre'] }}</div>
+                <div class="dato">NIT: {{ $cf3j_empresa['nit'] }} · {{ $cf3j_empresa['ciudad'] }}</div>
             </td>
             <td class="titulo">
                 PLAN DE CUENTAS
-                <div style="font-size: 9px;">{{ mb_strtoupper($titulo) }}</div>
-                <div class="dato" style="font-size: 8px; font-weight: normal;">Generado el {{ $fecha }} · {{ $filas->where('contexto', false)->count() }} cuentas</div>
+                <div style="font-size: 9px;">{{ mb_strtoupper($cf3j_titulo) }}</div>
+                <div class="dato" style="font-size: 8px; font-weight: normal;">Generado el {{ $cf3j_fecha }} · {{ $cf3j_filas->where('contexto', false)->count() }} cuentas</div>
             </td>
         </tr>
     </table>
 
-    @if ($nota)
-        <div class="nota">{{ $nota }}</div>
+    @if ($cf3j_nota)
+        <div class="nota">{{ $cf3j_nota }}</div>
     @endif
 
     {{-- Detalle: una fila por cuenta, con sangría según el nivel --}}
@@ -64,16 +64,16 @@
             </tr>
         </thead>
         <tbody>
-            @foreach ($filas as $fila)
-                <tr @class(['principal' => $fila['nivel'] <= 2 && ! $fila['contexto'], 'inactiva' => $fila['estado'] === 'Inactiva' && ! $nota, 'contexto' => $fila['contexto']])>
-                    <td class="codigo">{{ $fila['codigo'] }}</td>
-                    <td style="padding-left: {{ 4 + ($fila['nivel'] - 1) * 8 }}px;">{{ $fila['nombre'] }}</td>
-                    <td class="centro">{{ $fila['nivel'] }}</td>
-                    <td>{{ $fila['tipo'] }}</td>
-                    <td class="codigo">{{ $fila['codigo_padre'] }}</td>
-                    <td class="centro">{{ $fila['acepta_movimiento'] }}</td>
-                    <td class="centro">{{ $fila['estado'] }}</td>
-                    <td>{{ $fila['descripcion'] }}</td>
+            @foreach ($cf3j_filas as $cf3j_fila)
+                <tr @class(['principal' => $cf3j_fila['nivel'] <= 2 && ! $cf3j_fila['contexto'], 'inactiva' => $cf3j_fila['estado'] === 'Inactiva' && ! $cf3j_nota, 'contexto' => $cf3j_fila['contexto']])>
+                    <td class="codigo">{{ $cf3j_fila['codigo'] }}</td>
+                    <td style="padding-left: {{ 4 + ($cf3j_fila['nivel'] - 1) * 8 }}px;">{{ $cf3j_fila['nombre'] }}</td>
+                    <td class="centro">{{ $cf3j_fila['nivel'] }}</td>
+                    <td>{{ $cf3j_fila['tipo'] }}</td>
+                    <td class="codigo">{{ $cf3j_fila['codigo_padre'] }}</td>
+                    <td class="centro">{{ $cf3j_fila['acepta_movimiento'] }}</td>
+                    <td class="centro">{{ $cf3j_fila['estado'] }}</td>
+                    <td>{{ $cf3j_fila['descripcion'] }}</td>
                 </tr>
             @endforeach
         </tbody>

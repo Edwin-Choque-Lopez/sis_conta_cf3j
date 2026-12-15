@@ -24,24 +24,24 @@ test('se crean los dos roles con sus permisos', function () {
 });
 
 test('el contador no administra usuarios, roles, empleados ni auditoría', function () {
-    $contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+    $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
 
-    expect($contador->hasRole(Usuario::ROL_CONTADOR))->toBeTrue()
-        ->and($contador->can('plan_cuentas.crear'))->toBeTrue()
-        ->and($contador->can('comprobantes.imprimir'))->toBeTrue()
-        ->and($contador->can('plan_cuentas.eliminar'))->toBeFalse()
-        ->and($contador->can('usuarios.ver'))->toBeFalse()
-        ->and($contador->can('roles.ver'))->toBeFalse()
-        ->and($contador->can('empleados.ver'))->toBeFalse()
-        ->and($contador->can('auditoria.ver'))->toBeFalse();
+    expect($cf3j_contador->hasRole(Usuario::ROL_CONTADOR))->toBeTrue()
+        ->and($cf3j_contador->can('plan_cuentas.crear'))->toBeTrue()
+        ->and($cf3j_contador->can('comprobantes.imprimir'))->toBeTrue()
+        ->and($cf3j_contador->can('plan_cuentas.eliminar'))->toBeFalse()
+        ->and($cf3j_contador->can('usuarios.ver'))->toBeFalse()
+        ->and($cf3j_contador->can('roles.ver'))->toBeFalse()
+        ->and($cf3j_contador->can('empleados.ver'))->toBeFalse()
+        ->and($cf3j_contador->can('auditoria.ver'))->toBeFalse();
 });
 
 test('el súper administrador puede todo, incluso permisos no registrados', function () {
-    $admin = Usuario::where('email', 'admin@campoferial3dejulio.com')->first();
+    $cf3j_admin = Usuario::where('email', 'admin@campoferial3dejulio.com')->first();
 
-    expect($admin->hasRole(Usuario::ROL_SUPER_ADMINISTRADOR))->toBeTrue()
-        ->and($admin->can('usuarios.restablecer_password'))->toBeTrue()
-        ->and($admin->can('permiso.que_no_existe'))->toBeTrue();
+    expect($cf3j_admin->hasRole(Usuario::ROL_SUPER_ADMINISTRADOR))->toBeTrue()
+        ->and($cf3j_admin->can('usuarios.restablecer_password'))->toBeTrue()
+        ->and($cf3j_admin->can('permiso.que_no_existe'))->toBeTrue();
 });
 
 test('el contador inicia sesión y ve el plan de cuentas pero no puede eliminar', function () {

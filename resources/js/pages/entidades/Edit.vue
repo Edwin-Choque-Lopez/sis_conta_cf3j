@@ -5,20 +5,20 @@ import { Save } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import EntidadForm from '@/components/entidades/EntidadForm.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     entidad: { type: Object, required: true },
     tiposEntidad: { type: Object, required: true },
     tiposPersona: { type: Object, required: true },
 });
 
-const form = useForm({
-    tipo_persona: props.entidad.tipo_persona,
-    tipo_entidad: props.entidad.tipo_entidad,
-    nit_ci: props.entidad.nit_ci,
-    razon_social: props.entidad.razon_social,
+const cf3j_form = useForm({
+    tipo_persona: cf3j_props.entidad.tipo_persona,
+    tipo_entidad: cf3j_props.entidad.tipo_entidad,
+    nit_ci: cf3j_props.entidad.nit_ci,
+    razon_social: cf3j_props.entidad.razon_social,
 });
 
-const guardar = () => form.put(route('entidades.update', props.entidad.id));
+const guardar = () => cf3j_form.put(route('entidades.update', cf3j_props.entidad.id));
 </script>
 
 <template>
@@ -29,12 +29,12 @@ const guardar = () => form.put(route('entidades.update', props.entidad.id));
                     Esta entidad está desactivada.
                 </div>
 
-                <EntidadForm :form="form" :tipos-entidad="tiposEntidad" :tipos-persona="tiposPersona" />
+                <EntidadForm :form="cf3j_form" :tipos-entidad="tiposEntidad" :tipos-persona="tiposPersona" />
 
                 <div class="card-actions justify-end mt-4">
                     <Link :href="route('entidades.show', entidad.id)" class="btn btn-ghost">Cancelar</Link>
-                    <button class="btn btn-primary" :disabled="form.processing">
-                        <span v-if="form.processing" class="loading loading-spinner loading-sm"></span>
+                    <button class="btn btn-primary" :disabled="cf3j_form.processing">
+                        <span v-if="cf3j_form.processing" class="loading loading-spinner loading-sm"></span>
                         <Save v-else class="size-4" />
                         Guardar cambios
                     </button>

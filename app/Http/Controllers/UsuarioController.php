@@ -36,103 +36,103 @@ class UsuarioController extends Controller implements HasMiddleware
     }
 
     // Listado con búsqueda por correo, CI o nombre del empleado, filtro por estado y paginación
-    public function index(Request $request): Response
+    public function index(Request $cf3j_peticion): Response
     {
-        $buscar = $request->string('buscar')->trim()->value();
-        $estado = $request->string('estado')->value();
-        $actual = $request->user();
+        $cf3j_buscar = $cf3j_peticion->string('buscar')->trim()->value();
+        $cf3j_estado = $cf3j_peticion->string('estado')->value();
+        $cf3j_usuarioActual = $cf3j_peticion->user();
 
-        $usuarios = Usuario::query()
+        $cf3j_usuarios = Usuario::query()
             ->with(['empleado', 'roles.permissions', 'permissions'])
-            ->when($buscar, fn ($query) => $query->where(fn ($q) => $q
-                ->where('email', 'like', "%{$buscar}%")
-                ->orWhereHas('empleado', fn ($e) => $e
-                    ->where('ci', 'like', "%{$buscar}%")
-                    ->orWhere('nombres', 'like', "%{$buscar}%")
-                    ->orWhere('apellidos', 'like', "%{$buscar}%"))))
-            ->when($estado === 'activos', fn ($query) => $query->where('estado', true))
-            ->when($estado === 'inactivos', fn ($query) => $query->where('estado', false))
+            ->when($cf3j_buscar, fn ($cf3j_consulta) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
+                ->where('email', 'like', "%{$cf3j_buscar}%")
+                ->orWhereHas('empleado', fn ($cf3j_consultaEmpleado) => $cf3j_consultaEmpleado
+                    ->where('ci', 'like', "%{$cf3j_buscar}%")
+                    ->orWhere('nombres', 'like', "%{$cf3j_buscar}%")
+                    ->orWhere('apellidos', 'like', "%{$cf3j_buscar}%"))))
+            ->when($cf3j_estado === 'activos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
+            ->when($cf3j_estado === 'inactivos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('email')
             ->paginate(15)
             ->withQueryString()
-            ->through(fn (Usuario $usuario) => [
-                'id' => $usuario->id,
-                'email' => $usuario->email,
-                'estado' => $usuario->estado,
-                'rol' => $usuario->roles->first()?->name,
+            ->through(fn (Usuario $cf3j_usuarioFila) => [
+                'id' => $cf3j_usuarioFila->id,
+                'email' => $cf3j_usuarioFila->email,
+                'estado' => $cf3j_usuarioFila->estado,
+                'rol' => $cf3j_usuarioFila->roles->first()?->name,
                 // false: tiene más permisos que el usuario actual, así que no lo puede modificar
-                'administrable' => $actual->puedeAdministrar($usuario),
+                'administrable' => $cf3j_usuarioActual->puedeAdministrar($cf3j_usuarioFila),
                 'empleado' => [
-                    'ci' => $usuario->empleado->ci,
-                    'nombre' => $usuario->empleado->nombre_completo,
-                    'cargo' => $usuario->empleado->cargo,
-                    'estado' => $usuario->empleado->estado,
+                    'ci' => $cf3j_usuarioFila->empleado->ci,
+                    'nombre' => $cf3j_usuarioFila->empleado->nombre_completo,
+                    'cargo' => $cf3j_usuarioFila->empleado->cargo,
+                    'estado' => $cf3j_usuarioFila->empleado->estado,
                 ],
             ]);
 
         return Inertia::render('usuarios/Index', [
-            'usuarios' => $usuarios,
-            'filtros' => ['buscar' => $buscar, 'estado' => $estado],
+            'usuarios' => $cf3j_usuarios,
+            'filtros' => ['buscar' => $cf3j_buscar, 'estado' => $cf3j_estado],
         ]);
     }
 
     // Formulario: solo empleados activos que todavía no tienen usuario (?empleado= lo preselecciona)
-    public function create(Request $request): Response
+    public function create(Request $cf3j_peticion): Response
     {
-        $empleados = Empleado::query()
+        $cf3j_empleados = Empleado::query()
             ->where('estado', true)
             ->whereDoesntHave('usuario')
             ->orderBy('apellidos')
             ->orderBy('nombres')
             ->get()
-            ->map(fn (Empleado $empleado) => [
-                'id' => $empleado->id,
-                'ci' => $empleado->ci,
-                'nombre' => $empleado->nombre_completo,
-                'cargo' => $empleado->cargo,
+            ->map(fn (Empleado $cf3j_empleado) => [
+                'id' => $cf3j_empleado->id,
+                'ci' => $cf3j_empleado->ci,
+                'nombre' => $cf3j_empleado->nombre_completo,
+                'cargo' => $cf3j_empleado->cargo,
             ]);
 
-        $preseleccionado = $request->integer('empleado');
+        $cf3j_preseleccionado = $cf3j_peticion->integer('empleado');
 
         return Inertia::render('usuarios/Create', [
-            'empleados' => $empleados,
-            'roles' => $this->rolesAsignables($request->user()),
-            'empleadoId' => $empleados->contains('id', $preseleccionado) ? $preseleccionado : null,
+            'empleados' => $cf3j_empleados,
+            'roles' => $this->rolesAsignables($cf3j_peticion->user()),
+            'empleadoId' => $cf3j_empleados->contains('id', $cf3j_preseleccionado) ? $cf3j_preseleccionado : null,
         ]);
     }
 
-    public function store(StoreUsuarioRequest $request): RedirectResponse
+    public function store(StoreUsuarioRequest $cf3j_peticion): RedirectResponse
     {
-        if ($request->validated('rol') === Usuario::ROL_SUPER_ADMINISTRADOR) {
+        if ($cf3j_peticion->validated('rol') === Usuario::ROL_SUPER_ADMINISTRADOR) {
             return back()->withErrors(['rol' => Usuario::ERROR_ROL_UNICO]);
         }
 
-        if (! $request->user()->puedeAsignarRol(Role::findByName($request->validated('rol')))) {
+        if (! $cf3j_peticion->user()->puedeAsignarRol(Role::findByName($cf3j_peticion->validated('rol')))) {
             return back()->withErrors(['rol' => self::ROL_NO_PERMITIDO]);
         }
 
-        $usuario = DB::transaction(function () use ($request) {
-            $usuario = Usuario::create([
-                'empleado_id' => $request->validated('empleado_id'),
-                'email' => $request->validated('email'),
-                'password_hash' => $request->validated('password'), // el cast "hashed" la cifra
+        $cf3j_usuarioNuevo = DB::transaction(function () use ($cf3j_peticion) {
+            $cf3j_usuarioNuevo = Usuario::create([
+                'empleado_id' => $cf3j_peticion->validated('empleado_id'),
+                'email' => $cf3j_peticion->validated('email'),
+                'password_hash' => $cf3j_peticion->validated('password'), // el cast "hashed" la cifra
                 'estado' => true,
             ]);
 
             // Un solo rol por usuario
-            $usuario->syncRoles([$request->validated('rol')]);
+            $cf3j_usuarioNuevo->syncRoles([$cf3j_peticion->validated('rol')]);
 
-            return $usuario;
+            return $cf3j_usuarioNuevo;
         });
 
-        Inertia::flash('success', "Usuario {$usuario->email} creado correctamente.");
+        Inertia::flash('success', "Usuario {$cf3j_usuarioNuevo->email} creado correctamente.");
 
         return to_route('usuarios.index');
     }
 
-    public function edit(Request $request, Usuario $usuario): Response|RedirectResponse
+    public function edit(Request $cf3j_peticion, Usuario $usuario): Response|RedirectResponse
     {
-        if (! $request->user()->puedeAdministrar($usuario)) {
+        if (! $cf3j_peticion->user()->puedeAdministrar($usuario)) {
             return $this->sinPermisoSobre();
         }
 
@@ -150,43 +150,43 @@ class UsuarioController extends Controller implements HasMiddleware
                     'cargo' => $usuario->empleado->cargo,
                 ],
             ],
-            'roles' => $this->rolesAsignables($request->user()),
+            'roles' => $this->rolesAsignables($cf3j_peticion->user()),
             // El rol solo se cambia con permiso y nunca el propio
-            'puedeCambiarRol' => $request->user()->can('usuarios.asignar_roles') && ! $request->user()->is($usuario),
+            'puedeCambiarRol' => $cf3j_peticion->user()->can('usuarios.asignar_roles') && ! $cf3j_peticion->user()->is($usuario),
         ]);
     }
 
-    public function update(UpdateUsuarioRequest $request, Usuario $usuario): RedirectResponse
+    public function update(UpdateUsuarioRequest $cf3j_peticion, Usuario $usuario): RedirectResponse
     {
-        if (! $request->user()->puedeAdministrar($usuario)) {
+        if (! $cf3j_peticion->user()->puedeAdministrar($usuario)) {
             return $this->sinPermisoSobre();
         }
 
-        $rolNuevo = $request->validated('rol');
-        $rolActual = $usuario->roles()->value('name');
-        $cambiaRol = $rolNuevo && $rolNuevo !== $rolActual && $request->user()->can('usuarios.asignar_roles');
+        $cf3j_rolNuevo = $cf3j_peticion->validated('rol');
+        $cf3j_rolActual = $usuario->roles()->value('name');
+        $cf3j_cambiaRol = $cf3j_rolNuevo && $cf3j_rolNuevo !== $cf3j_rolActual && $cf3j_peticion->user()->can('usuarios.asignar_roles');
 
-        if ($cambiaRol && $request->user()->is($usuario)) {
+        if ($cf3j_cambiaRol && $cf3j_peticion->user()->is($usuario)) {
             return back()->withErrors(['rol' => 'No puede cambiar su propio rol.']);
         }
 
-        if ($cambiaRol && $usuario->esUltimoSuperAdministrador()) {
+        if ($cf3j_cambiaRol && $usuario->esUltimoSuperAdministrador()) {
             return back()->withErrors(['rol' => 'Es el único SUPER ADMINISTRADOR activo: no se le puede quitar el rol.']);
         }
 
-        if ($cambiaRol && $rolNuevo === Usuario::ROL_SUPER_ADMINISTRADOR) {
+        if ($cf3j_cambiaRol && $cf3j_rolNuevo === Usuario::ROL_SUPER_ADMINISTRADOR) {
             return back()->withErrors(['rol' => Usuario::ERROR_ROL_UNICO]);
         }
 
-        if ($cambiaRol && ! $request->user()->puedeAsignarRol(Role::findByName($rolNuevo))) {
+        if ($cf3j_cambiaRol && ! $cf3j_peticion->user()->puedeAsignarRol(Role::findByName($cf3j_rolNuevo))) {
             return back()->withErrors(['rol' => self::ROL_NO_PERMITIDO]);
         }
 
-        DB::transaction(function () use ($request, $usuario, $cambiaRol, $rolNuevo) {
-            $usuario->update(['email' => $request->validated('email')]);
+        DB::transaction(function () use ($cf3j_peticion, $usuario, $cf3j_cambiaRol, $cf3j_rolNuevo) {
+            $usuario->update(['email' => $cf3j_peticion->validated('email')]);
 
-            if ($cambiaRol) {
-                $usuario->syncRoles([$rolNuevo]);
+            if ($cf3j_cambiaRol) {
+                $usuario->syncRoles([$cf3j_rolNuevo]);
             }
         });
 
@@ -196,15 +196,15 @@ class UsuarioController extends Controller implements HasMiddleware
     }
 
     // Activa o desactiva la cuenta (un usuario inactivo no puede iniciar sesión)
-    public function cambiarEstado(Request $request, Usuario $usuario): RedirectResponse
+    public function cambiarEstado(Request $cf3j_peticion, Usuario $usuario): RedirectResponse
     {
-        if ($usuario->estado && $request->user()->is($usuario)) {
+        if ($usuario->estado && $cf3j_peticion->user()->is($usuario)) {
             Inertia::flash('error', 'No puede desactivar su propio usuario.');
 
             return back();
         }
 
-        if (! $request->user()->puedeAdministrar($usuario)) {
+        if (! $cf3j_peticion->user()->puedeAdministrar($usuario)) {
             return $this->sinPermisoSobre();
         }
 
@@ -217,29 +217,29 @@ class UsuarioController extends Controller implements HasMiddleware
         $usuario->update(['estado' => ! $usuario->estado]);
 
         // Aviso si se activa la cuenta pero el empleado sigue inactivo
-        $aviso = $usuario->estado && ! $usuario->empleado->estado
+        $cf3j_aviso = $usuario->estado && ! $usuario->empleado->estado
             ? ' Su empleado está desactivado, así que todavía no podrá iniciar sesión.'
             : '';
 
-        Inertia::flash('success', ($usuario->estado ? "Usuario {$usuario->email} activado." : "Usuario {$usuario->email} desactivado.").$aviso);
+        Inertia::flash('success', ($usuario->estado ? "Usuario {$usuario->email} activado." : "Usuario {$usuario->email} desactivado.").$cf3j_aviso);
 
         return back();
     }
 
     // Asigna una nueva contraseña escrita por el administrador
-    public function restablecerPassword(RestablecerPasswordRequest $request, Usuario $usuario): RedirectResponse
+    public function restablecerPassword(RestablecerPasswordRequest $cf3j_peticion, Usuario $usuario): RedirectResponse
     {
-        if (! $request->user()->puedeAdministrar($usuario)) {
+        if (! $cf3j_peticion->user()->puedeAdministrar($usuario)) {
             return $this->sinPermisoSobre();
         }
 
-        $usuario->update(['password_hash' => $request->validated('password')]);
+        $usuario->update(['password_hash' => $cf3j_peticion->validated('password')]);
 
         // Cierra las sesiones abiertas de ese usuario: quien conocía la contraseña anterior queda fuera
         if (config('session.driver') === 'database') {
             DB::table(config('session.table', 'sessions'))
                 ->where('user_id', $usuario->id)
-                ->where('id', '!=', $request->session()->getId())
+                ->where('id', '!=', $cf3j_peticion->session()->getId())
                 ->delete();
         }
 
@@ -249,13 +249,13 @@ class UsuarioController extends Controller implements HasMiddleware
     }
 
     // Roles que el usuario actual puede asignar (nunca SUPER ADMINISTRADOR ni uno con permisos que él no tiene)
-    private function rolesAsignables(Usuario $actual): Collection
+    private function rolesAsignables(Usuario $cf3j_usuarioActual): Collection
     {
         return Role::query()
             ->with('permissions')
             ->orderBy('name')
             ->get()
-            ->filter(fn (Role $rol) => $actual->puedeAsignarRol($rol))
+            ->filter(fn (Role $cf3j_rol) => $cf3j_usuarioActual->puedeAsignarRol($cf3j_rol))
             ->pluck('name')
             ->values();
     }

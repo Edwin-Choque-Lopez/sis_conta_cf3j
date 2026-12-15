@@ -23,7 +23,7 @@ test('un invitado es redirigido al login', function () {
 test('la página de login se renderiza con Inertia', function () {
     $this->get('/login')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('auth/Login'));
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('auth/Login'));
 });
 
 test('el administrador inicia sesión y ve el dashboard con sus permisos', function () {
@@ -32,7 +32,7 @@ test('el administrador inicia sesión y ve el dashboard con sus permisos', funct
 
     $this->get('/dashboard')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
             ->component('Dashboard')
             ->where('auth.user.email', 'admin@campoferial3dejulio.com')
             ->where('auth.user.roles', [Usuario::ROL_SUPER_ADMINISTRADOR])
@@ -49,32 +49,32 @@ test('credenciales incorrectas muestran error de validación', function () {
 });
 
 test('un usuario sin permiso recibe 403 en el plan de cuentas', function () {
-    $usuario = Usuario::factory()->create();
+    $cf3j_usuario = Usuario::factory()->create();
 
-    $this->actingAs($usuario)->get('/plan-cuentas')->assertForbidden();
+    $this->actingAs($cf3j_usuario)->get('/plan-cuentas')->assertForbidden();
 });
 
 test('un usuario que solo puede ver el plan no puede crear cuentas', function () {
-    $usuario = Usuario::factory()->create()->givePermissionTo('plan_cuentas.ver');
-    $activo = Cuenta::where('codigo_cuenta', '1')->first();
+    $cf3j_usuario = Usuario::factory()->create()->givePermissionTo('plan_cuentas.ver');
+    $cf3j_cuentaActivo = Cuenta::where('codigo_cuenta', '1')->first();
 
-    $this->actingAs($usuario)->get('/plan-cuentas')->assertOk();
-    $this->actingAs($usuario)->get("/plan-cuentas/create?padre={$activo->id}")->assertForbidden();
+    $this->actingAs($cf3j_usuario)->get('/plan-cuentas')->assertOk();
+    $this->actingAs($cf3j_usuario)->get("/plan-cuentas/create?padre={$cf3j_cuentaActivo->id}")->assertForbidden();
 });
 
 test('el contador crea una subcuenta y recibe un mensaje flash', function () {
-    $contador = Usuario::factory()->create()->assignRole(Usuario::ROL_CONTADOR);
-    $activo = Cuenta::where('codigo_cuenta', '1')->first();
+    $cf3j_contador = Usuario::factory()->create()->assignRole(Usuario::ROL_CONTADOR);
+    $cf3j_cuentaActivo = Cuenta::where('codigo_cuenta', '1')->first();
 
-    $this->actingAs($contador)
-        ->post('/plan-cuentas', ['cuenta_padre_id' => $activo->id, 'nombre_cuenta' => 'OTROS ACTIVOS'])
+    $this->actingAs($cf3j_contador)
+        ->post('/plan-cuentas', ['cuenta_padre_id' => $cf3j_cuentaActivo->id, 'nombre_cuenta' => 'OTROS ACTIVOS'])
         ->assertRedirect('/plan-cuentas');
 
     expect(Cuenta::where('codigo_cuenta', '103')->value('nombre_cuenta'))->toBe('OTROS ACTIVOS');
 
-    $this->actingAs($contador)
+    $this->actingAs($cf3j_contador)
         ->get('/plan-cuentas')
-        ->assertInertia(fn (Assert $page) => $page
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
             ->component('cuentas/Index')
             ->has('cuentas', 460)
             ->hasFlash('success', 'Cuenta 103 creada correctamente.'));

@@ -11,28 +11,28 @@ class HandleInertiaRequests extends Middleware
     protected $rootView = 'app'; // Plantilla raíz: resources/views/app.blade.php
 
     // Versión de los archivos compilados
-    public function version(Request $request): ?string
+    public function version(Request $cf3j_peticion): ?string
     {
-        return parent::version($request);
+        return parent::version($cf3j_peticion);
     }
 
     // Props compartidas con todas las páginas Vue
-    public function share(Request $request): array
+    public function share(Request $cf3j_peticion): array
     {
-        $usuario = $request->user()?->loadMissing('empleado');
+        $cf3j_usuarioActual = $cf3j_peticion->user()?->loadMissing('empleado');
 
         return [
-            ...parent::share($request),
+            ...parent::share($cf3j_peticion),
 
             // Usuario autenticado con sus roles y permisos (Spatie), disponible en todas las páginas Vue
             'auth' => [
-                'user' => $usuario ? [
-                    'id' => $usuario->id,
-                    'email' => $usuario->email,
-                    'nombre' => $usuario->empleado?->nombre_completo,
-                    'cargo' => $usuario->empleado?->cargo,
-                    'roles' => $usuario->getRoleNames(),
-                    'permissions' => $usuario->getAllPermissions()->pluck('name'),
+                'user' => $cf3j_usuarioActual ? [
+                    'id' => $cf3j_usuarioActual->id,
+                    'email' => $cf3j_usuarioActual->email,
+                    'nombre' => $cf3j_usuarioActual->empleado?->nombre_completo,
+                    'cargo' => $cf3j_usuarioActual->empleado?->cargo,
+                    'roles' => $cf3j_usuarioActual->getRoleNames(),
+                    'permissions' => $cf3j_usuarioActual->getAllPermissions()->pluck('name'),
                 ] : null,
             ],
         ];

@@ -6,33 +6,33 @@ import { KeyRound } from 'lucide-vue-next';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 import CampoPassword from '@/components/ui/CampoPassword.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     usuario: { type: Object, default: null }, // null: modal cerrado
 });
 
-const emit = defineEmits(['cerrar']);
+const cf3j_emitir = defineEmits(['cerrar']);
 
-const form = useForm({
+const cf3j_form = useForm({
     password: '',
     password_confirmation: '',
 });
 
-const noCoinciden = computed(() => form.password_confirmation !== '' && form.password !== form.password_confirmation);
+const cf3j_noCoinciden = computed(() => cf3j_form.password_confirmation !== '' && cf3j_form.password !== cf3j_form.password_confirmation);
 
 // Cada vez que se abre, el formulario empieza vacío
 watch(
-    () => props.usuario,
+    () => cf3j_props.usuario,
     () => {
-        form.reset();
-        form.clearErrors();
+        cf3j_form.reset();
+        cf3j_form.clearErrors();
     },
 );
 
 const guardar = () => {
-    form.patch(route('usuarios.password', props.usuario.id), {
+    cf3j_form.patch(route('usuarios.password', cf3j_props.usuario.id), {
         preserveScroll: true,
-        onSuccess: () => emit('cerrar'),
-        onError: () => form.reset(),
+        onSuccess: () => cf3j_emitir('cerrar'),
+        onError: () => cf3j_form.reset(),
     });
 };
 </script>
@@ -45,22 +45,22 @@ const guardar = () => {
             </h3>
             <p class="text-sm text-base-content/60 mt-1">{{ usuario.email }}</p>
 
-            <CampoFormulario etiqueta="Nueva contraseña" :error="form.errors.password" ayuda="Mínimo 8 caracteres, con letras y números">
-                <CampoPassword v-model="form.password" :error="form.errors.password" requerido />
+            <CampoFormulario etiqueta="Nueva contraseña" :error="cf3j_form.errors.password" ayuda="Mínimo 8 caracteres, con letras y números">
+                <CampoPassword v-model="cf3j_form.password" :error="cf3j_form.errors.password" requerido />
             </CampoFormulario>
 
-            <CampoFormulario etiqueta="Repetir contraseña" :error="noCoinciden ? 'Las contraseñas no coinciden.' : ''">
-                <CampoPassword v-model="form.password_confirmation" :error="noCoinciden" requerido />
+            <CampoFormulario etiqueta="Repetir contraseña" :error="cf3j_noCoinciden ? 'Las contraseñas no coinciden.' : ''">
+                <CampoPassword v-model="cf3j_form.password_confirmation" :error="cf3j_noCoinciden" requerido />
             </CampoFormulario>
 
             <div class="modal-action">
-                <button type="button" class="btn btn-ghost" @click="emit('cerrar')">Cancelar</button>
-                <button class="btn btn-primary" :disabled="form.processing || noCoinciden">
-                    <span v-if="form.processing" class="loading loading-spinner loading-sm"></span>
+                <button type="button" class="btn btn-ghost" @click="cf3j_emitir('cerrar')">Cancelar</button>
+                <button class="btn btn-primary" :disabled="cf3j_form.processing || cf3j_noCoinciden">
+                    <span v-if="cf3j_form.processing" class="loading loading-spinner loading-sm"></span>
                     Guardar contraseña
                 </button>
             </div>
         </form>
-        <div class="modal-backdrop" @click="emit('cerrar')"></div>
+        <div class="modal-backdrop" @click="cf3j_emitir('cerrar')"></div>
     </dialog>
 </template>

@@ -55,23 +55,23 @@ class Cuenta extends Model
     // Siguiente código hijo: padre + el correlativo libre más bajo (reutiliza los de cuentas eliminadas); null si no hay
     public function siguienteCodigoHijo(): ?string
     {
-        $nivelHija = $this->nivel + 1;
+        $cf3j_nivelHija = $this->nivel + 1;
 
-        if ($nivelHija > self::NIVEL_MAXIMO) {
+        if ($cf3j_nivelHija > self::NIVEL_MAXIMO) {
             return null;
         }
 
-        $digitos = self::DIGITOS_POR_NIVEL[$nivelHija];
-        $prefijo = strlen($this->codigo_cuenta);
+        $cf3j_digitos = self::DIGITOS_POR_NIVEL[$cf3j_nivelHija];
+        $cf3j_prefijo = strlen($this->codigo_cuenta);
 
         // Las cuentas desactivadas siguen ocupando su código; solo se libera al eliminar
-        $usados = $this->hijas()
+        $cf3j_usados = $this->hijas()
             ->pluck('codigo_cuenta')
-            ->mapWithKeys(fn (string $codigo) => [(int) substr($codigo, $prefijo) => true]);
+            ->mapWithKeys(fn (string $cf3j_codigo) => [(int) substr($cf3j_codigo, $cf3j_prefijo) => true]);
 
-        for ($correlativo = 1; $correlativo < 10 ** $digitos; $correlativo++) {
-            if (! $usados->has($correlativo)) {
-                return $this->codigo_cuenta.str_pad((string) $correlativo, $digitos, '0', STR_PAD_LEFT);
+        for ($cf3j_correlativo = 1; $cf3j_correlativo < 10 ** $cf3j_digitos; $cf3j_correlativo++) {
+            if (! $cf3j_usados->has($cf3j_correlativo)) {
+                return $this->codigo_cuenta.str_pad((string) $cf3j_correlativo, $cf3j_digitos, '0', STR_PAD_LEFT);
             }
         }
 
@@ -91,32 +91,32 @@ class Cuenta extends Model
     }
 
     // Mensaje si el código ya pertenece a otra cuenta, activa o desactivada; null si está libre
-    public static function errorCodigoOcupado(string $codigo, ?int $ignorarId = null): ?string
+    public static function errorCodigoOcupado(string $cf3j_codigo, ?int $cf3j_ignorarId = null): ?string
     {
-        $ocupada = static::query()
-            ->where('codigo_cuenta', $codigo)
-            ->when($ignorarId, fn ($query) => $query->whereKeyNot($ignorarId))
+        $cf3j_ocupada = static::query()
+            ->where('codigo_cuenta', $cf3j_codigo)
+            ->when($cf3j_ignorarId, fn ($cf3j_consulta) => $cf3j_consulta->whereKeyNot($cf3j_ignorarId))
             ->first();
 
         return match (true) {
-            $ocupada === null => null,
-            $ocupada->estado => "El código {$codigo} ya lo usa la cuenta {$ocupada->nombre_cuenta}.",
-            default => "El código {$codigo} pertenece a la cuenta desactivada {$ocupada->nombre_cuenta}; puede reactivarla en lugar de crear otra.",
+            $cf3j_ocupada === null => null,
+            $cf3j_ocupada->estado => "El código {$cf3j_codigo} ya lo usa la cuenta {$cf3j_ocupada->nombre_cuenta}.",
+            default => "El código {$cf3j_codigo} pertenece a la cuenta desactivada {$cf3j_ocupada->nombre_cuenta}; puede reactivarla en lugar de crear otra.",
         };
     }
 
     // Ids de todas las subcuentas, a cualquier profundidad
     public function idsDescendientes(): array
     {
-        $ids = [];
-        $nivelActual = [$this->id];
+        $cf3j_idsDescendientes = [];
+        $cf3j_nivelActual = [$this->id];
 
-        while ($nivelActual !== []) {
-            $nivelActual = static::query()->whereIn('cuenta_padre_id', $nivelActual)->pluck('id')->all();
-            $ids = [...$ids, ...$nivelActual];
+        while ($cf3j_nivelActual !== []) {
+            $cf3j_nivelActual = static::query()->whereIn('cuenta_padre_id', $cf3j_nivelActual)->pluck('id')->all();
+            $cf3j_idsDescendientes = [...$cf3j_idsDescendientes, ...$cf3j_nivelActual];
         }
 
-        return $ids;
+        return $cf3j_idsDescendientes;
     }
 
     // ¿La cuenta se usó en comprobantes? PENDIENTE: consultar detalle_comprobantes cuando exista ese módulo

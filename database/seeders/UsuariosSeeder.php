@@ -17,21 +17,21 @@ class UsuariosSeeder extends Seeder
 
     public function run(): void
     {
-        foreach (self::USUARIOS as $correo => [$ci, $nombres, $apellidos, $cargo, $rol, $contrasena]) {
+        foreach (self::USUARIOS as $cf3j_correo => [$cf3j_ci, $cf3j_nombres, $cf3j_apellidos, $cf3j_cargo, $cf3j_rol, $cf3j_contrasena]) {
             // Primero el empleado (se identifica por su CI)
-            $empleado = Empleado::updateOrCreate(
-                ['ci' => $ci],
-                ['nombres' => $nombres, 'apellidos' => $apellidos, 'cargo' => $cargo, 'estado' => true],
+            $cf3j_empleado = Empleado::updateOrCreate(
+                ['ci' => $cf3j_ci],
+                ['nombres' => $cf3j_nombres, 'apellidos' => $cf3j_apellidos, 'cargo' => $cf3j_cargo, 'estado' => true],
             );
 
             // Luego su cuenta de acceso; el cast "hashed" cifra la contraseña
-            $usuario = Usuario::updateOrCreate(
-                ['email' => $correo],
-                ['empleado_id' => $empleado->id, 'password_hash' => $contrasena, 'estado' => true],
+            $cf3j_usuario = Usuario::updateOrCreate(
+                ['email' => $cf3j_correo],
+                ['empleado_id' => $cf3j_empleado->id, 'password_hash' => $cf3j_contrasena, 'estado' => true],
             );
 
             // Un solo rol por usuario
-            $usuario->syncRoles([$rol]);
+            $cf3j_usuario->syncRoles([$cf3j_rol]);
         }
     }
 }

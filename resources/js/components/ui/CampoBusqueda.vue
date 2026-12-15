@@ -3,33 +3,33 @@
 import { ref, watch } from 'vue';
 import { Search, X } from 'lucide-vue-next';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     modelValue: { type: String, default: '' },
     placeholder: { type: String, default: 'Buscar...' },
 });
 
-const emit = defineEmits(['update:modelValue', 'buscar']);
+const cf3j_emitir = defineEmits(['update:modelValue', 'buscar']);
 
-const texto = ref(props.modelValue ?? '');
-let temporizador = null;
+const cf3j_textoBuscado = ref(cf3j_props.modelValue ?? '');
+let cf3j_temporizador = null;
 
 // Espera a que el usuario termine de escribir antes de buscar
-watch(texto, (valor) => {
-    emit('update:modelValue', valor);
-    clearTimeout(temporizador);
-    temporizador = setTimeout(() => emit('buscar', valor), 400);
+watch(cf3j_textoBuscado, (cf3j_valor) => {
+    cf3j_emitir('update:modelValue', cf3j_valor);
+    clearTimeout(cf3j_temporizador);
+    cf3j_temporizador = setTimeout(() => cf3j_emitir('buscar', cf3j_valor), 400);
 });
 
 const limpiar = () => {
-    texto.value = '';
+    cf3j_textoBuscado.value = '';
 };
 </script>
 
 <template>
     <label class="input w-full sm:w-80">
         <Search class="size-4 opacity-60" />
-        <input v-model="texto" type="search" :placeholder="placeholder" />
-        <button v-if="texto" type="button" class="btn btn-ghost btn-xs btn-circle -me-1" aria-label="Limpiar búsqueda" @click="limpiar">
+        <input v-model="cf3j_textoBuscado" type="search" :placeholder="placeholder" />
+        <button v-if="cf3j_textoBuscado" type="button" class="btn btn-ghost btn-xs btn-circle -me-1" aria-label="Limpiar búsqueda" @click="limpiar">
             <X class="size-4 opacity-70" />
         </button>
     </label>

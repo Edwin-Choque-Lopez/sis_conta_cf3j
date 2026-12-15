@@ -18,29 +18,29 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withMiddleware(function (Middleware $middleware): void {
+    ->withMiddleware(function (Middleware $cf3j_middleware): void {
         // Inertia: se ejecuta en cada petición web y comparte datos con Vue
-        $middleware->web(append: [
+        $cf3j_middleware->web(append: [
             HandleInertiaRequests::class,
         ]);
 
         // Spatie: alias para proteger rutas con ->middleware('permission:...')
-        $middleware->alias([
+        $cf3j_middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'activo' => VerificarUsuarioActivo::class, // cierra la sesión de cuentas desactivadas
         ]);
     })
-    ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+    ->withExceptions(function (Exceptions $cf3j_excepciones): void {
+        $cf3j_excepciones->shouldRenderJsonWhen(
+            fn (Request $cf3j_peticion) => $cf3j_peticion->is('api/*') || $cf3j_peticion->expectsJson(),
         );
 
         // Página expirada (419, sesión vencida): vuelve atrás con un aviso en lugar de mostrar el error
-        $exceptions->respond(function (Response $response) {
-            if ($response->getStatusCode() !== 419) {
-                return $response;
+        $cf3j_excepciones->respond(function (Response $cf3j_respuesta) {
+            if ($cf3j_respuesta->getStatusCode() !== 419) {
+                return $cf3j_respuesta;
             }
 
             Inertia::flash('error', 'La página estuvo inactiva demasiado tiempo. Vuelva a intentarlo.');

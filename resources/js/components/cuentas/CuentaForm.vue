@@ -2,7 +2,7 @@
 // Campos editables de una cuenta (nombre y descripción), compartido por Create, Edit y Show (bloqueado con soloLectura)
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     form: { type: Object, required: true },
     soloLectura: { type: Boolean, default: false }, // Show.vue: campos bloqueados, sin contadores
 });
@@ -13,12 +13,12 @@ const MAX_DESCRIPCION = 250;
 
 // Nombre en mayúsculas: letras, números, espacios y . , - ( ) " / & (el servidor vuelve a validar)
 const limpiarNombre = () => {
-    props.form.nombre_cuenta = props.form.nombre_cuenta.toUpperCase().replace(/[^\p{L}\p{N}\s.,\-()"/&]/gu, '');
+    cf3j_props.form.nombre_cuenta = cf3j_props.form.nombre_cuenta.toUpperCase().replace(/[^\p{L}\p{N}\s.,\-()"/&]/gu, '');
 };
 
 // Descripción: letras, números, espacios y signos de escritura . , ; : - ( ) " ' / & % ¿ ? ¡ !
 const limpiarDescripcion = () => {
-    props.form.descripcion_uso = (props.form.descripcion_uso ?? '').replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¿?¡!]/gu, '');
+    cf3j_props.form.descripcion_uso = (cf3j_props.form.descripcion_uso ?? '').replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¿?¡!]/gu, '');
 };
 </script>
 

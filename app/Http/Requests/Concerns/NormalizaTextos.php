@@ -18,17 +18,17 @@ trait NormalizaTextos
     public const TEXTO_DESCRIPTIVO = '/^[\pL\pN\s.,;:\-()"\'\/&%¿?¡!]+$/u';
 
     // Quita espacios al inicio y al final y deja un solo espacio entre palabras
-    protected function textoLimpio(mixed $valor): mixed
+    protected function textoLimpio(mixed $cf3j_valorTexto): mixed
     {
-        return is_string($valor) ? preg_replace('/\s+/u', ' ', trim($valor)) : $valor;
+        return is_string($cf3j_valorTexto) ? preg_replace('/\s+/u', ' ', trim($cf3j_valorTexto)) : $cf3j_valorTexto;
     }
 
     // Aplica textoLimpio a varios campos de la petición
-    protected function limpiarCampos(array $campos): void
+    protected function limpiarCampos(array $cf3j_campos): void
     {
-        $this->merge(collect($campos)
-            ->filter(fn (string $campo) => $this->has($campo))
-            ->mapWithKeys(fn (string $campo) => [$campo => $this->textoLimpio($this->input($campo))])
+        $this->merge(collect($cf3j_campos)
+            ->filter(fn (string $cf3j_campo) => $this->has($cf3j_campo))
+            ->mapWithKeys(fn (string $cf3j_campo) => [$cf3j_campo => $this->textoLimpio($this->input($cf3j_campo))])
             ->all());
     }
 }

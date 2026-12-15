@@ -5,24 +5,24 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import CuentaForm from '@/components/cuentas/CuentaForm.vue';
 import CampoCodigoCuenta from '@/components/cuentas/CampoCodigoCuenta.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     cuenta: { type: Object, required: true },
     padre: { type: Object, default: null },
     puedeCambiarCodigo: { type: Boolean, default: false },
     ocupados: { type: Array, default: () => [] }, // correlativos de las cuentas hermanas
 });
 
-const form = useForm({
-    correlativo: props.cuenta.correlativo,
-    nombre_cuenta: props.cuenta.nombre_cuenta,
-    descripcion_uso: props.cuenta.descripcion_uso ?? '',
+const cf3j_form = useForm({
+    correlativo: cf3j_props.cuenta.correlativo,
+    nombre_cuenta: cf3j_props.cuenta.nombre_cuenta,
+    descripcion_uso: cf3j_props.cuenta.descripcion_uso ?? '',
 });
 
 // El correlativo solo se envía si la cuenta permite cambiar su código
 const guardar = () =>
-    form
-        .transform(({ correlativo, ...datos }) => (props.puedeCambiarCodigo ? { ...datos, correlativo } : datos))
-        .put(route('plan_cuentas.update', props.cuenta.id));
+    cf3j_form
+        .transform(({ correlativo: cf3j_correlativo, ...cf3j_datos }) => (cf3j_props.puedeCambiarCodigo ? { ...cf3j_datos, correlativo: cf3j_correlativo } : cf3j_datos))
+        .put(route('plan_cuentas.update', cf3j_props.cuenta.id));
 </script>
 
 <template>
@@ -38,7 +38,7 @@ const guardar = () =>
                     </div>
                     <div v-if="puedeCambiarCodigo && padre" class="sm:col-span-3">
                         <CampoCodigoCuenta
-                            :form="form"
+                            :form="cf3j_form"
                             :prefijo="padre.codigo_cuenta"
                             :digitos="cuenta.correlativo.length"
                             :sugerido="cuenta.correlativo"
@@ -61,11 +61,11 @@ const guardar = () =>
                     </div>
                 </div>
 
-                <CuentaForm :form="form" />
+                <CuentaForm :form="cf3j_form" />
 
                 <div class="card-actions justify-end mt-4">
                     <Link :href="route('plan_cuentas.index')" class="btn btn-ghost">Cancelar</Link>
-                    <button class="btn btn-primary" :disabled="form.processing">Guardar cambios</button>
+                    <button class="btn btn-primary" :disabled="cf3j_form.processing">Guardar cambios</button>
                 </div>
             </div>
         </form>

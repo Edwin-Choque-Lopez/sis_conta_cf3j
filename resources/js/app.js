@@ -3,29 +3,29 @@ import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Campo Ferial';
+const cf3j_nombreApp = import.meta.env.VITE_APP_NAME || 'Campo Ferial';
 
 createInertiaApp({
     // Título de la pestaña: "<título de la página> - Campo Ferial 3 de Julio"
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: (cf3j_titulo) => (cf3j_titulo ? `${cf3j_titulo} - ${cf3j_nombreApp}` : cf3j_nombreApp),
 
     // Inertia::render('cuentas/Index') carga resources/js/pages/cuentas/Index.vue
-    resolve: (name) => {
-        const pages = import.meta.glob('./pages/**/*.vue');
-        const page = pages[`./pages/${name}.vue`];
+    resolve: (cf3j_nombrePagina) => {
+        const cf3j_paginas = import.meta.glob('./pages/**/*.vue');
+        const cf3j_pagina = cf3j_paginas[`./pages/${cf3j_nombrePagina}.vue`];
 
-        if (!page) {
-            throw new Error(`Página no encontrada: ./pages/${name}.vue`);
+        if (!cf3j_pagina) {
+            throw new Error(`Página no encontrada: ./pages/${cf3j_nombrePagina}.vue`);
         }
 
-        return page();
+        return cf3j_pagina();
     },
 
-    setup({ el, App, props, plugin }) {
-        createApp({ render: () => h(App, props) })
-            .use(plugin)
+    setup({ el: cf3j_elemento, App: cf3j_App, props: cf3j_props, plugin: cf3j_plugin }) {
+        createApp({ render: () => h(cf3j_App, cf3j_props) })
+            .use(cf3j_plugin)
             .use(ZiggyVue) // habilita route('nombre.ruta') en los componentes
-            .mount(el);
+            .mount(cf3j_elemento);
     },
 
     // Barra de progreso al navegar entre páginas

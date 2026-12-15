@@ -9,7 +9,7 @@ import Paginacion from '@/components/ui/Paginacion.vue';
 import { usePermission } from '@/composables/usePermission';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     empleados: { type: Object, required: true }, // paginate() de Laravel
     filtros: { type: Object, default: () => ({}) },
 });
@@ -18,10 +18,10 @@ const { can } = usePermission();
 const { confirmar } = useConfirmacion();
 
 // Filtros que se envían como parámetros de la URL
-const filtros = reactive({ buscar: props.filtros.buscar ?? '', estado: props.filtros.estado ?? '' });
+const cf3j_filtros = reactive({ buscar: cf3j_props.filtros.buscar ?? '', estado: cf3j_props.filtros.estado ?? '' });
 
 const filtrar = () => {
-    router.get(route('empleados.index'), { buscar: filtros.buscar || undefined, estado: filtros.estado || undefined }, {
+    router.get(route('empleados.index'), { buscar: cf3j_filtros.buscar || undefined, estado: cf3j_filtros.estado || undefined }, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -29,19 +29,19 @@ const filtrar = () => {
 };
 
 // Activa o desactiva al empleado previa confirmación
-const cambiarEstado = async (empleado) => {
-    const desactivar = empleado.estado;
-    const ok = await confirmar({
-        titulo: desactivar ? 'Desactivar empleado' : 'Activar empleado',
-        mensaje: desactivar
-            ? `${empleado.nombres} ${empleado.apellidos} quedará inactivo${empleado.tiene_usuario ? ' y su usuario no podrá iniciar sesión' : ''}.`
-            : `${empleado.nombres} ${empleado.apellidos} volverá a estar activo.`,
-        textoBoton: desactivar ? 'Desactivar' : 'Activar',
-        tipo: desactivar ? 'warning' : 'success',
+const cambiarEstado = async (cf3j_empleado) => {
+    const cf3j_desactivar = cf3j_empleado.estado;
+    const cf3j_confirmado = await confirmar({
+        titulo: cf3j_desactivar ? 'Desactivar empleado' : 'Activar empleado',
+        mensaje: cf3j_desactivar
+            ? `${cf3j_empleado.nombres} ${cf3j_empleado.apellidos} quedará inactivo${cf3j_empleado.tiene_usuario ? ' y su usuario no podrá iniciar sesión' : ''}.`
+            : `${cf3j_empleado.nombres} ${cf3j_empleado.apellidos} volverá a estar activo.`,
+        textoBoton: cf3j_desactivar ? 'Desactivar' : 'Activar',
+        tipo: cf3j_desactivar ? 'warning' : 'success',
     });
 
-    if (ok) {
-        router.patch(route('empleados.estado', empleado.id), {}, { preserveScroll: true });
+    if (cf3j_confirmado) {
+        router.patch(route('empleados.estado', cf3j_empleado.id), {}, { preserveScroll: true });
     }
 };
 </script>
@@ -57,9 +57,9 @@ const cambiarEstado = async (empleado) => {
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
                 <div class="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
-                    <CampoBusqueda v-model="filtros.buscar" placeholder="Buscar por CI, nombre o cargo" @buscar="filtrar" />
+                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Buscar por CI, nombre o cargo" @buscar="filtrar" />
 
-                    <select v-model="filtros.estado" class="select w-full sm:w-44" @change="filtrar">
+                    <select v-model="cf3j_filtros.estado" class="select w-full sm:w-44" @change="filtrar">
                         <option value="">Todos</option>
                         <option value="activos">Activos</option>
                         <option value="inactivos">Inactivos</option>
@@ -79,17 +79,17 @@ const cambiarEstado = async (empleado) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="empleado in empleados.data" :key="empleado.id" :class="{ 'opacity-60': !empleado.estado }">
-                                <td class="font-mono">{{ empleado.ci }}</td>
-                                <td class="font-medium">{{ empleado.apellidos }} {{ empleado.nombres }}</td>
-                                <td>{{ empleado.cargo }}</td>
+                            <tr v-for="cf3j_empleado in empleados.data" :key="cf3j_empleado.id" :class="{ 'opacity-60': !cf3j_empleado.estado }">
+                                <td class="font-mono">{{ cf3j_empleado.ci }}</td>
+                                <td class="font-medium">{{ cf3j_empleado.apellidos }} {{ cf3j_empleado.nombres }}</td>
+                                <td>{{ cf3j_empleado.cargo }}</td>
                                 <td class="text-center">
-                                    <span v-if="empleado.tiene_usuario" class="badge badge-info badge-soft badge-sm gap-1">
+                                    <span v-if="cf3j_empleado.tiene_usuario" class="badge badge-info badge-soft badge-sm gap-1">
                                         <UserCheck class="size-3" /> Con usuario
                                     </span>
                                     <Link
-                                        v-else-if="empleado.estado && can('usuarios.crear')"
-                                        :href="route('usuarios.create', { empleado: empleado.id })"
+                                        v-else-if="cf3j_empleado.estado && can('usuarios.crear')"
+                                        :href="route('usuarios.create', { empleado: cf3j_empleado.id })"
                                         class="btn btn-ghost btn-xs"
                                         title="Crear usuario para este empleado"
                                     >
@@ -98,15 +98,15 @@ const cambiarEstado = async (empleado) => {
                                     <span v-else class="text-base-content/50 text-xs">Sin usuario</span>
                                 </td>
                                 <td class="text-center">
-                                    <span class="badge badge-sm" :class="empleado.estado ? 'badge-success badge-soft' : 'badge-ghost'">
-                                        {{ empleado.estado ? 'Activo' : 'Inactivo' }}
+                                    <span class="badge badge-sm" :class="cf3j_empleado.estado ? 'badge-success badge-soft' : 'badge-ghost'">
+                                        {{ cf3j_empleado.estado ? 'Activo' : 'Inactivo' }}
                                     </span>
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
                                         <Link
                                             v-if="can('empleados.editar')"
-                                            :href="route('empleados.edit', empleado.id)"
+                                            :href="route('empleados.edit', cf3j_empleado.id)"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Editar"
                                         >
@@ -116,11 +116,11 @@ const cambiarEstado = async (empleado) => {
                                             v-if="can('empleados.desactivar')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
-                                            :class="empleado.estado ? 'text-warning' : 'text-success'"
-                                            :title="empleado.estado ? 'Desactivar' : 'Activar'"
-                                            @click="cambiarEstado(empleado)"
+                                            :class="cf3j_empleado.estado ? 'text-warning' : 'text-success'"
+                                            :title="cf3j_empleado.estado ? 'Desactivar' : 'Activar'"
+                                            @click="cambiarEstado(cf3j_empleado)"
                                         >
-                                            <PowerOff v-if="empleado.estado" class="size-4" />
+                                            <PowerOff v-if="cf3j_empleado.estado" class="size-4" />
                                             <Power v-else class="size-4" />
                                         </button>
                                     </div>

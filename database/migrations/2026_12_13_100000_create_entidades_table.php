@@ -10,13 +10,13 @@ return new class extends Migration
     // Crea la tabla
     public function up(): void
     {
-        Schema::create('entidades', function (Blueprint $table) {
-            $table->id();
-            $table->string('tipo_persona', 20)->comment('NATURAL o JURIDICA (empresa)');
-            $table->string('tipo_entidad', 30)->comment('CLIENTE, PROVEEDOR, PERSONAL, INSTITUCION, OTRO');
-            $table->string('nit_ci', 30)->unique()->comment('NIT o CI, obligatorio y único');
-            $table->string('razon_social', 150)->index()->comment('Razón social o nombre completo');
-            $table->boolean('estado')->default(true)->comment('false: inactiva (no se borra, sigue en la lista)');
+        Schema::create('entidades', function (Blueprint $cf3j_tabla) {
+            $cf3j_tabla->id();
+            $cf3j_tabla->string('tipo_persona', 20)->comment('NATURAL o JURIDICA (empresa)');
+            $cf3j_tabla->string('tipo_entidad', 30)->comment('CLIENTE, PROVEEDOR, PERSONAL, INSTITUCION, OTRO');
+            $cf3j_tabla->string('nit_ci', 30)->unique()->comment('NIT o CI, obligatorio y único');
+            $cf3j_tabla->string('razon_social', 150)->index()->comment('Razón social o nombre completo');
+            $cf3j_tabla->boolean('estado')->default(true)->comment('false: inactiva (no se borra, sigue en la lista)');
         });
     }
 

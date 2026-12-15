@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import { RotateCcw } from 'lucide-vue-next';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     form: { type: Object, required: true }, // usa form.correlativo y form.errors.correlativo
     prefijo: { type: String, required: true }, // código de la cuenta padre
     digitos: { type: Number, required: true }, // dígitos del correlativo según el nivel (2 o 3)
@@ -15,34 +15,34 @@ const props = defineProps({
 
 // Solo dígitos, como máximo los del nivel
 const limpiar = () => {
-    props.form.correlativo = props.form.correlativo.replace(/\D/g, '').slice(0, props.digitos);
+    cf3j_props.form.correlativo = cf3j_props.form.correlativo.replace(/\D/g, '').slice(0, cf3j_props.digitos);
 };
 
 // Aviso inmediato con el mismo texto del servidor (Cuenta::errorCodigoOcupado y ValidaCorrelativo)
-const aviso = computed(() => {
-    const valor = props.form.correlativo ?? '';
-    if (valor === '') return '';
-    if (valor.length !== props.digitos || Number(valor) === 0) {
-        return `El correlativo debe tener exactamente ${props.digitos} dígitos (por ejemplo, ${'1'.padStart(props.digitos, '0')}) y no puede ser cero.`;
+const cf3j_aviso = computed(() => {
+    const cf3j_valor = cf3j_props.form.correlativo ?? '';
+    if (cf3j_valor === '') return '';
+    if (cf3j_valor.length !== cf3j_props.digitos || Number(cf3j_valor) === 0) {
+        return `El correlativo debe tener exactamente ${cf3j_props.digitos} dígitos (por ejemplo, ${'1'.padStart(cf3j_props.digitos, '0')}) y no puede ser cero.`;
     }
-    const ocupada = props.ocupados.find((c) => c.correlativo === valor);
-    if (!ocupada) return '';
-    return ocupada.estado
-        ? `El código ${ocupada.codigo} ya lo usa la cuenta ${ocupada.nombre}.`
-        : `El código ${ocupada.codigo} pertenece a la cuenta desactivada ${ocupada.nombre}; puede reactivarla en lugar de crear otra.`;
+    const cf3j_ocupada = cf3j_props.ocupados.find((cf3j_cuentaHermana) => cf3j_cuentaHermana.correlativo === cf3j_valor);
+    if (!cf3j_ocupada) return '';
+    return cf3j_ocupada.estado
+        ? `El código ${cf3j_ocupada.codigo} ya lo usa la cuenta ${cf3j_ocupada.nombre}.`
+        : `El código ${cf3j_ocupada.codigo} pertenece a la cuenta desactivada ${cf3j_ocupada.nombre}; puede reactivarla en lugar de crear otra.`;
 });
 
-const ayuda = computed(() => {
-    if (props.form.correlativo === '') {
-        return props.editando ? 'Vacío: el código no cambia.' : `Vacío: se usará el sugerido (${props.prefijo}${props.sugerido}).`;
+const cf3j_ayuda = computed(() => {
+    if (cf3j_props.form.correlativo === '') {
+        return cf3j_props.editando ? 'Vacío: el código no cambia.' : `Vacío: se usará el sugerido (${cf3j_props.prefijo}${cf3j_props.sugerido}).`;
     }
-    return `${props.editando ? 'Actual' : 'Sugerido'}: ${props.sugerido}. Puede cambiar los ${props.digitos} últimos dígitos.`;
+    return `${cf3j_props.editando ? 'Actual' : 'Sugerido'}: ${cf3j_props.sugerido}. Puede cambiar los ${cf3j_props.digitos} últimos dígitos.`;
 });
 
 </script>
 
 <template>
-    <CampoFormulario etiqueta="Código" :error="form.errors?.correlativo || aviso" :ayuda="ayuda">
+    <CampoFormulario etiqueta="Código" :error="form.errors?.correlativo || cf3j_aviso" :ayuda="cf3j_ayuda">
         <div class="join">
             <span class="join-item flex items-center px-3 border border-base-300 bg-base-200 font-mono" title="Código de la cuenta padre (fijo)">
                 {{ prefijo }}
@@ -50,7 +50,7 @@ const ayuda = computed(() => {
             <input
                 v-model="form.correlativo"
                 class="input join-item font-mono w-24"
-                :class="{ 'input-error': form.errors?.correlativo || aviso }"
+                :class="{ 'input-error': form.errors?.correlativo || cf3j_aviso }"
                 :maxlength="digitos"
                 inputmode="numeric"
                 :placeholder="sugerido"

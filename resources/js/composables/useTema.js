@@ -5,22 +5,22 @@ import { computed, ref } from 'vue';
 export const TEMA_CLARO = 'campoferial';
 export const TEMA_OSCURO = 'campoferial-oscuro';
 
-const tema = ref(document.documentElement.getAttribute('data-theme') ?? TEMA_CLARO);
+const cf3j_tema = ref(document.documentElement.getAttribute('data-theme') ?? TEMA_CLARO);
 
 export function useTema() {
-    const esOscuro = computed(() => tema.value === TEMA_OSCURO);
+    const cf3j_esOscuro = computed(() => cf3j_tema.value === TEMA_OSCURO);
 
-    const aplicarTema = (nuevo) => {
-        tema.value = nuevo;
-        document.documentElement.setAttribute('data-theme', nuevo);
+    const aplicarTema = (cf3j_temaNuevo) => {
+        cf3j_tema.value = cf3j_temaNuevo;
+        document.documentElement.setAttribute('data-theme', cf3j_temaNuevo);
         try {
-            localStorage.setItem('tema', nuevo);
+            localStorage.setItem('tema', cf3j_temaNuevo);
         } catch {
             // Navegación privada sin almacenamiento: el tema dura solo esta visita
         }
     };
 
-    const alternarTema = () => aplicarTema(esOscuro.value ? TEMA_CLARO : TEMA_OSCURO);
+    const alternarTema = () => aplicarTema(cf3j_esOscuro.value ? TEMA_CLARO : TEMA_OSCURO);
 
-    return { tema, esOscuro, aplicarTema, alternarTema };
+    return { tema: cf3j_tema, esOscuro: cf3j_esOscuro, aplicarTema, alternarTema };
 }

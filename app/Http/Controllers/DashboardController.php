@@ -10,7 +10,7 @@ use Inertia\Response;
 class DashboardController extends Controller
 {
     // Página de inicio después del login
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $cf3j_peticion): Response
     {
         return Inertia::render('Dashboard', [
             // Aquí se enviarán luego los totales y saldos del sistema

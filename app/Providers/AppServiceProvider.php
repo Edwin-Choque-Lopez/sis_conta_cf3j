@@ -22,12 +22,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // El SUPER ADMINISTRADOR pasa cualquier verificación de permisos
-        Gate::before(fn (Usuario $usuario) => $usuario->esSuperAdministrador() ? true : null);
+        Gate::before(fn (Usuario $cf3j_usuarioActual) => $cf3j_usuarioActual->esSuperAdministrador() ? true : null);
 
         // Inicio de sesión: 5 intentos por minuto por correo y equipo, y 20 por equipo (frena ataques a varias cuentas)
-        RateLimiter::for('login', fn (Request $request) => [
-            Limit::perMinute(5)->by(mb_strtolower(trim((string) $request->input('email'))).'|'.$request->ip()),
-            Limit::perMinute(20)->by($request->ip()),
+        RateLimiter::for('login', fn (Request $cf3j_peticion) => [
+            Limit::perMinute(5)->by(mb_strtolower(trim((string) $cf3j_peticion->input('email'))).'|'.$cf3j_peticion->ip()),
+            Limit::perMinute(20)->by($cf3j_peticion->ip()),
         ]);
     }
 }

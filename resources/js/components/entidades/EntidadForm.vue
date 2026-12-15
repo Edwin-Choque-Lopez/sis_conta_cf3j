@@ -4,29 +4,29 @@ import { computed } from 'vue';
 import { Building2, User } from 'lucide-vue-next';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     form: { type: Object, required: true },
     tiposEntidad: { type: Object, required: true },
     tiposPersona: { type: Object, required: true },
 });
 
-const esEmpresa = computed(() => props.form.tipo_persona === 'JURIDICA');
+const cf3j_esEmpresa = computed(() => cf3j_props.form.tipo_persona === 'JURIDICA');
 
 // Empresa: solo dígitos; persona: dígitos, guion y complemento
 const limpiarNitCi = () => {
-    const valor = props.form.nit_ci.toUpperCase();
-    props.form.nit_ci = esEmpresa.value ? valor.replace(/\D/g, '') : valor.replace(/[^0-9A-Z-]/g, '');
+    const cf3j_valor = cf3j_props.form.nit_ci.toUpperCase();
+    cf3j_props.form.nit_ci = cf3j_esEmpresa.value ? cf3j_valor.replace(/\D/g, '') : cf3j_valor.replace(/[^0-9A-Z-]/g, '');
 };
 
 // Al cambiar a empresa se quita el complemento que no corresponde
-const elegirTipoPersona = (tipo) => {
-    props.form.tipo_persona = tipo;
+const elegirTipoPersona = (cf3j_tipo) => {
+    cf3j_props.form.tipo_persona = cf3j_tipo;
     limpiarNitCi();
 };
 
 // Mayúsculas y solo los caracteres permitidos
 const limpiarRazonSocial = () => {
-    props.form.razon_social = props.form.razon_social.toUpperCase().replace(/[^\p{L}\p{N}\s.,\-()"/&]/gu, '');
+    cf3j_props.form.razon_social = cf3j_props.form.razon_social.toUpperCase().replace(/[^\p{L}\p{N}\s.,\-()"/&]/gu, '');
 };
 </script>
 
@@ -56,14 +56,14 @@ const limpiarRazonSocial = () => {
         <CampoFormulario etiqueta="Tipo de entidad" :error="form.errors.tipo_entidad">
             <select v-model="form.tipo_entidad" class="select w-full" :class="{ 'select-error': form.errors.tipo_entidad }" required>
                 <option value="" disabled>Seleccione</option>
-                <option v-for="(etiqueta, valor) in tiposEntidad" :key="valor" :value="valor">{{ etiqueta }}</option>
+                <option v-for="(cf3j_etiqueta, cf3j_valor) in tiposEntidad" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
             </select>
         </CampoFormulario>
 
         <CampoFormulario
-            :etiqueta="esEmpresa ? 'NIT' : 'CI o NIT'"
+            :etiqueta="cf3j_esEmpresa ? 'NIT' : 'CI o NIT'"
             :error="form.errors.nit_ci"
-            :ayuda="esEmpresa ? 'Solo dígitos (5 a 15)' : 'De 5 a 15 dígitos; complemento opcional (ej.: 1234567-1B)'"
+            :ayuda="cf3j_esEmpresa ? 'Solo dígitos (5 a 15)' : 'De 5 a 15 dígitos; complemento opcional (ej.: 1234567-1B)'"
         >
             <input
                 v-model="form.nit_ci"
@@ -77,7 +77,7 @@ const limpiarRazonSocial = () => {
     </div>
 
     <CampoFormulario
-        :etiqueta="esEmpresa ? 'Razón social' : 'Nombre completo'"
+        :etiqueta="cf3j_esEmpresa ? 'Razón social' : 'Nombre completo'"
         :error="form.errors.razon_social"
         :ayuda="`Letras, números y . , - ( ) &quot; / & · ${form.razon_social.length}/150`"
     >
@@ -87,7 +87,7 @@ const limpiarRazonSocial = () => {
             :class="{ 'input-error': form.errors.razon_social }"
             maxlength="150"
             required
-            :placeholder="esEmpresa ? 'Ej.: DISTRIBUIDORA ORURO S.R.L.' : 'Ej.: JUAN PÉREZ MAMANI'"
+            :placeholder="cf3j_esEmpresa ? 'Ej.: DISTRIBUIDORA ORURO S.R.L.' : 'Ej.: JUAN PÉREZ MAMANI'"
             @input="limpiarRazonSocial"
         />
     </CampoFormulario>

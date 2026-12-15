@@ -7,20 +7,20 @@ import Logo from '@/components/ui/Logo.vue';
 import { menu } from '@/menu';
 import { usePermission } from '@/composables/usePermission';
 
-const emit = defineEmits(['navegar']);
+const cf3j_emitir = defineEmits(['navegar']);
 const { can } = usePermission();
 
-const gruposVisibles = computed(() =>
+const cf3j_gruposVisibles = computed(() =>
     menu
-        .map((grupo) => ({
-            ...grupo,
-            items: grupo.items.filter((item) => route().has(item.ruta) && (!item.permiso || can(item.permiso))),
+        .map((cf3j_grupo) => ({
+            ...cf3j_grupo,
+            items: cf3j_grupo.items.filter((cf3j_itemMenu) => route().has(cf3j_itemMenu.ruta) && (!cf3j_itemMenu.permiso || can(cf3j_itemMenu.permiso))),
         }))
-        .filter((grupo) => grupo.items.length > 0),
+        .filter((cf3j_grupo) => cf3j_grupo.items.length > 0),
 );
 
 // "plan_cuentas.index" también queda activo en plan_cuentas.create, plan_cuentas.edit...
-const esActivo = (ruta) => route().current(ruta.replace(/\.index$/, '.*')) || route().current(ruta);
+const esActivo = (cf3j_ruta) => route().current(cf3j_ruta.replace(/\.index$/, '.*')) || route().current(cf3j_ruta);
 </script>
 
 <template>
@@ -33,19 +33,19 @@ const esActivo = (ruta) => route().current(ruta.replace(/\.index$/, '.*')) || ro
         </div>
 
         <ul class="menu w-full grow gap-0.5 px-2 py-3">
-            <template v-for="grupo in gruposVisibles" :key="grupo.grupo">
-                <li class="menu-title is-drawer-close:hidden">{{ grupo.grupo }}</li>
+            <template v-for="cf3j_grupo in cf3j_gruposVisibles" :key="cf3j_grupo.grupo">
+                <li class="menu-title is-drawer-close:hidden">{{ cf3j_grupo.grupo }}</li>
                 <li class="menu-title is-drawer-open:hidden px-1 py-2"><hr class="border-base-300" /></li>
-                <li v-for="item in grupo.items" :key="item.ruta">
+                <li v-for="cf3j_itemMenu in cf3j_grupo.items" :key="cf3j_itemMenu.ruta">
                     <Link
-                        :href="route(item.ruta)"
+                        :href="route(cf3j_itemMenu.ruta)"
                         class="is-drawer-close:tooltip is-drawer-close:tooltip-right is-drawer-close:justify-center"
-                        :class="{ 'menu-active': esActivo(item.ruta) }"
-                        :data-tip="item.label"
-                        @click="emit('navegar')"
+                        :class="{ 'menu-active': esActivo(cf3j_itemMenu.ruta) }"
+                        :data-tip="cf3j_itemMenu.label"
+                        @click="cf3j_emitir('navegar')"
                     >
-                        <component :is="item.icono" class="size-5 shrink-0" />
-                        <span class="is-drawer-close:hidden">{{ item.label }}</span>
+                        <component :is="cf3j_itemMenu.icono" class="size-5 shrink-0" />
+                        <span class="is-drawer-close:hidden">{{ cf3j_itemMenu.label }}</span>
                     </Link>
                 </li>
             </template>

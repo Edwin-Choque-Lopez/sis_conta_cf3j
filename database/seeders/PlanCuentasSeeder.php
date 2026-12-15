@@ -13,26 +13,26 @@ class PlanCuentasSeeder extends Seeder
 {
     public function run(): void
     {
-        $archivo = fopen(database_path('seeders/data/plan_cuentas_2026.csv'), 'r');
-        fgetcsv($archivo, escape: ''); // encabezado
+        $cf3j_archivo = fopen(database_path('seeders/data/plan_cuentas_2026.csv'), 'r');
+        fgetcsv($cf3j_archivo, escape: ''); // encabezado
 
-        DB::transaction(function () use ($archivo) {
-            $ids = []; // codigo_cuenta => id, para enlazar cada cuenta con su padre
+        DB::transaction(function () use ($cf3j_archivo) {
+            $cf3j_idsPorCodigo = []; // codigo_cuenta => id, para enlazar cada cuenta con su padre
 
             // El CSV está ordenado por código, así que el padre siempre se crea antes que sus hijas
-            while (($fila = fgetcsv($archivo, escape: '')) !== false) {
-                [$codigo, $nombre, $nivel, $codigoPadre] = $fila;
+            while (($cf3j_fila = fgetcsv($cf3j_archivo, escape: '')) !== false) {
+                [$cf3j_codigo, $cf3j_nombre, $cf3j_nivel, $cf3j_codigoPadre] = $cf3j_fila;
 
-                $cuenta = Cuenta::updateOrCreate(
-                    ['codigo_cuenta' => $codigo],
+                $cf3j_cuenta = Cuenta::updateOrCreate(
+                    ['codigo_cuenta' => $cf3j_codigo],
                     [
-                        'nombre_cuenta' => $nombre,
-                        'nivel' => (int) $nivel,
-                        'cuenta_padre_id' => $codigoPadre === '' ? null : $ids[$codigoPadre],
+                        'nombre_cuenta' => $cf3j_nombre,
+                        'nivel' => (int) $cf3j_nivel,
+                        'cuenta_padre_id' => $cf3j_codigoPadre === '' ? null : $cf3j_idsPorCodigo[$cf3j_codigoPadre],
                     ],
                 );
 
-                $ids[$codigo] = $cuenta->id;
+                $cf3j_idsPorCodigo[$cf3j_codigo] = $cf3j_cuenta->id;
             }
 
             // Solo las hojas (sin subcuentas) aceptan movimientos; el nivel 1 nunca
@@ -43,6 +43,6 @@ class PlanCuentasSeeder extends Seeder
                 ->update(['acepta_movimiento' => true]);
         });
 
-        fclose($archivo);
+        fclose($cf3j_archivo);
     }
 }

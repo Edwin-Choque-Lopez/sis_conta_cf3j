@@ -42,27 +42,27 @@ class RolesPermisosSeeder extends Seeder
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         // Crea cada permiso si todavía no existe
-        $nombres = [];
-        foreach (self::PERMISOS as $modulo => $acciones) {
-            foreach ($acciones as $accion) {
-                $nombres[] = "{$modulo}.{$accion}";
-                Permission::firstOrCreate(['name' => "{$modulo}.{$accion}"]);
+        $cf3j_nombres = [];
+        foreach (self::PERMISOS as $cf3j_modulo => $cf3j_acciones) {
+            foreach ($cf3j_acciones as $cf3j_accion) {
+                $cf3j_nombres[] = "{$cf3j_modulo}.{$cf3j_accion}";
+                Permission::firstOrCreate(['name' => "{$cf3j_modulo}.{$cf3j_accion}"]);
             }
         }
 
         // Borra los permisos que ya no existen en la lista (ej.: renombrados)
-        Permission::whereNotIn('name', $nombres)->get()->each->delete();
+        Permission::whereNotIn('name', $cf3j_nombres)->get()->each->delete();
 
         // El súper administrador recibe todos los permisos
         Role::firstOrCreate(['name' => Usuario::ROL_SUPER_ADMINISTRADOR])
             ->syncPermissions(Permission::all());
 
         // El contador recibe todo menos la administración del sistema
-        $permisosContador = Permission::all()
-            ->reject(fn (Permission $permiso) => in_array(strtok($permiso->name, '.'), self::MODULOS_SOLO_ADMINISTRADOR)
-                || in_array($permiso->name, self::PERMISOS_SOLO_ADMINISTRADOR));
+        $cf3j_permisosContador = Permission::all()
+            ->reject(fn (Permission $cf3j_permiso) => in_array(strtok($cf3j_permiso->name, '.'), self::MODULOS_SOLO_ADMINISTRADOR)
+                || in_array($cf3j_permiso->name, self::PERMISOS_SOLO_ADMINISTRADOR));
 
         Role::firstOrCreate(['name' => Usuario::ROL_CONTADOR])
-            ->syncPermissions($permisosContador);
+            ->syncPermissions($cf3j_permisosContador);
     }
 }

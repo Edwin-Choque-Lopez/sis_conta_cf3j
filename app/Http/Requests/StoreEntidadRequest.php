@@ -41,12 +41,12 @@ class StoreEntidadRequest extends FormRequest
     // Reglas de cada campo (al editar, el NIT/CI único ignora a la propia entidad)
     public function rules(): array
     {
-        $formatoNitCi = $this->input('tipo_persona') === 'JURIDICA' ? self::NIT_EMPRESA : self::NIT_CI_PERSONA;
+        $cf3j_formatoNitCi = $this->input('tipo_persona') === 'JURIDICA' ? self::NIT_EMPRESA : self::NIT_CI_PERSONA;
 
         return [
             'tipo_persona' => ['required', 'string', Rule::in(array_keys(Entidad::TIPOS_PERSONA))],
             'tipo_entidad' => ['required', 'string', Rule::in(array_keys(Entidad::TIPOS_ENTIDAD))],
-            'nit_ci' => ['required', 'string', 'max:30', 'regex:'.$formatoNitCi, Rule::unique('entidades', 'nit_ci')->ignore($this->route('entidad'))],
+            'nit_ci' => ['required', 'string', 'max:30', 'regex:'.$cf3j_formatoNitCi, Rule::unique('entidades', 'nit_ci')->ignore($this->route('entidad'))],
             'razon_social' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_GENERAL],
         ];
     }

@@ -2,7 +2,7 @@
 // Uso: if (await confirmar({ titulo, mensaje, textoBoton, tipo: 'error' })) { ... }
 import { reactive } from 'vue';
 
-const estado = reactive({
+const cf3j_estado = reactive({
     abierto: false,
     titulo: '',
     mensaje: '',
@@ -13,15 +13,15 @@ const estado = reactive({
 
 export function useConfirmacion() {
     const confirmar = ({ titulo = 'Confirmar', mensaje = '', textoBoton = 'Aceptar', tipo = 'primary' } = {}) =>
-        new Promise((resolve) => {
-            estado.resolver?.(false); // si había otra confirmación pendiente, se cancela
-            Object.assign(estado, { abierto: true, titulo, mensaje, textoBoton, tipo, resolver: resolve });
+        new Promise((cf3j_resolver) => {
+            cf3j_estado.resolver?.(false); // si había otra confirmación pendiente, se cancela
+            Object.assign(cf3j_estado, { abierto: true, titulo, mensaje, textoBoton, tipo, resolver: cf3j_resolver });
         });
 
-    const responder = (respuesta) => {
-        estado.resolver?.(respuesta);
-        Object.assign(estado, { abierto: false, resolver: null });
+    const responder = (cf3j_respuesta) => {
+        cf3j_estado.resolver?.(cf3j_respuesta);
+        Object.assign(cf3j_estado, { abierto: false, resolver: null });
     };
 
-    return { estado, confirmar, responder };
+    return { estado: cf3j_estado, confirmar, responder };
 }

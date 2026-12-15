@@ -42,20 +42,20 @@ class StoreRolRequest extends FormRequest
     public function after(): array
     {
         return [
-            function (Validator $validator) {
-                $usuario = $this->user();
+            function (Validator $cf3j_validador) {
+                $cf3j_usuario = $this->user();
 
-                if ($validator->errors()->isNotEmpty() || $usuario->esSuperAdministrador()) {
+                if ($cf3j_validador->errors()->isNotEmpty() || $cf3j_usuario->esSuperAdministrador()) {
                     return;
                 }
 
-                $yaTenia = $this->route('rol')?->permissions->pluck('name') ?? collect();
-                $ajenos = collect($this->input('permisos'))
-                    ->diff($usuario->getAllPermissions()->pluck('name'))
-                    ->diff($yaTenia);
+                $cf3j_yaTenia = $this->route('rol')?->permissions->pluck('name') ?? collect();
+                $cf3j_ajenos = collect($this->input('permisos'))
+                    ->diff($cf3j_usuario->getAllPermissions()->pluck('name'))
+                    ->diff($cf3j_yaTenia);
 
-                if ($ajenos->isNotEmpty()) {
-                    $validator->errors()->add('permisos', 'No puede otorgar permisos que usted no tiene: '.$ajenos->implode(', ').'.');
+                if ($cf3j_ajenos->isNotEmpty()) {
+                    $cf3j_validador->errors()->add('permisos', 'No puede otorgar permisos que usted no tiene: '.$cf3j_ajenos->implode(', ').'.');
                 }
             },
         ];

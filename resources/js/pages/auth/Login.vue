@@ -8,14 +8,14 @@ import CampoPassword from '@/components/ui/CampoPassword.vue';
 import MensajesFlash from '@/components/ui/MensajesFlash.vue';
 
 // useForm guarda los datos, el estado "processing" y los errores de validación de Laravel
-const form = useForm({
+const cf3j_form = useForm({
     email: '',
     password: '',
 });
 
 const enviar = () => {
-    form.post(route('login'), {
-        onFinish: () => form.reset('password'),
+    cf3j_form.post(route('login'), {
+        onFinish: () => cf3j_form.reset('password'),
     });
 };
 </script>
@@ -31,25 +31,25 @@ const enviar = () => {
             <form class="card-body" @submit.prevent="enviar">
                 <h2 class="card-title">Iniciar sesión</h2>
 
-                <CampoFormulario etiqueta="Correo electrónico" :error="form.errors.email">
-                    <label class="input w-full" :class="{ 'input-error': form.errors.email }">
+                <CampoFormulario etiqueta="Correo electrónico" :error="cf3j_form.errors.email">
+                    <label class="input w-full" :class="{ 'input-error': cf3j_form.errors.email }">
                         <Mail class="size-4 opacity-60" />
-                        <input v-model="form.email" type="email" autocomplete="username" autofocus required />
+                        <input v-model="cf3j_form.email" type="email" autocomplete="username" autofocus required />
                     </label>
                 </CampoFormulario>
 
-                <CampoFormulario etiqueta="Contraseña" :error="form.errors.password">
+                <CampoFormulario etiqueta="Contraseña" :error="cf3j_form.errors.password">
                     <CampoPassword
-                        v-model="form.password"
-                        :error="form.errors.password"
+                        v-model="cf3j_form.password"
+                        :error="cf3j_form.errors.password"
                         autocomplete="current-password"
                         maxlength="255"
                         requerido
                     />
                 </CampoFormulario>
 
-                <button class="btn btn-primary mt-4" :disabled="form.processing">
-                    <span v-if="form.processing" class="loading loading-spinner loading-sm"></span>
+                <button class="btn btn-primary mt-4" :disabled="cf3j_form.processing">
+                    <span v-if="cf3j_form.processing" class="loading loading-spinner loading-sm"></span>
                     <LogIn v-else class="size-4" />
                     Ingresar
                 </button>

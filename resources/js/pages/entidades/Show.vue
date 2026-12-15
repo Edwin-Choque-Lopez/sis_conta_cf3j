@@ -7,7 +7,7 @@ import EnConstruccion from '@/components/ui/EnConstruccion.vue';
 import { usePermission } from '@/composables/usePermission';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     entidad: { type: Object, required: true },
     tiposEntidad: { type: Object, required: true },
     tiposPersona: { type: Object, required: true },
@@ -17,18 +17,18 @@ const { can } = usePermission();
 const { confirmar } = useConfirmacion();
 
 const cambiarEstado = async () => {
-    const desactivar = props.entidad.estado;
-    const ok = await confirmar({
-        titulo: desactivar ? 'Desactivar entidad' : 'Activar entidad',
-        mensaje: desactivar
-            ? `${props.entidad.razon_social} quedará inactiva, pero seguirá visible en la lista con todos sus datos.`
-            : `${props.entidad.razon_social} volverá a estar activa.`,
-        textoBoton: desactivar ? 'Desactivar' : 'Activar',
-        tipo: desactivar ? 'warning' : 'success',
+    const cf3j_desactivar = cf3j_props.entidad.estado;
+    const cf3j_confirmado = await confirmar({
+        titulo: cf3j_desactivar ? 'Desactivar entidad' : 'Activar entidad',
+        mensaje: cf3j_desactivar
+            ? `${cf3j_props.entidad.razon_social} quedará inactiva, pero seguirá visible en la lista con todos sus datos.`
+            : `${cf3j_props.entidad.razon_social} volverá a estar activa.`,
+        textoBoton: cf3j_desactivar ? 'Desactivar' : 'Activar',
+        tipo: cf3j_desactivar ? 'warning' : 'success',
     });
 
-    if (ok) {
-        router.patch(route('entidades.estado', props.entidad.id), {}, { preserveScroll: true });
+    if (cf3j_confirmado) {
+        router.patch(route('entidades.estado', cf3j_props.entidad.id), {}, { preserveScroll: true });
     }
 };
 </script>

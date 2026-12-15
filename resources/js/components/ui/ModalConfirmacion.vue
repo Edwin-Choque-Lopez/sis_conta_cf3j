@@ -4,41 +4,41 @@ import { computed, ref, watch } from 'vue';
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-vue-next';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
-const { estado, responder } = useConfirmacion();
-const dialogo = ref(null);
+const { estado: cf3j_estado, responder } = useConfirmacion();
+const cf3j_dialogo = ref(null);
 
 watch(
-    () => estado.abierto,
-    (abierto) => {
-        if (abierto && !dialogo.value.open) dialogo.value.showModal();
-        if (!abierto && dialogo.value.open) dialogo.value.close();
+    () => cf3j_estado.abierto,
+    (cf3j_abierto) => {
+        if (cf3j_abierto && !cf3j_dialogo.value.open) cf3j_dialogo.value.showModal();
+        if (!cf3j_abierto && cf3j_dialogo.value.open) cf3j_dialogo.value.close();
     },
 );
 
 // Clases completas (Tailwind no detecta clases armadas con variables)
-const estilos = {
+const cf3j_estilos = {
     primary: { boton: 'btn-primary', icono: 'text-primary', componente: Info },
     error: { boton: 'btn-error', icono: 'text-error', componente: CircleAlert },
     warning: { boton: 'btn-warning', icono: 'text-warning', componente: TriangleAlert },
     success: { boton: 'btn-success', icono: 'text-success', componente: CircleCheck },
 };
-const estilo = computed(() => estilos[estado.tipo] ?? estilos.primary);
+const cf3j_estilo = computed(() => cf3j_estilos[cf3j_estado.tipo] ?? cf3j_estilos.primary);
 </script>
 
 <template>
     <!-- "close" cubre la tecla Esc y el clic fuera del cuadro -->
-    <dialog ref="dialogo" class="modal" @close="estado.abierto && responder(false)">
+    <dialog ref="cf3j_dialogo" class="modal" @close="cf3j_estado.abierto && responder(false)">
         <div class="modal-box max-w-md">
             <div class="flex gap-3">
-                <component :is="estilo.componente" class="size-6 shrink-0" :class="estilo.icono" />
+                <component :is="cf3j_estilo.componente" class="size-6 shrink-0" :class="cf3j_estilo.icono" />
                 <div>
-                    <h3 class="font-semibold text-base">{{ estado.titulo }}</h3>
-                    <p class="mt-2 text-base-content/80 whitespace-pre-line">{{ estado.mensaje }}</p>
+                    <h3 class="font-semibold text-base">{{ cf3j_estado.titulo }}</h3>
+                    <p class="mt-2 text-base-content/80 whitespace-pre-line">{{ cf3j_estado.mensaje }}</p>
                 </div>
             </div>
             <div class="modal-action">
                 <button type="button" class="btn btn-ghost" @click="responder(false)">Cancelar</button>
-                <button type="button" class="btn" :class="estilo.boton" @click="responder(true)">{{ estado.textoBoton }}</button>
+                <button type="button" class="btn" :class="cf3j_estilo.boton" @click="responder(true)">{{ cf3j_estado.textoBoton }}</button>
             </div>
         </div>
         <form method="dialog" class="modal-backdrop">

@@ -27,30 +27,30 @@ class EntidadController extends Controller implements HasMiddleware
     }
 
     // Listado con búsqueda, filtros por tipo y estado, y paginación
-    public function index(Request $request): Response
+    public function index(Request $cf3j_peticion): Response
     {
-        $filtros = [
-            'buscar' => $request->string('buscar')->trim()->value(),
-            'tipo_entidad' => $request->string('tipo_entidad')->value(),
-            'tipo_persona' => $request->string('tipo_persona')->value(),
-            'estado' => $request->string('estado')->value(),
+        $cf3j_filtros = [
+            'buscar' => $cf3j_peticion->string('buscar')->trim()->value(),
+            'tipo_entidad' => $cf3j_peticion->string('tipo_entidad')->value(),
+            'tipo_persona' => $cf3j_peticion->string('tipo_persona')->value(),
+            'estado' => $cf3j_peticion->string('estado')->value(),
         ];
 
-        $entidades = Entidad::query()
-            ->when($filtros['buscar'], fn ($query, $buscar) => $query->where(fn ($q) => $q
-                ->where('nit_ci', 'like', "%{$buscar}%")
-                ->orWhere('razon_social', 'like', "%{$buscar}%")))
-            ->when(array_key_exists($filtros['tipo_entidad'], Entidad::TIPOS_ENTIDAD), fn ($query) => $query->where('tipo_entidad', $filtros['tipo_entidad']))
-            ->when(array_key_exists($filtros['tipo_persona'], Entidad::TIPOS_PERSONA), fn ($query) => $query->where('tipo_persona', $filtros['tipo_persona']))
-            ->when($filtros['estado'] === 'activas', fn ($query) => $query->where('estado', true))
-            ->when($filtros['estado'] === 'inactivas', fn ($query) => $query->where('estado', false))
+        $cf3j_entidades = Entidad::query()
+            ->when($cf3j_filtros['buscar'], fn ($cf3j_consulta, $cf3j_buscar) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
+                ->where('nit_ci', 'like', "%{$cf3j_buscar}%")
+                ->orWhere('razon_social', 'like', "%{$cf3j_buscar}%")))
+            ->when(array_key_exists($cf3j_filtros['tipo_entidad'], Entidad::TIPOS_ENTIDAD), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_entidad', $cf3j_filtros['tipo_entidad']))
+            ->when(array_key_exists($cf3j_filtros['tipo_persona'], Entidad::TIPOS_PERSONA), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_persona', $cf3j_filtros['tipo_persona']))
+            ->when($cf3j_filtros['estado'] === 'activas', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
+            ->when($cf3j_filtros['estado'] === 'inactivas', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('razon_social')
             ->paginate(15)
             ->withQueryString();
 
         return Inertia::render('entidades/Index', [
-            'entidades' => $entidades,
-            'filtros' => $filtros,
+            'entidades' => $cf3j_entidades,
+            'filtros' => $cf3j_filtros,
             ...$this->catalogos(),
         ]);
     }
@@ -69,13 +69,13 @@ class EntidadController extends Controller implements HasMiddleware
         return Inertia::render('entidades/Create', $this->catalogos());
     }
 
-    public function store(StoreEntidadRequest $request): RedirectResponse
+    public function store(StoreEntidadRequest $cf3j_peticion): RedirectResponse
     {
-        $entidad = Entidad::create($request->validated());
+        $cf3j_entidadNueva = Entidad::create($cf3j_peticion->validated());
 
-        Inertia::flash('success', "Entidad {$entidad->razon_social} registrada correctamente.");
+        Inertia::flash('success', "Entidad {$cf3j_entidadNueva->razon_social} registrada correctamente.");
 
-        return to_route('entidades.show', $entidad);
+        return to_route('entidades.show', $cf3j_entidadNueva);
     }
 
     public function edit(Entidad $entidad): Response
@@ -86,9 +86,9 @@ class EntidadController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function update(UpdateEntidadRequest $request, Entidad $entidad): RedirectResponse
+    public function update(UpdateEntidadRequest $cf3j_peticion, Entidad $entidad): RedirectResponse
     {
-        $entidad->update($request->validated());
+        $entidad->update($cf3j_peticion->validated());
 
         Inertia::flash('success', "Entidad {$entidad->razon_social} actualizada correctamente.");
 

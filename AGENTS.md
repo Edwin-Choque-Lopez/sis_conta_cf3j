@@ -245,6 +245,22 @@ tests/Feature/                 Pruebas Pest (una por módulo)
   existe y el usuario tiene el permiso; un grupo sin ítems visibles se oculta.
 - El tema (claro/oscuro) y el menú colapsado se guardan en `localStorage` (`tema`, `menuAbierto`).
 
+### Nombres de variables
+- Toda variable propia lleva el prefijo **`cf3j_`** seguido de un nombre descriptivo en camelCase:
+  `$cf3j_cuentaPadre`, `$cf3j_peticion`, `cf3j_form`, `cf3j_props`, `(cf3j_cuenta) => ...`, `v-for="cf3j_rol in roles"`.
+  Vale para PHP, Vue/JS, pruebas, seeders, migraciones y las vistas Blade del PDF. Nada de nombres cortos (`$q`, `c`, `$i`).
+- **No** llevan el prefijo (cambiarlos rompe el sistema o la API entre capas):
+  - Parámetros de acción enlazados a la ruta por su nombre: `Cuenta $cuenta`, `Empleado $empleado`, `Entidad $entidad`,
+    `Usuario $usuario`, `Role $rol` y `string $formato` en los controladores (Laravel busca `{cuenta}` por el nombre).
+  - Propiedades y constantes de clase (`$rootView`, `$model`, `static::$password`, `MAX_NOMBRE`), métodos, funciones
+    (`const guardar = () => ...`, `can`, `confirmar`) y clases.
+  - Columnas, campos de formulario y claves de arreglos u objetos: `['cuentas' => $cf3j_cuentas]`, `useForm({ email: '' })`,
+    props y emits de Vue, `route('x', { padre: cf3j_cuenta.id })`. Si se desestructura, se renombra la variable y se
+    conserva la clave: `const { esOscuro: cf3j_esOscuro } = useTema()`, `return { estado: cf3j_estado }`.
+  - Variables que pone el framework: `$this`, `$errors`, `$loop`, `$slots`. En Blade del PDF, las claves de
+    `loadView()` **sí** llevan el prefijo (`'cf3j_filas' => ...`), porque son las variables de la vista.
+  - Los textos visibles y las claves de `localStorage` (`'menuAbierto'`, `'tema'`) no cambian.
+
 ### Comentarios
 - Comenta el código con comentarios breves de **una sola línea**: `// descripción breve` (en español).
 - Sin etiquetas como `[CONFIG]` o `[EJEMPLO]` y sin bloques `/** ... */` de varias líneas.

@@ -9,7 +9,7 @@ import Paginacion from '@/components/ui/Paginacion.vue';
 import { usePermission } from '@/composables/usePermission';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     entidades: { type: Object, required: true }, // paginate() de Laravel
     filtros: { type: Object, default: () => ({}) },
     tiposEntidad: { type: Object, required: true },
@@ -19,32 +19,32 @@ const props = defineProps({
 const { can } = usePermission();
 const { confirmar } = useConfirmacion();
 
-const filtros = reactive({
-    buscar: props.filtros.buscar ?? '',
-    tipo_entidad: props.filtros.tipo_entidad ?? '',
-    tipo_persona: props.filtros.tipo_persona ?? '',
-    estado: props.filtros.estado ?? '',
+const cf3j_filtros = reactive({
+    buscar: cf3j_props.filtros.buscar ?? '',
+    tipo_entidad: cf3j_props.filtros.tipo_entidad ?? '',
+    tipo_persona: cf3j_props.filtros.tipo_persona ?? '',
+    estado: cf3j_props.filtros.estado ?? '',
 });
 
 // Envía solo los filtros con valor
 const filtrar = () => {
-    const parametros = Object.fromEntries(Object.entries(filtros).filter(([, valor]) => valor));
-    router.get(route('entidades.index'), parametros, { preserveState: true, preserveScroll: true, replace: true });
+    const cf3j_parametros = Object.fromEntries(Object.entries(cf3j_filtros).filter(([, cf3j_valor]) => cf3j_valor));
+    router.get(route('entidades.index'), cf3j_parametros, { preserveState: true, preserveScroll: true, replace: true });
 };
 
-const cambiarEstado = async (entidad) => {
-    const desactivar = entidad.estado;
-    const ok = await confirmar({
-        titulo: desactivar ? 'Desactivar entidad' : 'Activar entidad',
-        mensaje: desactivar
-            ? `${entidad.razon_social} quedará inactiva, pero seguirá visible en la lista.`
-            : `${entidad.razon_social} volverá a estar activa.`,
-        textoBoton: desactivar ? 'Desactivar' : 'Activar',
-        tipo: desactivar ? 'warning' : 'success',
+const cambiarEstado = async (cf3j_entidad) => {
+    const cf3j_desactivar = cf3j_entidad.estado;
+    const cf3j_confirmado = await confirmar({
+        titulo: cf3j_desactivar ? 'Desactivar entidad' : 'Activar entidad',
+        mensaje: cf3j_desactivar
+            ? `${cf3j_entidad.razon_social} quedará inactiva, pero seguirá visible en la lista.`
+            : `${cf3j_entidad.razon_social} volverá a estar activa.`,
+        textoBoton: cf3j_desactivar ? 'Desactivar' : 'Activar',
+        tipo: cf3j_desactivar ? 'warning' : 'success',
     });
 
-    if (ok) {
-        router.patch(route('entidades.estado', entidad.id), {}, { preserveScroll: true });
+    if (cf3j_confirmado) {
+        router.patch(route('entidades.estado', cf3j_entidad.id), {}, { preserveScroll: true });
     }
 };
 </script>
@@ -60,18 +60,18 @@ const cambiarEstado = async (entidad) => {
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
                 <div class="flex flex-col lg:flex-row gap-3 lg:items-center">
-                    <CampoBusqueda v-model="filtros.buscar" placeholder="Buscar por NIT/CI o nombre" @buscar="filtrar" />
+                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Buscar por NIT/CI o nombre" @buscar="filtrar" />
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 lg:ms-auto">
-                        <select v-model="filtros.tipo_entidad" class="select" @change="filtrar">
+                        <select v-model="cf3j_filtros.tipo_entidad" class="select" @change="filtrar">
                             <option value="">Todos los tipos</option>
-                            <option v-for="(etiqueta, valor) in tiposEntidad" :key="valor" :value="valor">{{ etiqueta }}</option>
+                            <option v-for="(cf3j_etiqueta, cf3j_valor) in tiposEntidad" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
                         </select>
-                        <select v-model="filtros.tipo_persona" class="select" @change="filtrar">
+                        <select v-model="cf3j_filtros.tipo_persona" class="select" @change="filtrar">
                             <option value="">Personas y empresas</option>
-                            <option v-for="(etiqueta, valor) in tiposPersona" :key="valor" :value="valor">{{ etiqueta }}</option>
+                            <option v-for="(cf3j_etiqueta, cf3j_valor) in tiposPersona" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
                         </select>
-                        <select v-model="filtros.estado" class="select" @change="filtrar">
+                        <select v-model="cf3j_filtros.estado" class="select" @change="filtrar">
                             <option value="">Activas e inactivas</option>
                             <option value="activas">Solo activas</option>
                             <option value="inactivas">Solo inactivas</option>
@@ -91,29 +91,29 @@ const cambiarEstado = async (entidad) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="entidad in entidades.data" :key="entidad.id" :class="{ 'opacity-60': !entidad.estado }">
-                                <td class="font-mono">{{ entidad.nit_ci }}</td>
+                            <tr v-for="cf3j_entidad in entidades.data" :key="cf3j_entidad.id" :class="{ 'opacity-60': !cf3j_entidad.estado }">
+                                <td class="font-mono">{{ cf3j_entidad.nit_ci }}</td>
                                 <td>
-                                    <Link :href="route('entidades.show', entidad.id)" class="font-medium link link-hover flex items-center gap-2">
-                                        <Building2 v-if="entidad.tipo_persona === 'JURIDICA'" class="size-4 shrink-0 opacity-60" title="Empresa" />
+                                    <Link :href="route('entidades.show', cf3j_entidad.id)" class="font-medium link link-hover flex items-center gap-2">
+                                        <Building2 v-if="cf3j_entidad.tipo_persona === 'JURIDICA'" class="size-4 shrink-0 opacity-60" title="Empresa" />
                                         <User v-else class="size-4 shrink-0 opacity-60" title="Persona natural" />
-                                        {{ entidad.razon_social }}
+                                        {{ cf3j_entidad.razon_social }}
                                     </Link>
                                 </td>
-                                <td><span class="badge badge-primary badge-soft badge-sm">{{ tiposEntidad[entidad.tipo_entidad] }}</span></td>
+                                <td><span class="badge badge-primary badge-soft badge-sm">{{ tiposEntidad[cf3j_entidad.tipo_entidad] }}</span></td>
                                 <td class="text-center">
-                                    <span class="badge badge-sm" :class="entidad.estado ? 'badge-success badge-soft' : 'badge-ghost'">
-                                        {{ entidad.estado ? 'Activa' : 'Inactiva' }}
+                                    <span class="badge badge-sm" :class="cf3j_entidad.estado ? 'badge-success badge-soft' : 'badge-ghost'">
+                                        {{ cf3j_entidad.estado ? 'Activa' : 'Inactiva' }}
                                     </span>
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
-                                        <Link :href="route('entidades.show', entidad.id)" class="btn btn-ghost btn-sm btn-square" title="Ver">
+                                        <Link :href="route('entidades.show', cf3j_entidad.id)" class="btn btn-ghost btn-sm btn-square" title="Ver">
                                             <Eye class="size-4" />
                                         </Link>
                                         <Link
                                             v-if="can('entidades.editar')"
-                                            :href="route('entidades.edit', entidad.id)"
+                                            :href="route('entidades.edit', cf3j_entidad.id)"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Editar"
                                         >
@@ -123,11 +123,11 @@ const cambiarEstado = async (entidad) => {
                                             v-if="can('entidades.desactivar')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
-                                            :class="entidad.estado ? 'text-warning' : 'text-success'"
-                                            :title="entidad.estado ? 'Desactivar' : 'Activar'"
-                                            @click="cambiarEstado(entidad)"
+                                            :class="cf3j_entidad.estado ? 'text-warning' : 'text-success'"
+                                            :title="cf3j_entidad.estado ? 'Desactivar' : 'Activar'"
+                                            @click="cambiarEstado(cf3j_entidad)"
                                         >
-                                            <PowerOff v-if="entidad.estado" class="size-4" />
+                                            <PowerOff v-if="cf3j_entidad.estado" class="size-4" />
                                             <Power v-else class="size-4" />
                                         </button>
                                     </div>

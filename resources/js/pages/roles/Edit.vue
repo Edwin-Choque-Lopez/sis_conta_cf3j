@@ -5,17 +5,17 @@ import { Save, Users } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import RolForm from '@/components/roles/RolForm.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     rol: { type: Object, required: true },
     modulos: { type: Array, required: true },
 });
 
-const form = useForm({
-    name: props.rol.name,
-    permisos: [...props.rol.permisos],
+const cf3j_form = useForm({
+    name: cf3j_props.rol.name,
+    permisos: [...cf3j_props.rol.permisos],
 });
 
-const guardar = () => form.put(route('roles.update', props.rol.id));
+const guardar = () => cf3j_form.put(route('roles.update', cf3j_props.rol.id));
 </script>
 
 <template>
@@ -27,12 +27,12 @@ const guardar = () => form.put(route('roles.update', props.rol.id));
                     <span>Los cambios afectarán de inmediato a {{ rol.usuarios }} usuario(s) con este rol.</span>
                 </div>
 
-                <RolForm :form="form" :modulos="modulos" />
+                <RolForm :form="cf3j_form" :modulos="modulos" />
 
                 <div class="card-actions justify-end mt-4">
                     <Link :href="route('roles.index')" class="btn btn-ghost">Cancelar</Link>
-                    <button class="btn btn-primary" :disabled="form.processing">
-                        <span v-if="form.processing" class="loading loading-spinner loading-sm"></span>
+                    <button class="btn btn-primary" :disabled="cf3j_form.processing">
+                        <span v-if="cf3j_form.processing" class="loading loading-spinner loading-sm"></span>
                         <Save v-else class="size-4" />
                         Guardar cambios
                     </button>

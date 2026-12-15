@@ -21,8 +21,8 @@ test('se crea un rol en mayúsculas con los permisos marcados', function () {
         ->post(route('roles.store'), ['name' => ' auxiliar   contable ', 'permisos' => ['plan_cuentas.ver', 'comprobantes.ver']])
         ->assertRedirect(route('roles.index'));
 
-    $rol = Role::findByName('AUXILIAR CONTABLE');
-    expect($rol->permissions->pluck('name')->sort()->values()->all())->toBe(['comprobantes.ver', 'plan_cuentas.ver']);
+    $cf3j_rol = Role::findByName('AUXILIAR CONTABLE');
+    expect($cf3j_rol->permissions->pluck('name')->sort()->values()->all())->toBe(['comprobantes.ver', 'plan_cuentas.ver']);
 });
 
 test('el rol necesita un nombre válido, único y al menos un permiso existente', function () {
@@ -38,64 +38,64 @@ test('el rol necesita un nombre válido, único y al menos un permiso existente'
 test('el formulario agrupa los permisos por módulo', function () {
     $this->actingAs($this->admin)
         ->get(route('roles.create'))
-        ->assertInertia(fn (Assert $page) => $page
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
             ->component('roles/Create')
-            ->where('modulos', fn ($modulos) => count(collect($modulos)->firstWhere('modulo', 'plan_cuentas')['permisos']) === 6));
+            ->where('modulos', fn ($cf3j_modulos) => count(collect($cf3j_modulos)->firstWhere('modulo', 'plan_cuentas')['permisos']) === 6));
 });
 
 test('editar un rol cambia sus permisos', function () {
-    $contador = Role::findByName(Usuario::ROL_CONTADOR);
+    $cf3j_contador = Role::findByName(Usuario::ROL_CONTADOR);
 
     $this->actingAs($this->admin)
-        ->put(route('roles.update', $contador), ['name' => Usuario::ROL_CONTADOR, 'permisos' => ['plan_cuentas.ver']])
+        ->put(route('roles.update', $cf3j_contador), ['name' => Usuario::ROL_CONTADOR, 'permisos' => ['plan_cuentas.ver']])
         ->assertRedirect(route('roles.index'));
 
-    expect($contador->refresh()->permissions->pluck('name')->all())->toBe(['plan_cuentas.ver']);
+    expect($cf3j_contador->refresh()->permissions->pluck('name')->all())->toBe(['plan_cuentas.ver']);
 });
 
 test('el SUPER ADMINISTRADOR no se edita ni se elimina', function () {
-    $super = Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR);
+    $cf3j_rolSuperAdministrador = Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR);
 
-    $this->actingAs($this->admin)->put(route('roles.update', $super), ['name' => 'OTRO', 'permisos' => ['plan_cuentas.ver']]);
-    $this->actingAs($this->admin)->delete(route('roles.destroy', $super));
+    $this->actingAs($this->admin)->put(route('roles.update', $cf3j_rolSuperAdministrador), ['name' => 'OTRO', 'permisos' => ['plan_cuentas.ver']]);
+    $this->actingAs($this->admin)->delete(route('roles.destroy', $cf3j_rolSuperAdministrador));
 
     expect(Role::where('name', Usuario::ROL_SUPER_ADMINISTRADOR)->exists())->toBeTrue()
-        ->and($super->refresh()->permissions()->count())->toBe(64);
+        ->and($cf3j_rolSuperAdministrador->refresh()->permissions()->count())->toBe(64);
 });
 
 test('un rol con usuarios no se elimina; uno sin usuarios sí', function () {
     $this->actingAs($this->admin)->delete(route('roles.destroy', Role::findByName(Usuario::ROL_CONTADOR)));
     expect(Role::where('name', Usuario::ROL_CONTADOR)->exists())->toBeTrue();
 
-    $vacio = Role::create(['name' => 'TEMPORAL']);
-    $this->actingAs($this->admin)->delete(route('roles.destroy', $vacio))->assertRedirect(route('roles.index'));
+    $cf3j_rolSinUsuarios = Role::create(['name' => 'TEMPORAL']);
+    $this->actingAs($this->admin)->delete(route('roles.destroy', $cf3j_rolSinUsuarios))->assertRedirect(route('roles.index'));
     expect(Role::where('name', 'TEMPORAL')->exists())->toBeFalse();
 });
 
 test('el contador no tiene acceso al módulo de roles', function () {
-    $contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+    $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
 
-    $this->actingAs($contador)->get(route('roles.index'))
+    $this->actingAs($cf3j_contador)->get(route('roles.index'))
         ->assertForbidden()
         ->assertSee('No tiene permiso para realizar esta acción.');
 });
 
 test('quien no es súper administrador no otorga permisos que no tiene', function () {
-    $rol = Role::create(['name' => 'JEFE DE AREA']);
-    $rol->syncPermissions(['roles.ver', 'roles.crear', 'roles.editar', 'plan_cuentas.ver']);
-    $jefe = Usuario::factory()->create()->assignRole($rol);
+    $cf3j_rol = Role::create(['name' => 'JEFE DE AREA']);
+    $cf3j_rol->syncPermissions(['roles.ver', 'roles.crear', 'roles.editar', 'plan_cuentas.ver']);
+    $cf3j_jefe = Usuario::factory()->create()->assignRole($cf3j_rol);
 
-    $this->actingAs($jefe)
+    $this->actingAs($cf3j_jefe)
         ->post(route('roles.store'), ['name' => 'AYUDANTE', 'permisos' => ['plan_cuentas.ver', 'usuarios.crear']])
         ->assertSessionHasErrors('permisos');
-    $this->actingAs($jefe)
-        ->put(route('roles.update', $rol), ['name' => 'JEFE DE AREA', 'permisos' => [...$rol->permissions->pluck('name'), 'usuarios.crear']])
+    $this->actingAs($cf3j_jefe)
+        ->put(route('roles.update', $cf3j_rol), ['name' => 'JEFE DE AREA', 'permisos' => [...$cf3j_rol->permissions->pluck('name'), 'usuarios.crear']])
         ->assertSessionHasErrors('permisos');
     expect(Role::where('name', 'AYUDANTE')->exists())->toBeFalse()
-        ->and($jefe->refresh()->can('usuarios.crear'))->toBeFalse();
+        ->and($cf3j_jefe->refresh()->can('usuarios.crear'))->toBeFalse();
 
     // Con permisos que sí tiene, puede crear el rol
-    $this->actingAs($jefe)
+    $this->actingAs($cf3j_jefe)
         ->post(route('roles.store'), ['name' => 'AYUDANTE', 'permisos' => ['plan_cuentas.ver']])
         ->assertSessionHasNoErrors();
 });

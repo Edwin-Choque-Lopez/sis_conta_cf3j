@@ -18,9 +18,9 @@ beforeEach(function () {
 });
 
 // Datos válidos de una empresa nueva
-function datosEntidad(array $cambios = []): array
+function datosEntidad(array $cf3j_cambios = []): array
 {
-    return [...['tipo_persona' => 'JURIDICA', 'tipo_entidad' => 'PROVEEDOR', 'nit_ci' => '1023456029', 'razon_social' => 'Distribuidora Oruro S.R.L.'], ...$cambios];
+    return [...['tipo_persona' => 'JURIDICA', 'tipo_entidad' => 'PROVEEDOR', 'nit_ci' => '1023456029', 'razon_social' => 'Distribuidora Oruro S.R.L.'], ...$cf3j_cambios];
 }
 
 test('el contador registra una empresa; la razón social se guarda en mayúsculas y limpia', function () {
@@ -28,9 +28,9 @@ test('el contador registra una empresa; la razón social se guarda en mayúscula
         ->post(route('entidades.store'), datosEntidad(['razon_social' => '  distribuidora   oruro s.r.l. ', 'nit_ci' => ' 1023456029 ']))
         ->assertSessionHasNoErrors();
 
-    $entidad = Entidad::where('nit_ci', '1023456029')->first();
-    expect($entidad->razon_social)->toBe('DISTRIBUIDORA ORURO S.R.L.')
-        ->and($entidad->estado)->toBeTrue();
+    $cf3j_entidad = Entidad::where('nit_ci', '1023456029')->first();
+    expect($cf3j_entidad->razon_social)->toBe('DISTRIBUIDORA ORURO S.R.L.')
+        ->and($cf3j_entidad->estado)->toBeTrue();
 });
 
 test('una persona natural puede registrarse con CI y complemento', function () {
@@ -61,30 +61,30 @@ test('los tipos deben ser de la lista y la razón social no admite símbolos rar
 });
 
 test('al editar se conserva su propio NIT/CI', function () {
-    $entidad = Entidad::factory()->create(['nit_ci' => '555555555']);
+    $cf3j_entidad = Entidad::factory()->create(['nit_ci' => '555555555']);
 
     $this->actingAs($this->contador)
-        ->put(route('entidades.update', $entidad), datosEntidad(['nit_ci' => '555555555', 'tipo_entidad' => 'CLIENTE']))
-        ->assertRedirect(route('entidades.show', $entidad));
+        ->put(route('entidades.update', $cf3j_entidad), datosEntidad(['nit_ci' => '555555555', 'tipo_entidad' => 'CLIENTE']))
+        ->assertRedirect(route('entidades.show', $cf3j_entidad));
 
-    expect($entidad->refresh()->tipo_entidad)->toBe('CLIENTE');
+    expect($cf3j_entidad->refresh()->tipo_entidad)->toBe('CLIENTE');
 });
 
 test('una entidad desactivada sigue apareciendo en la lista', function () {
-    $entidad = Entidad::factory()->create();
+    $cf3j_entidad = Entidad::factory()->create();
 
-    $this->actingAs($this->contador)->patch(route('entidades.estado', $entidad));
-    expect($entidad->refresh()->estado)->toBeFalse();
+    $this->actingAs($this->contador)->patch(route('entidades.estado', $cf3j_entidad));
+    expect($cf3j_entidad->refresh()->estado)->toBeFalse();
 
     $this->actingAs($this->contador)
         ->get(route('entidades.index'))
-        ->assertInertia(fn (Assert $page) => $page
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
             ->component('entidades/Index')
             ->has('entidades.data', 1)
             ->where('entidades.data.0.estado', false));
 
-    $this->actingAs($this->contador)->patch(route('entidades.estado', $entidad));
-    expect($entidad->refresh()->estado)->toBeTrue();
+    $this->actingAs($this->contador)->patch(route('entidades.estado', $cf3j_entidad));
+    expect($cf3j_entidad->refresh()->estado)->toBeTrue();
 });
 
 test('la lista filtra por tipo y busca por NIT o nombre', function () {
@@ -93,22 +93,22 @@ test('la lista filtra por tipo y busca por NIT o nombre', function () {
 
     $this->actingAs($this->contador)
         ->get(route('entidades.index', ['tipo_entidad' => 'CLIENTE']))
-        ->assertInertia(fn (Assert $page) => $page->has('entidades.data', 1)->where('entidades.data.0.razon_social', 'CLIENTE UNO'));
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('entidades.data', 1)->where('entidades.data.0.razon_social', 'CLIENTE UNO'));
 
     $this->actingAs($this->contador)
         ->get(route('entidades.index', ['buscar' => '98765']))
-        ->assertInertia(fn (Assert $page) => $page->has('entidades.data', 1)->where('entidades.data.0.nit_ci', '987654321'));
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('entidades.data', 1)->where('entidades.data.0.nit_ci', '987654321'));
 });
 
 test('la ficha muestra la entidad y no existe la ruta para borrarla', function () {
-    $entidad = Entidad::factory()->persona()->create();
+    $cf3j_entidad = Entidad::factory()->persona()->create();
 
     $this->actingAs($this->contador)
-        ->get(route('entidades.show', $entidad))
-        ->assertInertia(fn (Assert $page) => $page->component('entidades/Show')->where('entidad.id', $entidad->id));
+        ->get(route('entidades.show', $cf3j_entidad))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('entidades/Show')->where('entidad.id', $cf3j_entidad->id));
 
     expect(Route::has('entidades.destroy'))->toBeFalse();
-    $this->actingAs($this->contador)->delete("/entidades/{$entidad->id}")->assertMethodNotAllowed();
+    $this->actingAs($this->contador)->delete("/entidades/{$cf3j_entidad->id}")->assertMethodNotAllowed();
 });
 
 test('sin el permiso entidades.ver no se accede', function () {

@@ -10,16 +10,16 @@ return new class extends Migration
     // Crea las tablas
     public function up(): void
     {
-        Schema::create('plan_cuentas', function (Blueprint $table) {
-            $table->id();
-            $table->string('codigo_cuenta', 50)->unique();
-            $table->string('nombre_cuenta', 150);
-            $table->text('descripcion_uso')->nullable()
+        Schema::create('plan_cuentas', function (Blueprint $cf3j_tabla) {
+            $cf3j_tabla->id();
+            $cf3j_tabla->string('codigo_cuenta', 50)->unique();
+            $cf3j_tabla->string('nombre_cuenta', 150);
+            $cf3j_tabla->text('descripcion_uso')->nullable()
                 ->comment('Describe qué operaciones se registran en esta cuenta. Recomendado en cuentas de movimiento.');
-            $table->unsignedTinyInteger('nivel')->comment('1: Clase ... 7: nivel más detallado');
-            $table->foreignId('cuenta_padre_id')->nullable()->constrained('plan_cuentas')->restrictOnDelete();
-            $table->boolean('acepta_movimiento')->default(false); // solo las hojas reciben movimientos
-            $table->boolean('estado')->default(true);
+            $cf3j_tabla->unsignedTinyInteger('nivel')->comment('1: Clase ... 7: nivel más detallado');
+            $cf3j_tabla->foreignId('cuenta_padre_id')->nullable()->constrained('plan_cuentas')->restrictOnDelete();
+            $cf3j_tabla->boolean('acepta_movimiento')->default(false); // solo las hojas reciben movimientos
+            $cf3j_tabla->boolean('estado')->default(true);
         });
     }
 

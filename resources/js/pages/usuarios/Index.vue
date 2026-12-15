@@ -10,20 +10,20 @@ import ModalRestablecerPassword from '@/components/usuarios/ModalRestablecerPass
 import { usePermission } from '@/composables/usePermission';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     usuarios: { type: Object, required: true }, // paginate() de Laravel
     filtros: { type: Object, default: () => ({}) },
 });
 
 const { can } = usePermission();
 const { confirmar } = useConfirmacion();
-const page = usePage();
-const miId = computed(() => page.props.auth.user?.id);
+const cf3j_pagina = usePage();
+const cf3j_miId = computed(() => cf3j_pagina.props.auth.user?.id);
 
-const filtros = reactive({ buscar: props.filtros.buscar ?? '', estado: props.filtros.estado ?? '' });
+const cf3j_filtros = reactive({ buscar: cf3j_props.filtros.buscar ?? '', estado: cf3j_props.filtros.estado ?? '' });
 
 const filtrar = () => {
-    router.get(route('usuarios.index'), { buscar: filtros.buscar || undefined, estado: filtros.estado || undefined }, {
+    router.get(route('usuarios.index'), { buscar: cf3j_filtros.buscar || undefined, estado: cf3j_filtros.estado || undefined }, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -31,21 +31,21 @@ const filtrar = () => {
 };
 
 // Usuario al que se le restablece la contraseña (null: modal cerrado)
-const usuarioPassword = ref(null);
+const cf3j_usuarioPassword = ref(null);
 
-const cambiarEstado = async (usuario) => {
-    const desactivar = usuario.estado;
-    const ok = await confirmar({
-        titulo: desactivar ? 'Desactivar usuario' : 'Activar usuario',
-        mensaje: desactivar
-            ? `${usuario.email} ya no podrá iniciar sesión.`
-            : `${usuario.email} podrá volver a iniciar sesión${usuario.empleado.estado ? '' : ' cuando su empleado también esté activo'}.`,
-        textoBoton: desactivar ? 'Desactivar' : 'Activar',
-        tipo: desactivar ? 'warning' : 'success',
+const cambiarEstado = async (cf3j_usuario) => {
+    const cf3j_desactivar = cf3j_usuario.estado;
+    const cf3j_confirmado = await confirmar({
+        titulo: cf3j_desactivar ? 'Desactivar usuario' : 'Activar usuario',
+        mensaje: cf3j_desactivar
+            ? `${cf3j_usuario.email} ya no podrá iniciar sesión.`
+            : `${cf3j_usuario.email} podrá volver a iniciar sesión${cf3j_usuario.empleado.estado ? '' : ' cuando su empleado también esté activo'}.`,
+        textoBoton: cf3j_desactivar ? 'Desactivar' : 'Activar',
+        tipo: cf3j_desactivar ? 'warning' : 'success',
     });
 
-    if (ok) {
-        router.patch(route('usuarios.estado', usuario.id), {}, { preserveScroll: true });
+    if (cf3j_confirmado) {
+        router.patch(route('usuarios.estado', cf3j_usuario.id), {}, { preserveScroll: true });
     }
 };
 </script>
@@ -61,9 +61,9 @@ const cambiarEstado = async (usuario) => {
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
                 <div class="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
-                    <CampoBusqueda v-model="filtros.buscar" placeholder="Buscar por correo, CI o nombre" @buscar="filtrar" />
+                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Buscar por correo, CI o nombre" @buscar="filtrar" />
 
-                    <select v-model="filtros.estado" class="select w-full sm:w-44" @change="filtrar">
+                    <select v-model="cf3j_filtros.estado" class="select w-full sm:w-44" @change="filtrar">
                         <option value="">Todos</option>
                         <option value="activos">Activos</option>
                         <option value="inactivos">Inactivos</option>
@@ -82,25 +82,25 @@ const cambiarEstado = async (usuario) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="usuario in usuarios.data" :key="usuario.id" :class="{ 'opacity-60': !usuario.estado }">
+                            <tr v-for="cf3j_usuario in usuarios.data" :key="cf3j_usuario.id" :class="{ 'opacity-60': !cf3j_usuario.estado }">
                                 <td>
                                     <p class="font-medium">
-                                        {{ usuario.empleado.nombre }}
-                                        <span v-if="usuario.id === miId" class="badge badge-ghost badge-xs ms-1">Usted</span>
+                                        {{ cf3j_usuario.empleado.nombre }}
+                                        <span v-if="cf3j_usuario.id === cf3j_miId" class="badge badge-ghost badge-xs ms-1">Usted</span>
                                     </p>
-                                    <p class="text-xs text-base-content/60">CI {{ usuario.empleado.ci }} · {{ usuario.empleado.cargo }}</p>
+                                    <p class="text-xs text-base-content/60">CI {{ cf3j_usuario.empleado.ci }} · {{ cf3j_usuario.empleado.cargo }}</p>
                                 </td>
-                                <td>{{ usuario.email }}</td>
+                                <td>{{ cf3j_usuario.email }}</td>
                                 <td>
-                                    <span v-if="usuario.rol" class="badge badge-primary badge-soft badge-sm">{{ usuario.rol }}</span>
+                                    <span v-if="cf3j_usuario.rol" class="badge badge-primary badge-soft badge-sm">{{ cf3j_usuario.rol }}</span>
                                     <span v-else class="text-base-content/50 text-xs">Sin rol</span>
                                 </td>
                                 <td class="text-center">
                                     <div class="flex flex-col items-center gap-1">
-                                        <span class="badge badge-sm" :class="usuario.estado ? 'badge-success badge-soft' : 'badge-ghost'">
-                                            {{ usuario.estado ? 'Activo' : 'Inactivo' }}
+                                        <span class="badge badge-sm" :class="cf3j_usuario.estado ? 'badge-success badge-soft' : 'badge-ghost'">
+                                            {{ cf3j_usuario.estado ? 'Activo' : 'Inactivo' }}
                                         </span>
-                                        <span v-if="!usuario.empleado.estado" class="badge badge-warning badge-soft badge-xs" title="No puede iniciar sesión">
+                                        <span v-if="!cf3j_usuario.empleado.estado" class="badge badge-warning badge-soft badge-xs" title="No puede iniciar sesión">
                                             Empleado inactivo
                                         </span>
                                     </div>
@@ -108,38 +108,38 @@ const cambiarEstado = async (usuario) => {
                                 <td>
                                     <div class="flex justify-end gap-1">
                                         <span
-                                            v-if="!usuario.administrable"
+                                            v-if="!cf3j_usuario.administrable"
                                             class="text-xs text-base-content/50"
                                             title="Tiene más permisos que usted"
                                         >
                                             Sin acciones
                                         </span>
                                         <Link
-                                            v-if="usuario.administrable && can('usuarios.editar')"
-                                            :href="route('usuarios.edit', usuario.id)"
+                                            v-if="cf3j_usuario.administrable && can('usuarios.editar')"
+                                            :href="route('usuarios.edit', cf3j_usuario.id)"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Editar"
                                         >
                                             <Pencil class="size-4" />
                                         </Link>
                                         <button
-                                            v-if="usuario.administrable && can('usuarios.restablecer_password')"
+                                            v-if="cf3j_usuario.administrable && can('usuarios.restablecer_password')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Restablecer contraseña"
-                                            @click="usuarioPassword = usuario"
+                                            @click="cf3j_usuarioPassword = cf3j_usuario"
                                         >
                                             <KeyRound class="size-4" />
                                         </button>
                                         <button
-                                            v-if="usuario.administrable && can('usuarios.desactivar') && usuario.id !== miId"
+                                            v-if="cf3j_usuario.administrable && can('usuarios.desactivar') && cf3j_usuario.id !== cf3j_miId"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
-                                            :class="usuario.estado ? 'text-warning' : 'text-success'"
-                                            :title="usuario.estado ? 'Desactivar' : 'Activar'"
-                                            @click="cambiarEstado(usuario)"
+                                            :class="cf3j_usuario.estado ? 'text-warning' : 'text-success'"
+                                            :title="cf3j_usuario.estado ? 'Desactivar' : 'Activar'"
+                                            @click="cambiarEstado(cf3j_usuario)"
                                         >
-                                            <PowerOff v-if="usuario.estado" class="size-4" />
+                                            <PowerOff v-if="cf3j_usuario.estado" class="size-4" />
                                             <Power v-else class="size-4" />
                                         </button>
                                     </div>
@@ -156,6 +156,6 @@ const cambiarEstado = async (usuario) => {
             </div>
         </div>
 
-        <ModalRestablecerPassword :usuario="usuarioPassword" @cerrar="usuarioPassword = null" />
+        <ModalRestablecerPassword :usuario="cf3j_usuarioPassword" @cerrar="cf3j_usuarioPassword = null" />
     </AppLayout>
 </template>

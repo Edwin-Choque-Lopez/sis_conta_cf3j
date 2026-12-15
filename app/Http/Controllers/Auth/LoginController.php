@@ -21,38 +21,38 @@ class LoginController extends Controller
     }
 
     // Valida las credenciales e inicia la sesión
-    public function store(Request $request): RedirectResponse
+    public function store(Request $cf3j_peticion): RedirectResponse
     {
         // El correo se guarda sin espacios y en minúsculas: se compara igual
-        if (is_string($request->input('email'))) {
-            $request->merge(['email' => mb_strtolower(trim($request->input('email')))]);
+        if (is_string($cf3j_peticion->input('email'))) {
+            $cf3j_peticion->merge(['email' => mb_strtolower(trim($cf3j_peticion->input('email')))]);
         }
 
-        $credenciales = $request->validate([
+        $cf3j_credenciales = $cf3j_peticion->validate([
             'email' => ['required', 'email', 'max:60'],
             'password' => ['required', 'string'],
         ]);
 
         // Solo entra si la contraseña es correcta y el usuario y su empleado están activos
-        if (! Auth::attemptWhen($credenciales, fn (Usuario $usuario) => $usuario->puedeIniciarSesion())) {
+        if (! Auth::attemptWhen($cf3j_credenciales, fn (Usuario $cf3j_usuario) => $cf3j_usuario->puedeIniciarSesion())) {
             // Mensaje genérico: no revela si falló el correo, la contraseña o el estado
             throw ValidationException::withMessages([
                 'email' => 'Las credenciales no coinciden con nuestros registros.',
             ]);
         }
 
-        $request->session()->regenerate(); // evita fijación de sesión
+        $cf3j_peticion->session()->regenerate(); // evita fijación de sesión
 
         return redirect()->intended(route('dashboard'));
     }
 
     // Cierra la sesión
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $cf3j_peticion): RedirectResponse
     {
         Auth::guard('web')->logout();
 
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        $cf3j_peticion->session()->invalidate();
+        $cf3j_peticion->session()->regenerateToken();
 
         return redirect()->route('login');
     }

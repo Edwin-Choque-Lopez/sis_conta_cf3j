@@ -9,24 +9,24 @@ use Illuminate\Validation\Validator;
 trait ValidaCorrelativo
 {
     // Exactamente los dígitos del nivel, distinto de cero y sin repetir el código de otra cuenta (activa o desactivada)
-    protected function validarCorrelativo(Validator $validator, Cuenta $padre, ?Cuenta $actual = null): void
+    protected function validarCorrelativo(Validator $cf3j_validador, Cuenta $cf3j_cuentaPadre, ?Cuenta $cf3j_cuentaActual = null): void
     {
-        $correlativo = $this->input('correlativo');
-        $digitos = Cuenta::DIGITOS_POR_NIVEL[$padre->nivel + 1] ?? null;
+        $cf3j_correlativo = $this->input('correlativo');
+        $cf3j_digitos = Cuenta::DIGITOS_POR_NIVEL[$cf3j_cuentaPadre->nivel + 1] ?? null;
 
-        if ($correlativo === null || $correlativo === '' || $digitos === null) {
+        if ($cf3j_correlativo === null || $cf3j_correlativo === '' || $cf3j_digitos === null) {
             return;
         }
 
-        if (! is_string($correlativo) || ! preg_match('/^\d{'.$digitos.'}$/', $correlativo) || (int) $correlativo === 0) {
-            $validator->errors()->add('correlativo', "El correlativo debe tener exactamente {$digitos} dígitos (por ejemplo, "
-                .str_pad('1', $digitos, '0', STR_PAD_LEFT).') y no puede ser cero.');
+        if (! is_string($cf3j_correlativo) || ! preg_match('/^\d{'.$cf3j_digitos.'}$/', $cf3j_correlativo) || (int) $cf3j_correlativo === 0) {
+            $cf3j_validador->errors()->add('correlativo', "El correlativo debe tener exactamente {$cf3j_digitos} dígitos (por ejemplo, "
+                .str_pad('1', $cf3j_digitos, '0', STR_PAD_LEFT).') y no puede ser cero.');
 
             return;
         }
 
-        if ($error = Cuenta::errorCodigoOcupado($padre->codigo_cuenta.$correlativo, $actual?->id)) {
-            $validator->errors()->add('correlativo', $error);
+        if ($cf3j_error = Cuenta::errorCodigoOcupado($cf3j_cuentaPadre->codigo_cuenta.$cf3j_correlativo, $cf3j_cuentaActual?->id)) {
+            $cf3j_validador->errors()->add('correlativo', $cf3j_error);
         }
     }
 }

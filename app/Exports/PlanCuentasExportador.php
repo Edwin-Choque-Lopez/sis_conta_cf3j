@@ -40,193 +40,193 @@ class PlanCuentasExportador
     ];
 
     // Cuentas del alcance ordenadas por código, con su tipo (cuenta de nivel 1) y su padre
-    public function filas(string $alcance = self::ALCANCE_TODAS): Collection
+    public function filas(string $cf3j_alcance = self::ALCANCE_TODAS): Collection
     {
-        $cuentas = Cuenta::query()->orderBy('codigo_cuenta')->get();
-        $porId = $cuentas->keyBy('id');
-        $raices = [];
-        $incluidas = $this->idsIncluidos($cuentas, $porId, $alcance);
+        $cf3j_cuentas = Cuenta::query()->orderBy('codigo_cuenta')->get();
+        $cf3j_porId = $cf3j_cuentas->keyBy('id');
+        $cf3j_raices = [];
+        $cf3j_incluidas = $this->idsIncluidos($cf3j_cuentas, $cf3j_porId, $cf3j_alcance);
 
-        return $cuentas->map(function (Cuenta $cuenta) use ($porId, &$raices, $incluidas) {
+        return $cf3j_cuentas->map(function (Cuenta $cf3j_cuenta) use ($cf3j_porId, &$cf3j_raices, $cf3j_incluidas) {
             // El padre siempre aparece antes que la hija, así que su raíz ya está calculada
-            $padre = $porId->get($cuenta->cuenta_padre_id);
-            $raices[$cuenta->id] = $padre ? $raices[$padre->id] : $cuenta;
+            $cf3j_cuentaPadre = $cf3j_porId->get($cf3j_cuenta->cuenta_padre_id);
+            $cf3j_raices[$cf3j_cuenta->id] = $cf3j_cuentaPadre ? $cf3j_raices[$cf3j_cuentaPadre->id] : $cf3j_cuenta;
 
-            if (! isset($incluidas[$cuenta->id])) {
+            if (! isset($cf3j_incluidas[$cf3j_cuenta->id])) {
                 return null;
             }
 
             return [
                 // true: cuenta padre activa que solo se muestra para ver la jerarquía de las desactivadas
-                'contexto' => $incluidas[$cuenta->id] === 'contexto',
-                'codigo' => $cuenta->codigo_cuenta,
-                'nombre' => $cuenta->nombre_cuenta,
-                'nivel' => $cuenta->nivel,
-                'tipo' => $raices[$cuenta->id]->nombre_cuenta,
-                'codigo_padre' => $padre?->codigo_cuenta ?? '',
-                'nombre_padre' => $padre?->nombre_cuenta ?? '',
-                'acepta_movimiento' => $cuenta->acepta_movimiento ? 'Sí' : 'No',
-                'estado' => $cuenta->estado ? 'Activa' : 'Inactiva',
-                'descripcion' => $cuenta->descripcion_uso ?? '',
+                'contexto' => $cf3j_incluidas[$cf3j_cuenta->id] === 'contexto',
+                'codigo' => $cf3j_cuenta->codigo_cuenta,
+                'nombre' => $cf3j_cuenta->nombre_cuenta,
+                'nivel' => $cf3j_cuenta->nivel,
+                'tipo' => $cf3j_raices[$cf3j_cuenta->id]->nombre_cuenta,
+                'codigo_padre' => $cf3j_cuentaPadre?->codigo_cuenta ?? '',
+                'nombre_padre' => $cf3j_cuentaPadre?->nombre_cuenta ?? '',
+                'acepta_movimiento' => $cf3j_cuenta->acepta_movimiento ? 'Sí' : 'No',
+                'estado' => $cf3j_cuenta->estado ? 'Activa' : 'Inactiva',
+                'descripcion' => $cf3j_cuenta->descripcion_uso ?? '',
             ];
         })->filter()->values();
     }
 
     // Ids a exportar => 'cuenta' o 'contexto' (las desactivadas llevan sus cuentas padre para ver la jerarquía)
-    private function idsIncluidos(Collection $cuentas, Collection $porId, string $alcance): array
+    private function idsIncluidos(Collection $cf3j_cuentas, Collection $cf3j_porId, string $cf3j_alcance): array
     {
-        if ($alcance === self::ALCANCE_TODAS) {
-            return $cuentas->mapWithKeys(fn (Cuenta $cuenta) => [$cuenta->id => 'cuenta'])->all();
+        if ($cf3j_alcance === self::ALCANCE_TODAS) {
+            return $cf3j_cuentas->mapWithKeys(fn (Cuenta $cf3j_cuenta) => [$cf3j_cuenta->id => 'cuenta'])->all();
         }
 
-        $activas = $alcance === self::ALCANCE_ACTIVAS;
-        $ids = $cuentas->filter(fn (Cuenta $cuenta) => $cuenta->estado === $activas)
-            ->mapWithKeys(fn (Cuenta $cuenta) => [$cuenta->id => 'cuenta'])
+        $cf3j_activas = $cf3j_alcance === self::ALCANCE_ACTIVAS;
+        $cf3j_idsIncluidos = $cf3j_cuentas->filter(fn (Cuenta $cf3j_cuenta) => $cf3j_cuenta->estado === $cf3j_activas)
+            ->mapWithKeys(fn (Cuenta $cf3j_cuenta) => [$cf3j_cuenta->id => 'cuenta'])
             ->all();
 
         // Las cuentas activas nunca tienen un padre inactivo, así que solo las desactivadas necesitan contexto
-        if (! $activas) {
-            foreach (array_keys($ids) as $id) {
-                for ($padre = $porId->get($porId->get($id)->cuenta_padre_id); $padre && ! isset($ids[$padre->id]); $padre = $porId->get($padre->cuenta_padre_id)) {
-                    $ids[$padre->id] = 'contexto';
+        if (! $cf3j_activas) {
+            foreach (array_keys($cf3j_idsIncluidos) as $cf3j_idCuenta) {
+                for ($cf3j_cuentaPadre = $cf3j_porId->get($cf3j_porId->get($cf3j_idCuenta)->cuenta_padre_id); $cf3j_cuentaPadre && ! isset($cf3j_idsIncluidos[$cf3j_cuentaPadre->id]); $cf3j_cuentaPadre = $cf3j_porId->get($cf3j_cuentaPadre->cuenta_padre_id)) {
+                    $cf3j_idsIncluidos[$cf3j_cuentaPadre->id] = 'contexto';
                 }
             }
         }
 
-        return $ids;
+        return $cf3j_idsIncluidos;
     }
 
     // CSV separado por ";" y con BOM UTF-8 para que Excel en español lo abra con tildes y columnas
-    public function csv(string $alcance = self::ALCANCE_TODAS): StreamedResponse
+    public function csv(string $cf3j_alcance = self::ALCANCE_TODAS): StreamedResponse
     {
-        $filas = $this->filas($alcance)->map(fn (array $fila) => array_diff_key($fila, ['contexto' => true]));
+        $cf3j_filas = $this->filas($cf3j_alcance)->map(fn (array $cf3j_fila) => array_diff_key($cf3j_fila, ['contexto' => true]));
 
-        return response()->streamDownload(function () use ($filas) {
-            $salida = fopen('php://output', 'w');
-            fwrite($salida, "\xEF\xBB\xBF");
-            fputcsv($salida, self::COLUMNAS, ';', escape: '');
+        return response()->streamDownload(function () use ($cf3j_filas) {
+            $cf3j_archivoSalida = fopen('php://output', 'w');
+            fwrite($cf3j_archivoSalida, "\xEF\xBB\xBF");
+            fputcsv($cf3j_archivoSalida, self::COLUMNAS, ';', escape: '');
 
-            foreach ($filas as $fila) {
-                fputcsv($salida, array_map($this->textoSeguroCsv(...), array_values($fila)), ';', escape: '');
+            foreach ($cf3j_filas as $cf3j_fila) {
+                fputcsv($cf3j_archivoSalida, array_map($this->textoSeguroCsv(...), array_values($cf3j_fila)), ';', escape: '');
             }
 
-            fclose($salida);
-        }, $this->nombreArchivo('csv', $alcance), ['Content-Type' => 'text/csv; charset=UTF-8']);
+            fclose($cf3j_archivoSalida);
+        }, $this->nombreArchivo('csv', $cf3j_alcance), ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     // Libro de Excel con encabezado de la empresa, filtros y sangría según el nivel
-    public function excel(string $alcance = self::ALCANCE_TODAS): StreamedResponse
+    public function excel(string $cf3j_alcance = self::ALCANCE_TODAS): StreamedResponse
     {
-        $filas = $this->filas($alcance);
-        $libro = new Spreadsheet;
-        $hoja = $libro->getActiveSheet()->setTitle('Plan de cuentas');
-        $ultimaColumna = 'I';
+        $cf3j_filas = $this->filas($cf3j_alcance);
+        $cf3j_libro = new Spreadsheet;
+        $cf3j_hoja = $cf3j_libro->getActiveSheet()->setTitle('Plan de cuentas');
+        $cf3j_ultimaColumna = 'I';
 
         // Encabezado de la empresa
-        $hoja->setCellValue('A1', config('empresa.nombre'));
-        $hoja->setCellValue('A2', 'NIT: '.config('empresa.nit').'   ·   '.config('empresa.ciudad'));
-        $hoja->setCellValue('A3', 'PLAN DE CUENTAS — '.mb_strtoupper(self::ALCANCES[$alcance]).' — generado el '.now()->format('d/m/Y H:i'));
-        if ($alcance === self::ALCANCE_INACTIVAS) {
-            $hoja->setCellValue('A4', self::NOTA_CONTEXTO);
-            $hoja->getStyle('A4')->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
+        $cf3j_hoja->setCellValue('A1', config('empresa.nombre'));
+        $cf3j_hoja->setCellValue('A2', 'NIT: '.config('empresa.nit').'   ·   '.config('empresa.ciudad'));
+        $cf3j_hoja->setCellValue('A3', 'PLAN DE CUENTAS — '.mb_strtoupper(self::ALCANCES[$cf3j_alcance]).' — generado el '.now()->format('d/m/Y H:i'));
+        if ($cf3j_alcance === self::ALCANCE_INACTIVAS) {
+            $cf3j_hoja->setCellValue('A4', self::NOTA_CONTEXTO);
+            $cf3j_hoja->getStyle('A4')->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
         }
-        $hoja->getStyle('A1')->getFont()->setBold(true)->setSize(14);
-        $hoja->getStyle('A3')->getFont()->setBold(true);
+        $cf3j_hoja->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+        $cf3j_hoja->getStyle('A3')->getFont()->setBold(true);
 
         // Fila de títulos de columna
-        $hoja->fromArray(self::COLUMNAS, null, 'A5');
-        $hoja->getStyle("A5:{$ultimaColumna}5")->applyFromArray([
+        $cf3j_hoja->fromArray(self::COLUMNAS, null, 'A5');
+        $cf3j_hoja->getStyle("A5:{$cf3j_ultimaColumna}5")->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1D4ED8']],
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
         ]);
 
         // Datos: los textos se guardan como texto explícito (los códigos no pierden ceros y nada se vuelve fórmula)
-        $columnasTexto = [
+        $cf3j_columnasTexto = [
             'A' => 'codigo', 'B' => 'nombre', 'D' => 'tipo', 'E' => 'codigo_padre',
             'F' => 'nombre_padre', 'G' => 'acepta_movimiento', 'H' => 'estado', 'I' => 'descripcion',
         ];
-        $fila = 6;
-        foreach ($filas as $datos) {
-            foreach ($columnasTexto as $columna => $clave) {
-                $hoja->setCellValueExplicit("{$columna}{$fila}", $datos[$clave], DataType::TYPE_STRING);
+        $cf3j_fila = 6;
+        foreach ($cf3j_filas as $cf3j_datosFila) {
+            foreach ($cf3j_columnasTexto as $cf3j_columna => $cf3j_clave) {
+                $cf3j_hoja->setCellValueExplicit("{$cf3j_columna}{$cf3j_fila}", $cf3j_datosFila[$cf3j_clave], DataType::TYPE_STRING);
             }
-            $hoja->setCellValue("C{$fila}", $datos['nivel']);
+            $cf3j_hoja->setCellValue("C{$cf3j_fila}", $cf3j_datosFila['nivel']);
 
             // Sangría por nivel y negrita en las cuentas principales
-            $hoja->getStyle("B{$fila}")->getAlignment()->setIndent($datos['nivel'] - 1);
-            if ($datos['nivel'] <= 2) {
-                $hoja->getStyle("A{$fila}:{$ultimaColumna}{$fila}")->getFont()->setBold(true);
+            $cf3j_hoja->getStyle("B{$cf3j_fila}")->getAlignment()->setIndent($cf3j_datosFila['nivel'] - 1);
+            if ($cf3j_datosFila['nivel'] <= 2) {
+                $cf3j_hoja->getStyle("A{$cf3j_fila}:{$cf3j_ultimaColumna}{$cf3j_fila}")->getFont()->setBold(true);
             }
             // Cuentas padre activas que solo dan contexto: cursiva y gris
-            if ($datos['contexto']) {
-                $hoja->getStyle("A{$fila}:{$ultimaColumna}{$fila}")->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
+            if ($cf3j_datosFila['contexto']) {
+                $cf3j_hoja->getStyle("A{$cf3j_fila}:{$cf3j_ultimaColumna}{$cf3j_fila}")->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
             }
-            $fila++;
+            $cf3j_fila++;
         }
 
         // Bordes, anchos, filtros y títulos fijos al desplazarse
-        $ultimaFila = $fila - 1;
-        $hoja->getStyle("A5:{$ultimaColumna}{$ultimaFila}")->getBorders()->getAllBorders()
+        $cf3j_ultimaFila = $cf3j_fila - 1;
+        $cf3j_hoja->getStyle("A5:{$cf3j_ultimaColumna}{$cf3j_ultimaFila}")->getBorders()->getAllBorders()
             ->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('D1D5DB');
-        foreach (['A' => 16, 'B' => 60, 'C' => 7, 'D' => 14, 'E' => 16, 'F' => 45, 'G' => 18, 'H' => 10, 'I' => 50] as $columna => $ancho) {
-            $hoja->getColumnDimension($columna)->setWidth($ancho);
+        foreach (['A' => 16, 'B' => 60, 'C' => 7, 'D' => 14, 'E' => 16, 'F' => 45, 'G' => 18, 'H' => 10, 'I' => 50] as $cf3j_columna => $cf3j_ancho) {
+            $cf3j_hoja->getColumnDimension($cf3j_columna)->setWidth($cf3j_ancho);
         }
-        $hoja->setAutoFilter("A5:{$ultimaColumna}{$ultimaFila}");
-        $hoja->freezePane('A6');
+        $cf3j_hoja->setAutoFilter("A5:{$cf3j_ultimaColumna}{$cf3j_ultimaFila}");
+        $cf3j_hoja->freezePane('A6');
 
         return response()->streamDownload(
-            fn () => (new Xlsx($libro))->save('php://output'),
-            $this->nombreArchivo('xlsx', $alcance),
+            fn () => (new Xlsx($cf3j_libro))->save('php://output'),
+            $this->nombreArchivo('xlsx', $cf3j_alcance),
             ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
         );
     }
 
     // PDF horizontal tamaño carta con encabezado de la empresa y número de página
-    public function pdf(string $alcance = self::ALCANCE_TODAS): Response
+    public function pdf(string $cf3j_alcance = self::ALCANCE_TODAS): Response
     {
         // DomPDF arma toda la tabla en memoria: ~150 MB para 459 cuentas, más que los 128 MB por defecto de PHP
         ini_set('memory_limit', '512M');
 
-        $pdf = Pdf::loadView('pdf.plan-cuentas', [
-            'filas' => $this->filas($alcance),
-            'titulo' => self::ALCANCES[$alcance],
-            'nota' => $alcance === self::ALCANCE_INACTIVAS ? self::NOTA_CONTEXTO : null,
-            'empresa' => config('empresa'),
-            'logo' => $this->logoBase64(),
-            'fecha' => now()->format('d/m/Y H:i'),
+        $cf3j_pdf = Pdf::loadView('pdf.plan-cuentas', [
+            'cf3j_filas' => $this->filas($cf3j_alcance),
+            'cf3j_titulo' => self::ALCANCES[$cf3j_alcance],
+            'cf3j_nota' => $cf3j_alcance === self::ALCANCE_INACTIVAS ? self::NOTA_CONTEXTO : null,
+            'cf3j_empresa' => config('empresa'),
+            'cf3j_logo' => $this->logoBase64(),
+            'cf3j_fecha' => now()->format('d/m/Y H:i'),
         ])->setPaper('letter', 'landscape');
 
         // Se dibuja antes de descargar para poder escribir "Página X de Y" en cada hoja
-        $pdf->render();
-        $pdf->getDomPDF()->getCanvas()->page_text(700, 585, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 7, [0.4, 0.4, 0.4]);
+        $cf3j_pdf->render();
+        $cf3j_pdf->getDomPDF()->getCanvas()->page_text(700, 585, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 7, [0.4, 0.4, 0.4]);
 
-        return $pdf->download($this->nombreArchivo('pdf', $alcance));
+        return $cf3j_pdf->download($this->nombreArchivo('pdf', $cf3j_alcance));
     }
 
     // Antepone ' a los textos que empiezan con = + - @ para que Excel no los ejecute como fórmula
-    private function textoSeguroCsv(mixed $valor): mixed
+    private function textoSeguroCsv(mixed $cf3j_valorCelda): mixed
     {
-        return is_string($valor) && preg_match('/^[=+\-@\t\r]/', $valor) ? "'".$valor : $valor;
+        return is_string($cf3j_valorCelda) && preg_match('/^[=+\-@\t\r]/', $cf3j_valorCelda) ? "'".$cf3j_valorCelda : $cf3j_valorCelda;
     }
 
     // Nombre del archivo descargado, con el alcance (salvo el plan completo) y la fecha del día
-    private function nombreArchivo(string $extension, string $alcance): string
+    private function nombreArchivo(string $cf3j_extension, string $cf3j_alcance): string
     {
-        $sufijo = match ($alcance) {
+        $cf3j_sufijo = match ($cf3j_alcance) {
             self::ALCANCE_ACTIVAS => '-activas',
             self::ALCANCE_INACTIVAS => '-desactivadas',
             default => '',
         };
 
-        return 'plan-de-cuentas'.$sufijo.'-'.now()->format('Y-m-d').'.'.$extension;
+        return 'plan-de-cuentas'.$cf3j_sufijo.'-'.now()->format('Y-m-d').'.'.$cf3j_extension;
     }
 
     // Logo incrustado en el PDF (DomPDF no necesita acceder a archivos externos)
     private function logoBase64(): ?string
     {
-        $ruta = public_path(config('empresa.logo'));
+        $cf3j_ruta = public_path(config('empresa.logo'));
 
-        return is_file($ruta) ? 'data:image/png;base64,'.base64_encode(file_get_contents($ruta)) : null;
+        return is_file($cf3j_ruta) ? 'data:image/png;base64,'.base64_encode(file_get_contents($cf3j_ruta)) : null;
     }
 }

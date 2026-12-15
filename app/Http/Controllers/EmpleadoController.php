@@ -27,28 +27,28 @@ class EmpleadoController extends Controller implements HasMiddleware
     }
 
     // Listado con búsqueda, filtro por estado y paginación
-    public function index(Request $request): Response
+    public function index(Request $cf3j_peticion): Response
     {
-        $buscar = $request->string('buscar')->trim()->value();
-        $estado = $request->string('estado')->value();
+        $cf3j_buscar = $cf3j_peticion->string('buscar')->trim()->value();
+        $cf3j_estado = $cf3j_peticion->string('estado')->value();
 
-        $empleados = Empleado::query()
+        $cf3j_empleados = Empleado::query()
             ->withExists('usuario as tiene_usuario')
-            ->when($buscar, fn ($query) => $query->where(fn ($q) => $q
-                ->where('ci', 'like', "%{$buscar}%")
-                ->orWhere('nombres', 'like', "%{$buscar}%")
-                ->orWhere('apellidos', 'like', "%{$buscar}%")
-                ->orWhere('cargo', 'like', "%{$buscar}%")))
-            ->when($estado === 'activos', fn ($query) => $query->where('estado', true))
-            ->when($estado === 'inactivos', fn ($query) => $query->where('estado', false))
+            ->when($cf3j_buscar, fn ($cf3j_consulta) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
+                ->where('ci', 'like', "%{$cf3j_buscar}%")
+                ->orWhere('nombres', 'like', "%{$cf3j_buscar}%")
+                ->orWhere('apellidos', 'like', "%{$cf3j_buscar}%")
+                ->orWhere('cargo', 'like', "%{$cf3j_buscar}%")))
+            ->when($cf3j_estado === 'activos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
+            ->when($cf3j_estado === 'inactivos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('apellidos')
             ->orderBy('nombres')
             ->paginate(15)
             ->withQueryString();
 
         return Inertia::render('empleados/Index', [
-            'empleados' => $empleados,
-            'filtros' => ['buscar' => $buscar, 'estado' => $estado],
+            'empleados' => $cf3j_empleados,
+            'filtros' => ['buscar' => $cf3j_buscar, 'estado' => $cf3j_estado],
         ]);
     }
 
@@ -57,11 +57,11 @@ class EmpleadoController extends Controller implements HasMiddleware
         return Inertia::render('empleados/Create');
     }
 
-    public function store(StoreEmpleadoRequest $request): RedirectResponse
+    public function store(StoreEmpleadoRequest $cf3j_peticion): RedirectResponse
     {
-        $empleado = Empleado::create($request->validated());
+        $cf3j_empleadoNuevo = Empleado::create($cf3j_peticion->validated());
 
-        Inertia::flash('success', "Empleado {$empleado->nombre_completo} registrado correctamente.");
+        Inertia::flash('success', "Empleado {$cf3j_empleadoNuevo->nombre_completo} registrado correctamente.");
 
         return to_route('empleados.index');
     }
@@ -73,9 +73,9 @@ class EmpleadoController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function update(UpdateEmpleadoRequest $request, Empleado $empleado): RedirectResponse
+    public function update(UpdateEmpleadoRequest $cf3j_peticion, Empleado $empleado): RedirectResponse
     {
-        $empleado->update($request->validated());
+        $empleado->update($cf3j_peticion->validated());
 
         Inertia::flash('success', "Empleado {$empleado->nombre_completo} actualizado correctamente.");
 
@@ -83,17 +83,17 @@ class EmpleadoController extends Controller implements HasMiddleware
     }
 
     // Activa o desactiva al empleado; si está inactivo, su usuario no puede iniciar sesión
-    public function cambiarEstado(Request $request, Empleado $empleado): RedirectResponse
+    public function cambiarEstado(Request $cf3j_peticion, Empleado $empleado): RedirectResponse
     {
         // Nadie puede desactivarse a sí mismo y quedarse fuera del sistema
-        if ($empleado->estado && $request->user()->empleado_id === $empleado->id) {
+        if ($empleado->estado && $cf3j_peticion->user()->empleado_id === $empleado->id) {
             Inertia::flash('error', 'No puede desactivar su propio registro de empleado.');
 
             return back();
         }
 
         // Nadie bloquea ni devuelve el acceso a un usuario con más permisos que él
-        if ($empleado->usuario && ! $request->user()->puedeAdministrar($empleado->usuario)) {
+        if ($empleado->usuario && ! $cf3j_peticion->user()->puedeAdministrar($empleado->usuario)) {
             Inertia::flash('error', 'No puede cambiar el estado de este empleado: su usuario tiene más permisos que usted.');
 
             return back();

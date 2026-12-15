@@ -63,28 +63,28 @@ class StoreCuentaRequest extends FormRequest
     public function after(): array
     {
         return [
-            function (Validator $validator) {
-                if ($validator->errors()->isNotEmpty()) {
+            function (Validator $cf3j_validador) {
+                if ($cf3j_validador->errors()->isNotEmpty()) {
                     return;
                 }
 
-                $padre = Cuenta::find($this->integer('cuenta_padre_id'));
+                $cf3j_cuentaPadre = Cuenta::find($this->integer('cuenta_padre_id'));
 
-                $error = match (true) {
-                    ! $padre->estado => 'La cuenta padre está desactivada.',
-                    $padre->nivel >= Cuenta::NIVEL_MAXIMO => 'El plan de cuentas admite como máximo '.Cuenta::NIVEL_MAXIMO.' niveles.',
-                    $padre->tieneMovimientos() => 'La cuenta padre ya tiene movimientos registrados; no se le pueden crear subcuentas.',
-                    $padre->siguienteCodigoHijo() === null => 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.',
+                $cf3j_error = match (true) {
+                    ! $cf3j_cuentaPadre->estado => 'La cuenta padre está desactivada.',
+                    $cf3j_cuentaPadre->nivel >= Cuenta::NIVEL_MAXIMO => 'El plan de cuentas admite como máximo '.Cuenta::NIVEL_MAXIMO.' niveles.',
+                    $cf3j_cuentaPadre->tieneMovimientos() => 'La cuenta padre ya tiene movimientos registrados; no se le pueden crear subcuentas.',
+                    $cf3j_cuentaPadre->siguienteCodigoHijo() === null => 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.',
                     default => null,
                 };
 
-                if ($error) {
-                    $validator->errors()->add('cuenta_padre_id', $error);
+                if ($cf3j_error) {
+                    $cf3j_validador->errors()->add('cuenta_padre_id', $cf3j_error);
 
                     return;
                 }
 
-                $this->validarCorrelativo($validator, $padre);
+                $this->validarCorrelativo($cf3j_validador, $cf3j_cuentaPadre);
             },
         ];
     }

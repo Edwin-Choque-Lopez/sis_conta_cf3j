@@ -4,7 +4,7 @@
 import { ref } from 'vue';
 import { Download, FileSpreadsheet, FileText, FileType } from 'lucide-vue-next';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     ruta: { type: String, required: true }, // nombre de la ruta de Laravel
     parametros: { type: Object, default: () => ({}) }, // parámetros extra de la ruta (filtros, etc.)
     formatos: { type: Array, default: () => ['xlsx', 'pdf', 'csv'] }, // formatos a mostrar
@@ -12,18 +12,18 @@ const props = defineProps({
 });
 
 // Texto e ícono de cada formato
-const opciones = {
+const cf3j_opcionesFormato = {
     xlsx: { etiqueta: 'Excel (.xlsx)', icono: FileSpreadsheet, color: 'text-success' },
     pdf: { etiqueta: 'PDF (.pdf)', icono: FileText, color: 'text-error' },
     csv: { etiqueta: 'CSV (.csv)', icono: FileType, color: 'text-info' },
 };
 
 // Ventana de alcance: abierta o cerrada y alcance elegido (el primero por defecto)
-const abierta = ref(false);
-const alcance = ref(props.alcances[0]?.valor ?? null);
+const cf3j_ventanaAbierta = ref(false);
+const cf3j_alcance = ref(cf3j_props.alcances[0]?.valor ?? null);
 
 // URL de descarga del formato elegido
-const url = (formato) => route(props.ruta, { ...props.parametros, ...(alcance.value ? { alcance: alcance.value } : {}), formato });
+const url = (cf3j_formato) => route(cf3j_props.ruta, { ...cf3j_props.parametros, ...(cf3j_alcance.value ? { alcance: cf3j_alcance.value } : {}), formato: cf3j_formato });
 
 // Cierra el desplegable de daisyUI (se mantiene abierto mientras tenga el foco)
 const cerrar = () => document.activeElement?.blur();
@@ -32,26 +32,26 @@ const cerrar = () => document.activeElement?.blur();
 <template>
     <!-- Con alcances: botón que abre la ventana de dos pasos -->
     <template v-if="alcances.length">
-        <button type="button" class="btn btn-outline btn-sm" @click="abierta = true">
+        <button type="button" class="btn btn-outline btn-sm" @click="cf3j_ventanaAbierta = true">
             <Download class="size-4" /> Exportar
         </button>
 
-        <dialog class="modal" :class="{ 'modal-open': abierta }">
+        <dialog class="modal" :class="{ 'modal-open': cf3j_ventanaAbierta }">
             <div class="modal-box">
                 <h3 class="flex items-center gap-2 text-lg font-semibold"><Download class="size-5" /> Exportar</h3>
 
                 <p class="mt-4 text-sm font-medium">1. ¿Qué desea exportar?</p>
                 <div class="mt-2 flex flex-col gap-2">
                     <label
-                        v-for="opcion in alcances"
-                        :key="opcion.valor"
+                        v-for="cf3j_opcionAlcance in alcances"
+                        :key="cf3j_opcionAlcance.valor"
                         class="flex cursor-pointer items-start gap-3 rounded-box border p-3"
-                        :class="alcance === opcion.valor ? 'border-primary bg-primary/5' : 'border-base-300'"
+                        :class="cf3j_alcance === cf3j_opcionAlcance.valor ? 'border-primary bg-primary/5' : 'border-base-300'"
                     >
-                        <input v-model="alcance" type="radio" class="radio radio-primary radio-sm mt-0.5" :value="opcion.valor" />
+                        <input v-model="cf3j_alcance" type="radio" class="radio radio-primary radio-sm mt-0.5" :value="cf3j_opcionAlcance.valor" />
                         <span>
-                            <span class="font-medium">{{ opcion.etiqueta }}</span>
-                            <span v-if="opcion.descripcion" class="block text-sm text-base-content/60">{{ opcion.descripcion }}</span>
+                            <span class="font-medium">{{ cf3j_opcionAlcance.etiqueta }}</span>
+                            <span v-if="cf3j_opcionAlcance.descripcion" class="block text-sm text-base-content/60">{{ cf3j_opcionAlcance.descripcion }}</span>
                         </span>
                     </label>
                 </div>
@@ -59,17 +59,17 @@ const cerrar = () => document.activeElement?.blur();
                 <p class="mt-4 text-sm font-medium">2. Elija el formato para descargar</p>
                 <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <!-- Enlace normal (no Link de Inertia) para que el navegador descargue el archivo -->
-                    <a v-for="formato in formatos" :key="formato" :href="url(formato)" download class="btn btn-outline" @click="abierta = false">
-                        <component :is="opciones[formato].icono" class="size-4" :class="opciones[formato].color" />
-                        {{ opciones[formato].etiqueta }}
+                    <a v-for="cf3j_formato in formatos" :key="cf3j_formato" :href="url(cf3j_formato)" download class="btn btn-outline" @click="cf3j_ventanaAbierta = false">
+                        <component :is="cf3j_opcionesFormato[cf3j_formato].icono" class="size-4" :class="cf3j_opcionesFormato[cf3j_formato].color" />
+                        {{ cf3j_opcionesFormato[cf3j_formato].etiqueta }}
                     </a>
                 </div>
 
                 <div class="modal-action">
-                    <button type="button" class="btn btn-ghost" @click="abierta = false">Cancelar</button>
+                    <button type="button" class="btn btn-ghost" @click="cf3j_ventanaAbierta = false">Cancelar</button>
                 </div>
             </div>
-            <div class="modal-backdrop" @click="abierta = false"></div>
+            <div class="modal-backdrop" @click="cf3j_ventanaAbierta = false"></div>
         </dialog>
     </template>
 
@@ -79,10 +79,10 @@ const cerrar = () => document.activeElement?.blur();
             <Download class="size-4" /> Exportar
         </div>
         <ul tabindex="0" class="dropdown-content menu z-30 mt-2 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
-            <li v-for="formato in formatos" :key="formato">
-                <a :href="url(formato)" download @click="cerrar">
-                    <component :is="opciones[formato].icono" class="size-4" :class="opciones[formato].color" />
-                    {{ opciones[formato].etiqueta }}
+            <li v-for="cf3j_formato in formatos" :key="cf3j_formato">
+                <a :href="url(cf3j_formato)" download @click="cerrar">
+                    <component :is="cf3j_opcionesFormato[cf3j_formato].icono" class="size-4" :class="cf3j_opcionesFormato[cf3j_formato].color" />
+                    {{ cf3j_opcionesFormato[cf3j_formato].etiqueta }}
                 </a>
             </li>
         </ul>

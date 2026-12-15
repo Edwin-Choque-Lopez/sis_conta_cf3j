@@ -16,15 +16,15 @@ beforeEach(function () {
 });
 
 // Intenta iniciar sesión como el contador
-function loginContador($test)
+function loginContador($cf3j_prueba)
 {
-    return $test->from('/login')->post('/login', ['email' => 'contador@campoferial3dejulio.com', 'password' => 'contador123']);
+    return $cf3j_prueba->from('/login')->post('/login', ['email' => 'contador@campoferial3dejulio.com', 'password' => 'contador123']);
 }
 
 test('un usuario y empleado activos inician sesión y ven su nombre y cargo', function () {
     loginContador($this)->assertRedirect('/dashboard');
 
-    $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+    $this->get('/dashboard')->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
         ->where('auth.user.nombre', 'Contador General')
         ->where('auth.user.cargo', 'Contador General')
         ->where('auth.user.roles', [Usuario::ROL_CONTADOR]));
@@ -50,14 +50,14 @@ test('un usuario cuyo empleado está desactivado no puede iniciar sesión', func
 });
 
 test('el mensaje de error es el mismo para clave incorrecta y cuenta inactiva', function () {
-    $mensaje = ['email' => 'Las credenciales no coinciden con nuestros registros.'];
+    $cf3j_mensaje = ['email' => 'Las credenciales no coinciden con nuestros registros.'];
 
     $this->from('/login')
         ->post('/login', ['email' => 'contador@campoferial3dejulio.com', 'password' => 'mala1234'])
-        ->assertSessionHasErrors($mensaje);
+        ->assertSessionHasErrors($cf3j_mensaje);
 
     $this->contador->update(['estado' => false]);
-    loginContador($this)->assertSessionHasErrors($mensaje);
+    loginContador($this)->assertSessionHasErrors($cf3j_mensaje);
 });
 
 test('si se desactiva al empleado con la sesión abierta, se cierra en la siguiente petición', function () {
@@ -75,7 +75,7 @@ test('el correo se acepta con mayúsculas y espacios', function () {
 });
 
 test('se bloquea tras 5 intentos fallidos con un correo, sin bloquear a los demás usuarios', function () {
-    foreach (range(1, 5) as $intento) {
+    foreach (range(1, 5) as $cf3j_intento) {
         $this->post('/login', ['email' => 'contador@campoferial3dejulio.com', 'password' => 'incorrecta'])
             ->assertSessionHasErrors('email');
     }

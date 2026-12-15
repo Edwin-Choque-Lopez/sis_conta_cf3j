@@ -6,7 +6,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import CuentaForm from '@/components/cuentas/CuentaForm.vue';
 import CampoCodigoCuenta from '@/components/cuentas/CampoCodigoCuenta.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     padre: { type: Object, required: true },
     codigo: { type: String, required: true }, // código sugerido completo
     nivel: { type: Number, required: true },
@@ -15,14 +15,14 @@ const props = defineProps({
     ocupados: { type: Array, default: () => [] }, // correlativos de las subcuentas que ya existen
 });
 
-const form = useForm({
-    cuenta_padre_id: props.padre.id,
-    correlativo: props.correlativoSugerido,
+const cf3j_form = useForm({
+    cuenta_padre_id: cf3j_props.padre.id,
+    correlativo: cf3j_props.correlativoSugerido,
     nombre_cuenta: '',
     descripcion_uso: '',
 });
 
-const guardar = () => form.post(route('plan_cuentas.store'));
+const guardar = () => cf3j_form.post(route('plan_cuentas.store'));
 </script>
 
 <template>
@@ -38,7 +38,7 @@ const guardar = () => form.post(route('plan_cuentas.store'));
                     </div>
                     <div class="sm:col-span-2">
                         <CampoCodigoCuenta
-                            :form="form"
+                            :form="cf3j_form"
                             :prefijo="padre.codigo_cuenta"
                             :digitos="digitos"
                             :sugerido="correlativoSugerido"
@@ -59,13 +59,13 @@ const guardar = () => form.post(route('plan_cuentas.store'));
                     </span>
                 </div>
 
-                <p v-if="form.errors.cuenta_padre_id" class="text-error text-sm mt-2">{{ form.errors.cuenta_padre_id }}</p>
+                <p v-if="cf3j_form.errors.cuenta_padre_id" class="text-error text-sm mt-2">{{ cf3j_form.errors.cuenta_padre_id }}</p>
 
-                <CuentaForm :form="form" />
+                <CuentaForm :form="cf3j_form" />
 
                 <div class="card-actions justify-end mt-4">
                     <Link :href="route('plan_cuentas.index')" class="btn btn-ghost">Cancelar</Link>
-                    <button class="btn btn-primary" :disabled="form.processing">Guardar</button>
+                    <button class="btn btn-primary" :disabled="cf3j_form.processing">Guardar</button>
                 </div>
             </div>
         </form>

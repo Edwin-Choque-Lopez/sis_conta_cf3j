@@ -5,16 +5,16 @@ import { ArrowLeft, Eye, Lock } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CuentaForm from '@/components/cuentas/CuentaForm.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     cuenta: { type: Object, required: true },
     padre: { type: Object, default: null }, // null en las cuentas de nivel 1
     subcuentas: { type: Array, required: true }, // subcuentas directas, activas e inactivas
 });
 
 // CuentaForm recibe un objeto con la forma de useForm; aquí solo se muestran los valores
-const datos = {
-    nombre_cuenta: props.cuenta.nombre_cuenta,
-    descripcion_uso: props.cuenta.descripcion_uso ?? '',
+const cf3j_datosCuenta = {
+    nombre_cuenta: cf3j_props.cuenta.nombre_cuenta,
+    descripcion_uso: cf3j_props.cuenta.descripcion_uso ?? '',
     errors: {},
 };
 </script>
@@ -61,7 +61,7 @@ const datos = {
                         </div>
                     </div>
 
-                    <CuentaForm :form="datos" solo-lectura />
+                    <CuentaForm :form="cf3j_datosCuenta" solo-lectura />
                 </div>
             </div>
 
@@ -81,19 +81,19 @@ const datos = {
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="hija in subcuentas" :key="hija.id" class="hover:bg-base-200" :class="{ 'opacity-50': !hija.estado }">
-                                    <td class="font-mono whitespace-nowrap">{{ hija.codigo_cuenta }}</td>
-                                    <td>{{ hija.nombre_cuenta }}</td>
+                                <tr v-for="cf3j_subcuenta in subcuentas" :key="cf3j_subcuenta.id" class="hover:bg-base-200" :class="{ 'opacity-50': !cf3j_subcuenta.estado }">
+                                    <td class="font-mono whitespace-nowrap">{{ cf3j_subcuenta.codigo_cuenta }}</td>
+                                    <td>{{ cf3j_subcuenta.nombre_cuenta }}</td>
                                     <td class="text-center">
-                                        <span v-if="hija.acepta_movimiento" class="badge badge-success badge-sm">Sí</span>
+                                        <span v-if="cf3j_subcuenta.acepta_movimiento" class="badge badge-success badge-sm">Sí</span>
                                         <span v-else class="badge badge-ghost badge-sm">No</span>
                                     </td>
                                     <td class="text-center">
-                                        <span v-if="hija.estado" class="badge badge-outline badge-sm">Activa</span>
+                                        <span v-if="cf3j_subcuenta.estado" class="badge badge-outline badge-sm">Activa</span>
                                         <span v-else class="badge badge-error badge-sm">Inactiva</span>
                                     </td>
                                     <td class="text-right">
-                                        <Link :href="route('plan_cuentas.show', hija.id)" class="btn btn-ghost btn-xs btn-square" title="Ver cuenta">
+                                        <Link :href="route('plan_cuentas.show', cf3j_subcuenta.id)" class="btn btn-ghost btn-xs btn-square" title="Ver cuenta">
                                             <Eye class="size-4" />
                                         </Link>
                                     </td>

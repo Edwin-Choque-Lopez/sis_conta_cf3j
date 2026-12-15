@@ -31,20 +31,20 @@ class RolController extends Controller implements HasMiddleware
     // Listado con la cantidad de permisos y de usuarios de cada rol
     public function index(): Response
     {
-        $roles = Role::query()
+        $cf3j_roles = Role::query()
             ->withCount(['permissions', 'users'])
             ->orderBy('name')
             ->get()
-            ->map(fn (Role $rol) => [
-                'id' => $rol->id,
-                'nombre' => $rol->name,
-                'permisos' => $rol->name === Usuario::ROL_SUPER_ADMINISTRADOR ? Permission::count() : $rol->permissions_count,
-                'usuarios' => $rol->users_count,
-                'protegido' => $rol->name === Usuario::ROL_SUPER_ADMINISTRADOR,
+            ->map(fn (Role $cf3j_rolListado) => [
+                'id' => $cf3j_rolListado->id,
+                'nombre' => $cf3j_rolListado->name,
+                'permisos' => $cf3j_rolListado->name === Usuario::ROL_SUPER_ADMINISTRADOR ? Permission::count() : $cf3j_rolListado->permissions_count,
+                'usuarios' => $cf3j_rolListado->users_count,
+                'protegido' => $cf3j_rolListado->name === Usuario::ROL_SUPER_ADMINISTRADOR,
             ]);
 
         return Inertia::render('roles/Index', [
-            'roles' => $roles,
+            'roles' => $cf3j_roles,
             'totalPermisos' => Permission::count(),
         ]);
     }
@@ -56,16 +56,16 @@ class RolController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function store(StoreRolRequest $request): RedirectResponse
+    public function store(StoreRolRequest $cf3j_peticion): RedirectResponse
     {
-        $rol = DB::transaction(function () use ($request) {
-            $rol = Role::create(['name' => $request->validated('name'), 'guard_name' => 'web']);
-            $rol->syncPermissions($request->validated('permisos'));
+        $cf3j_rolNuevo = DB::transaction(function () use ($cf3j_peticion) {
+            $cf3j_rolNuevo = Role::create(['name' => $cf3j_peticion->validated('name'), 'guard_name' => 'web']);
+            $cf3j_rolNuevo->syncPermissions($cf3j_peticion->validated('permisos'));
 
-            return $rol;
+            return $cf3j_rolNuevo;
         });
 
-        Inertia::flash('success', "Rol {$rol->name} creado correctamente.");
+        Inertia::flash('success', "Rol {$cf3j_rolNuevo->name} creado correctamente.");
 
         return to_route('roles.index');
     }
@@ -87,15 +87,15 @@ class RolController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function update(UpdateRolRequest $request, Role $rol): RedirectResponse
+    public function update(UpdateRolRequest $cf3j_peticion, Role $rol): RedirectResponse
     {
         if ($this->esProtegido($rol)) {
             return $this->rechazarProtegido();
         }
 
-        DB::transaction(function () use ($request, $rol) {
-            $rol->update(['name' => $request->validated('name')]);
-            $rol->syncPermissions($request->validated('permisos'));
+        DB::transaction(function () use ($cf3j_peticion, $rol) {
+            $rol->update(['name' => $cf3j_peticion->validated('name')]);
+            $rol->syncPermissions($cf3j_peticion->validated('permisos'));
         });
 
         Inertia::flash('success', "Rol {$rol->name} actualizado correctamente.");
@@ -129,13 +129,13 @@ class RolController extends Controller implements HasMiddleware
         return Permission::query()
             ->orderBy('name')
             ->pluck('name')
-            ->groupBy(fn (string $permiso) => str($permiso)->before('.')->value())
-            ->map(fn ($permisos, string $modulo) => [
-                'modulo' => $modulo,
-                'titulo' => str($modulo)->replace('_', ' ')->ucfirst()->value(),
-                'permisos' => $permisos->map(fn (string $permiso) => [
-                    'nombre' => $permiso,
-                    'accion' => str($permiso)->after('.')->replace('_', ' ')->ucfirst()->value(),
+            ->groupBy(fn (string $cf3j_permiso) => str($cf3j_permiso)->before('.')->value())
+            ->map(fn ($cf3j_permisos, string $cf3j_modulo) => [
+                'modulo' => $cf3j_modulo,
+                'titulo' => str($cf3j_modulo)->replace('_', ' ')->ucfirst()->value(),
+                'permisos' => $cf3j_permisos->map(fn (string $cf3j_permiso) => [
+                    'nombre' => $cf3j_permiso,
+                    'accion' => str($cf3j_permiso)->after('.')->replace('_', ' ')->ucfirst()->value(),
                 ])->values(),
             ])
             ->values()
@@ -143,9 +143,9 @@ class RolController extends Controller implements HasMiddleware
     }
 
     // El SUPER ADMINISTRADOR siempre tiene acceso total (Gate::before)
-    private function esProtegido(Role $rol): bool
+    private function esProtegido(Role $cf3j_rolRevisado): bool
     {
-        return $rol->name === Usuario::ROL_SUPER_ADMINISTRADOR;
+        return $cf3j_rolRevisado->name === Usuario::ROL_SUPER_ADMINISTRADOR;
     }
 
     private function rechazarProtegido(): RedirectResponse

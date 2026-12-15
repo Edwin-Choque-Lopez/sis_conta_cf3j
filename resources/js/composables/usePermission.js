@@ -6,17 +6,17 @@ import { usePage } from '@inertiajs/vue3';
 export const ROL_SUPER_ADMINISTRADOR = 'SUPER ADMINISTRADOR';
 
 export function usePermission() {
-    const page = usePage();
+    const cf3j_pagina = usePage();
 
     // Roles y permisos compartidos por HandleInertiaRequests
-    const roles = computed(() => page.props.auth?.user?.roles ?? []);
-    const permisos = computed(() => page.props.auth?.user?.permissions ?? []);
+    const cf3j_roles = computed(() => cf3j_pagina.props.auth?.user?.roles ?? []);
+    const cf3j_permisos = computed(() => cf3j_pagina.props.auth?.user?.permissions ?? []);
 
     // ¿Tiene el rol indicado?
-    const hasRole = (rol) => roles.value.includes(rol);
+    const hasRole = (cf3j_rol) => cf3j_roles.value.includes(cf3j_rol);
 
     // ¿Tiene el permiso? El súper administrador puede todo
-    const can = (permiso) => hasRole(ROL_SUPER_ADMINISTRADOR) || permisos.value.includes(permiso);
+    const can = (cf3j_permiso) => hasRole(ROL_SUPER_ADMINISTRADOR) || cf3j_permisos.value.includes(cf3j_permiso);
 
-    return { roles, permisos, hasRole, can };
+    return { roles: cf3j_roles, permisos: cf3j_permisos, hasRole, can };
 }

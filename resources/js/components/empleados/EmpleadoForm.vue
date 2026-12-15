@@ -3,18 +3,18 @@
 import { IdCard } from 'lucide-vue-next';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
-const props = defineProps({
+const cf3j_props = defineProps({
     form: { type: Object, required: true },
 });
 
 // Quita todo lo que no sea letra o espacio mientras se escribe
-const soloLetras = (campo) => {
-    props.form[campo] = props.form[campo].replace(/[^\p{L}\s]/gu, '').replace(/\s{2,}/g, ' ');
+const soloLetras = (cf3j_campo) => {
+    cf3j_props.form[cf3j_campo] = cf3j_props.form[cf3j_campo].replace(/[^\p{L}\s]/gu, '').replace(/\s{2,}/g, ' ');
 };
 
 // CI: solo dígitos, un guion y el complemento en mayúsculas
 const limpiarCi = () => {
-    props.form.ci = props.form.ci.toUpperCase().replace(/[^0-9A-Z-]/g, '');
+    cf3j_props.form.ci = cf3j_props.form.ci.toUpperCase().replace(/[^0-9A-Z-]/g, '');
 };
 </script>
 

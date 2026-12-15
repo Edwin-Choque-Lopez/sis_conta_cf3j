@@ -71,20 +71,20 @@ class Usuario extends Authenticatable
         }
 
         // Otros súper administradores con cuenta y empleado activos
-        $otros = static::role(self::ROL_SUPER_ADMINISTRADOR)
+        $cf3j_otrosSuperAdministradores = static::role(self::ROL_SUPER_ADMINISTRADOR)
             ->whereKeyNot($this->id)
             ->where('estado', true)
-            ->whereHas('empleado', fn ($query) => $query->where('estado', true))
+            ->whereHas('empleado', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
             ->count();
 
-        return $otros === 0;
+        return $cf3j_otrosSuperAdministradores === 0;
     }
 
     // ¿Puede dar este rol a alguien? Nadie otorga permisos que no tiene (evita la escalada de privilegios)
-    public function puedeAsignarRol(Role $rol): bool
+    public function puedeAsignarRol(Role $cf3j_rol): bool
     {
         // El rol SUPER ADMINISTRADOR es único: nadie lo asigna, ni siquiera el propio súper administrador
-        if ($rol->name === self::ROL_SUPER_ADMINISTRADOR) {
+        if ($cf3j_rol->name === self::ROL_SUPER_ADMINISTRADOR) {
             return false;
         }
 
@@ -92,23 +92,23 @@ class Usuario extends Authenticatable
             return true;
         }
 
-        return $this->tieneTodosLosPermisos($rol->permissions->pluck('name'));
+        return $this->tieneTodosLosPermisos($cf3j_rol->permissions->pluck('name'));
     }
 
     // ¿Puede editar, desactivar o cambiar la contraseña de otro usuario? Solo si este no tiene más permisos
-    public function puedeAdministrar(Usuario $otro): bool
+    public function puedeAdministrar(Usuario $cf3j_otroUsuario): bool
     {
         if ($this->esSuperAdministrador()) {
             return true;
         }
 
-        return ! $otro->esSuperAdministrador()
-            && $this->tieneTodosLosPermisos($otro->getAllPermissions()->pluck('name'));
+        return ! $cf3j_otroUsuario->esSuperAdministrador()
+            && $this->tieneTodosLosPermisos($cf3j_otroUsuario->getAllPermissions()->pluck('name'));
     }
 
     // ¿Tiene todos los permisos de la lista?
-    public function tieneTodosLosPermisos(iterable $permisos): bool
+    public function tieneTodosLosPermisos(iterable $cf3j_permisosRequeridos): bool
     {
-        return collect($permisos)->diff($this->getAllPermissions()->pluck('name'))->isEmpty();
+        return collect($cf3j_permisosRequeridos)->diff($this->getAllPermissions()->pluck('name'))->isEmpty();
     }
 }
