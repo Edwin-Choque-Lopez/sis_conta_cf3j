@@ -75,7 +75,77 @@ test('el formulario de creación muestra el código que se asignará', function 
         ->assertInertia(fn (Assert $page) => $page
             ->component('cuentas/Create')
             ->where('codigo', '1010101004')
+            ->where('correlativoSugerido', '004')
+            ->where('digitos', 3)
+            ->where('ocupados.0.correlativo', '001')
             ->where('nivel', 5));
+});
+
+test('el correlativo sugerido se puede cambiar por otro libre con los dígitos exactos', function () {
+    $padre = cuenta('1010101');
+    $datos = fn (string $correlativo) => ['cuenta_padre_id' => $padre->id, 'nombre_cuenta' => 'CAJA AUXILIAR', 'correlativo' => $correlativo];
+
+    // Dígitos exactos del nivel (3 en el nivel 5) y distinto de cero
+    foreach (['7', '0007', '0a7', '000'] as $invalido) {
+        $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $datos($invalido))->assertSessionHasErrors('correlativo');
+    }
+
+    $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $datos('007'))->assertSessionHasNoErrors();
+    expect(Cuenta::where('codigo_cuenta', '1010101007')->value('nombre_cuenta'))->toBe('CAJA AUXILIAR');
+
+    // Vacío: se usa el sugerido (el primer hueco libre)
+    $this->actingAs($this->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $padre->id, 'nombre_cuenta' => 'OTRA CAJA', 'correlativo' => ''])
+        ->assertSessionHasNoErrors();
+    expect(Cuenta::where('codigo_cuenta', '1010101004')->value('nombre_cuenta'))->toBe('OTRA CAJA');
+});
+
+test('no se acepta un código en uso ni el de una cuenta desactivada', function () {
+    $padre = cuenta('1010101');
+    $activa = cuenta('1010101001');
+    $inactiva = cuenta('1010101002');
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', $inactiva));
+
+    $this->actingAs($this->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $padre->id, 'nombre_cuenta' => 'NUEVA', 'correlativo' => '001'])
+        ->assertSessionHasErrors(['correlativo' => "El código 1010101001 ya lo usa la cuenta {$activa->nombre_cuenta}."]);
+
+    $this->actingAs($this->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $padre->id, 'nombre_cuenta' => 'NUEVA', 'correlativo' => '002'])
+        ->assertSessionHasErrors(['correlativo' => "El código 1010101002 pertenece a la cuenta desactivada {$inactiva->nombre_cuenta}; puede reactivarla en lugar de crear otra."]);
+
+    expect(Cuenta::where('nombre_cuenta', 'NUEVA')->exists())->toBeFalse();
+});
+
+test('al editar se cambia el código solo en cuentas sin subcuentas ni movimientos', function () {
+    $hoja = cuenta('1010101003');
+
+    $this->actingAs($this->admin)->get(route('plan_cuentas.edit', $hoja))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('puedeCambiarCodigo', true)
+            ->where('cuenta.correlativo', '003')
+            ->missing('ocupados.2'));
+
+    // Repetir el de una hermana no se permite; uno libre sí, y conservar el propio tampoco da error
+    $this->actingAs($this->admin)
+        ->put(route('plan_cuentas.update', $hoja), ['nombre_cuenta' => $hoja->nombre_cuenta, 'correlativo' => '001'])
+        ->assertSessionHasErrors('correlativo');
+    $this->actingAs($this->admin)
+        ->put(route('plan_cuentas.update', $hoja), ['nombre_cuenta' => $hoja->nombre_cuenta, 'correlativo' => '003'])
+        ->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)
+        ->put(route('plan_cuentas.update', $hoja), ['nombre_cuenta' => $hoja->nombre_cuenta, 'correlativo' => '009'])
+        ->assertSessionHasNoErrors();
+    expect($hoja->fresh()->codigo_cuenta)->toBe('1010101009');
+
+    // Una cuenta con subcuentas conserva su código
+    $agrupadora = cuenta('1010101');
+    $this->actingAs($this->admin)->get(route('plan_cuentas.edit', $agrupadora))
+        ->assertInertia(fn (Assert $page) => $page->where('puedeCambiarCodigo', false));
+    $this->actingAs($this->admin)
+        ->put(route('plan_cuentas.update', $agrupadora), ['nombre_cuenta' => $agrupadora->nombre_cuenta, 'correlativo' => '09'])
+        ->assertSessionHasErrors(['correlativo' => 'El código solo se puede cambiar en una cuenta sin subcuentas ni movimientos.']);
+    expect($agrupadora->fresh()->codigo_cuenta)->toBe('1010101');
 });
 
 test('crear una subcuenta genera el código y el padre deja de aceptar movimiento', function () {

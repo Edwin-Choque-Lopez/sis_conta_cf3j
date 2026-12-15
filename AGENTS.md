@@ -40,7 +40,11 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   (no se crean, editan, desactivan ni eliminan): ACTIVO, PASIVO, PATRIMONIO, INGRESOS, EGRESOS.
 - El código lo genera el sistema: código del padre + el correlativo libre más bajo (`Cuenta::DIGITOS_POR_NIVEL`:
   1, +2, +2, +2, +3, +3, +3), así que reutiliza los códigos de cuentas eliminadas y los huecos del plan inicial; una
-  cuenta desactivada conserva el suyo. Código, nivel y padre no se editan. `store` bloquea al padre con `lockForUpdate()`.
+  cuenta desactivada conserva el suyo. Ese código es una **sugerencia**: el usuario puede cambiar el correlativo (dígitos
+  exactos del nivel, distinto de cero) al crear y, si la cuenta no tiene subcuentas ni movimientos
+  (`Cuenta::puedeCambiarCodigo()`), al editar. `Concerns\ValidaCorrelativo` y `Cuenta::errorCodigoOcupado()` rechazan un
+  código en uso o de una cuenta desactivada; en Vue, `CampoCodigoCuenta` avisa al escribir. Nivel y padre no se editan.
+  `store` (y `update` si cambia el código) bloquea al padre con `lockForUpdate()` y vuelve a revisar el código.
 - Solo las hojas aceptan movimiento (`acepta_movimiento` lo mantiene el controlador).
 - Se elimina solo sin subcuentas ni movimientos (comprobantes); si no, se desactiva (en cascada). Para activar, el padre
   debe estar activo.

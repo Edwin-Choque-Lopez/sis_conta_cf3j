@@ -1,20 +1,28 @@
 <script setup>
-// Editar una cuenta (CuentaController@edit / @update): código, nivel y padre no cambian
+// Editar una cuenta (CuentaController@edit / @update): nivel y padre no cambian; el correlativo solo en cuentas sin subcuentas ni movimientos
 import { Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CuentaForm from '@/components/cuentas/CuentaForm.vue';
+import CampoCodigoCuenta from '@/components/cuentas/CampoCodigoCuenta.vue';
 
 const props = defineProps({
     cuenta: { type: Object, required: true },
     padre: { type: Object, default: null },
+    puedeCambiarCodigo: { type: Boolean, default: false },
+    ocupados: { type: Array, default: () => [] }, // correlativos de las cuentas hermanas
 });
 
 const form = useForm({
+    correlativo: props.cuenta.correlativo,
     nombre_cuenta: props.cuenta.nombre_cuenta,
     descripcion_uso: props.cuenta.descripcion_uso ?? '',
 });
 
-const guardar = () => form.put(route('plan_cuentas.update', props.cuenta.id));
+// El correlativo solo se envía si la cuenta permite cambiar su código
+const guardar = () =>
+    form
+        .transform(({ correlativo, ...datos }) => (props.puedeCambiarCodigo ? { ...datos, correlativo } : datos))
+        .put(route('plan_cuentas.update', props.cuenta.id));
 </script>
 
 <template>
@@ -28,9 +36,20 @@ const guardar = () => form.put(route('plan_cuentas.update', props.cuenta.id));
                             <span class="font-mono">{{ padre.codigo_cuenta }}</span> — {{ padre.nombre_cuenta }}
                         </p>
                     </div>
-                    <div>
+                    <div v-if="puedeCambiarCodigo && padre" class="sm:col-span-3">
+                        <CampoCodigoCuenta
+                            :form="form"
+                            :prefijo="padre.codigo_cuenta"
+                            :digitos="cuenta.correlativo.length"
+                            :sugerido="cuenta.correlativo"
+                            :ocupados="ocupados"
+                            editando
+                        />
+                    </div>
+                    <div v-else>
                         <p class="text-sm text-base-content/60">Código</p>
                         <p class="font-mono font-medium">{{ cuenta.codigo_cuenta }}</p>
+                        <p v-if="padre" class="text-xs text-base-content/60">Fijo: la cuenta tiene subcuentas o movimientos</p>
                     </div>
                     <div>
                         <p class="text-sm text-base-content/60">Nivel</p>

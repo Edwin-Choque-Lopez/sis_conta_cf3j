@@ -80,21 +80,39 @@ class CuentaController extends Controller implements HasMiddleware
             return to_route('plan_cuentas.index');
         }
 
+        $codigo = $padre->siguienteCodigoHijo();
+
         return Inertia::render('cuentas/Create', [
             'padre' => $padre->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel', 'acepta_movimiento'),
-            'codigo' => $padre->siguienteCodigoHijo(),
+            'codigo' => $codigo,
             'nivel' => $padre->nivel + 1,
+            // Sugerencia que el usuario puede cambiar, y los correlativos ya usados para avisar al escribir
+            'correlativoSugerido' => $codigo ? substr($codigo, strlen($padre->codigo_cuenta)) : '',
+            'digitos' => Cuenta::DIGITOS_POR_NIVEL[$padre->nivel + 1],
+            'ocupados' => $this->correlativosOcupados($padre),
         ]);
     }
 
     public function store(StoreCuentaRequest $request): RedirectResponse
     {
         $cuenta = DB::transaction(function () use ($request) {
-            // Bloquea al padre para que dos usuarios no generen el mismo código a la vez
+            // Bloquea al padre para que dos usuarios no generen ni elijan el mismo código a la vez
             $padre = Cuenta::lockForUpdate()->findOrFail($request->integer('cuenta_padre_id'));
 
+            // El correlativo escrito por el usuario o, si lo dejó vacío, el sugerido
+            $correlativo = $request->validated('correlativo');
+            $codigo = filled($correlativo) ? $padre->codigo_cuenta.$correlativo : $padre->siguienteCodigoHijo();
+
+            // Se vuelve a revisar dentro del bloqueo por si otro usuario lo tomó mientras tanto
+            if ($codigo === null) {
+                return 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.';
+            }
+            if ($error = Cuenta::errorCodigoOcupado($codigo)) {
+                return $error;
+            }
+
             $cuenta = Cuenta::create([
-                'codigo_cuenta' => $padre->siguienteCodigoHijo(),
+                'codigo_cuenta' => $codigo,
                 'nombre_cuenta' => $request->validated('nombre_cuenta'),
                 'descripcion_uso' => $request->validated('descripcion_uso'),
                 'nivel' => $padre->nivel + 1,
@@ -109,6 +127,10 @@ class CuentaController extends Controller implements HasMiddleware
             return $cuenta;
         });
 
+        if (is_string($cuenta)) {
+            return back()->withErrors(['correlativo' => $cuenta]);
+        }
+
         Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} creada correctamente.");
 
         return to_route('plan_cuentas.index');
@@ -120,9 +142,17 @@ class CuentaController extends Controller implements HasMiddleware
             return $this->cuentaBloqueada();
         }
 
+        $puedeCambiarCodigo = $cuenta->puedeCambiarCodigo();
+
         return Inertia::render('cuentas/Edit', [
-            'cuenta' => $cuenta->only('id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'acepta_movimiento', 'estado'),
+            'cuenta' => [
+                ...$cuenta->only('id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'acepta_movimiento', 'estado'),
+                'correlativo' => $cuenta->correlativo(),
+            ],
             'padre' => $cuenta->padre?->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel'),
+            // El correlativo solo se edita en cuentas sin subcuentas ni movimientos
+            'puedeCambiarCodigo' => $puedeCambiarCodigo,
+            'ocupados' => $puedeCambiarCodigo ? $this->correlativosOcupados($cuenta->padre, $cuenta) : [],
         ]);
     }
 
@@ -132,7 +162,37 @@ class CuentaController extends Controller implements HasMiddleware
             return $this->cuentaBloqueada();
         }
 
-        $cuenta->update($request->validated());
+        $correlativo = $request->validated('correlativo');
+        $cambiaCodigo = filled($correlativo) && $correlativo !== $cuenta->correlativo();
+
+        $error = DB::transaction(function () use ($request, $cuenta, $correlativo, $cambiaCodigo) {
+            $datos = $request->safe()->only(['nombre_cuenta', 'descripcion_uso']);
+
+            if ($cambiaCodigo) {
+                // Mismo orden de bloqueo que store y destroy: padre y luego la cuenta
+                $padre = Cuenta::lockForUpdate()->findOrFail($cuenta->cuenta_padre_id);
+                Cuenta::lockForUpdate()->findOrFail($cuenta->id);
+
+                if (! $cuenta->puedeCambiarCodigo()) {
+                    return 'El código solo se puede cambiar en una cuenta sin subcuentas ni movimientos.';
+                }
+
+                $codigo = $padre->codigo_cuenta.$correlativo;
+                if ($error = Cuenta::errorCodigoOcupado($codigo, $cuenta->id)) {
+                    return $error;
+                }
+
+                $datos['codigo_cuenta'] = $codigo;
+            }
+
+            $cuenta->update($datos);
+
+            return null;
+        });
+
+        if ($error) {
+            return back()->withErrors(['correlativo' => $error]);
+        }
 
         Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} actualizada correctamente.");
 
@@ -206,6 +266,22 @@ class CuentaController extends Controller implements HasMiddleware
         Inertia::flash('success', "Cuenta {$cuenta->codigo_cuenta} eliminada. Su código queda libre para una nueva subcuenta.");
 
         return back();
+    }
+
+    // Correlativos de las subcuentas de $padre (menos $actual) para avisar en el formulario si se repite uno
+    private function correlativosOcupados(Cuenta $padre, ?Cuenta $actual = null): array
+    {
+        return $padre->hijas()
+            ->when($actual, fn ($query) => $query->whereKeyNot($actual->id))
+            ->orderBy('codigo_cuenta')
+            ->get(['codigo_cuenta', 'nombre_cuenta', 'estado', 'nivel'])
+            ->map(fn (Cuenta $hija) => [
+                'correlativo' => $hija->correlativo(),
+                'codigo' => $hija->codigo_cuenta,
+                'nombre' => $hija->nombre_cuenta,
+                'estado' => $hija->estado,
+            ])
+            ->all();
     }
 
     private function cuentaBloqueada(): RedirectResponse

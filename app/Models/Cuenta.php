@@ -78,6 +78,33 @@ class Cuenta extends Model
         return null;
     }
 
+    // Correlativo de la cuenta: los últimos dígitos de su código, según su nivel (1010101004 → 004)
+    public function correlativo(): string
+    {
+        return substr($this->codigo_cuenta, -self::DIGITOS_POR_NIVEL[$this->nivel]);
+    }
+
+    // El código solo se cambia en cuentas sin subcuentas ni movimientos (nunca en las de nivel 1)
+    public function puedeCambiarCodigo(): bool
+    {
+        return ! $this->esBloqueada() && ! $this->hijas()->exists() && ! $this->tieneMovimientos();
+    }
+
+    // Mensaje si el código ya pertenece a otra cuenta, activa o desactivada; null si está libre
+    public static function errorCodigoOcupado(string $codigo, ?int $ignorarId = null): ?string
+    {
+        $ocupada = static::query()
+            ->where('codigo_cuenta', $codigo)
+            ->when($ignorarId, fn ($query) => $query->whereKeyNot($ignorarId))
+            ->first();
+
+        return match (true) {
+            $ocupada === null => null,
+            $ocupada->estado => "El código {$codigo} ya lo usa la cuenta {$ocupada->nombre_cuenta}.",
+            default => "El código {$codigo} pertenece a la cuenta desactivada {$ocupada->nombre_cuenta}; puede reactivarla en lugar de crear otra.",
+        };
+    }
+
     // Ids de todas las subcuentas, a cualquier profundidad
     public function idsDescendientes(): array
     {

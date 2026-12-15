@@ -3,13 +3,15 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizaTextos;
+use App\Http\Requests\Concerns\ValidaCorrelativo;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
-// Validación al editar una cuenta: solo cambian el nombre y la descripción (código, nivel y padre son fijos)
+// Validación al editar una cuenta: nombre, descripción y, si no tiene subcuentas ni movimientos, el correlativo del código
 class UpdateCuentaRequest extends FormRequest
 {
-    use NormalizaTextos;
+    use NormalizaTextos, ValidaCorrelativo;
 
     // El permiso ya lo valida el middleware del controlador
     public function authorize(): bool
@@ -36,6 +38,31 @@ class UpdateCuentaRequest extends FormRequest
             'nombre_cuenta' => ['required', 'string', 'max:'.StoreCuentaRequest::MAX_NOMBRE, 'regex:'.self::NOMBRE_GENERAL,
                 Rule::unique('plan_cuentas', 'nombre_cuenta')->where('cuenta_padre_id', $cuenta?->cuenta_padre_id)->ignore($cuenta)],
             'descripcion_uso' => ['nullable', 'string', 'max:'.StoreCuentaRequest::MAX_DESCRIPCION, 'regex:'.self::TEXTO_DESCRIPTIVO],
+            // Vacío o igual al actual: el código no cambia
+            'correlativo' => ['nullable', 'string'],
+        ];
+    }
+
+    // El correlativo solo cambia en cuentas sin subcuentas ni movimientos y sin repetir otro código
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                $cuenta = $this->route('cuenta');
+                $correlativo = $this->input('correlativo');
+
+                if (! $cuenta || $correlativo === null || $correlativo === '' || $correlativo === $cuenta->correlativo()) {
+                    return;
+                }
+
+                if (! $cuenta->puedeCambiarCodigo()) {
+                    $validator->errors()->add('correlativo', 'El código solo se puede cambiar en una cuenta sin subcuentas ni movimientos.');
+
+                    return;
+                }
+
+                $this->validarCorrelativo($validator, $cuenta->padre, $cuenta);
+            },
         ];
     }
 
@@ -54,6 +81,7 @@ class UpdateCuentaRequest extends FormRequest
         return [
             'nombre_cuenta' => 'nombre de la cuenta',
             'descripcion_uso' => 'descripción de uso',
+            'correlativo' => 'correlativo',
         ];
     }
 }

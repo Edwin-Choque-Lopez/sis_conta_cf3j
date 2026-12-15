@@ -1,18 +1,23 @@
 <script setup>
-// Crear una subcuenta (CuentaController@create / @store): el código y el nivel los asigna el sistema
+// Crear una subcuenta (CuentaController@create / @store): el código se sugiere y se puede cambiar su correlativo; el nivel lo asigna el sistema
 import { Link, useForm } from '@inertiajs/vue3';
 import { TriangleAlert } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CuentaForm from '@/components/cuentas/CuentaForm.vue';
+import CampoCodigoCuenta from '@/components/cuentas/CampoCodigoCuenta.vue';
 
 const props = defineProps({
     padre: { type: Object, required: true },
-    codigo: { type: String, required: true },
+    codigo: { type: String, required: true }, // código sugerido completo
     nivel: { type: Number, required: true },
+    correlativoSugerido: { type: String, required: true },
+    digitos: { type: Number, required: true },
+    ocupados: { type: Array, default: () => [] }, // correlativos de las subcuentas que ya existen
 });
 
 const form = useForm({
     cuenta_padre_id: props.padre.id,
+    correlativo: props.correlativoSugerido,
     nombre_cuenta: '',
     descripcion_uso: '',
 });
@@ -31,9 +36,14 @@ const guardar = () => form.post(route('plan_cuentas.store'));
                             <span class="font-mono">{{ padre.codigo_cuenta }}</span> — {{ padre.nombre_cuenta }}
                         </p>
                     </div>
-                    <div>
-                        <p class="text-sm text-base-content/60">Código asignado</p>
-                        <p class="font-mono font-medium">{{ codigo }}</p>
+                    <div class="sm:col-span-2">
+                        <CampoCodigoCuenta
+                            :form="form"
+                            :prefijo="padre.codigo_cuenta"
+                            :digitos="digitos"
+                            :sugerido="correlativoSugerido"
+                            :ocupados="ocupados"
+                        />
                     </div>
                     <div>
                         <p class="text-sm text-base-content/60">Nivel</p>

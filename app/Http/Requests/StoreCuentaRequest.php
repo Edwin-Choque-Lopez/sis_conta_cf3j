@@ -3,15 +3,16 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizaTextos;
+use App\Http\Requests\Concerns\ValidaCorrelativo;
 use App\Models\Cuenta;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-// Validación al crear una subcuenta (el código, el nivel y acepta_movimiento los calcula el sistema)
+// Validación al crear una subcuenta (el código se sugiere y se puede cambiar el correlativo; nivel y acepta_movimiento los calcula el sistema)
 class StoreCuentaRequest extends FormRequest
 {
-    use NormalizaTextos;
+    use NormalizaTextos, ValidaCorrelativo;
 
     // Largo máximo del nombre de la cuenta
     public const MAX_NOMBRE = 100;
@@ -43,6 +44,8 @@ class StoreCuentaRequest extends FormRequest
             'nombre_cuenta' => ['required', 'string', 'max:'.self::MAX_NOMBRE, 'regex:'.self::NOMBRE_GENERAL,
                 Rule::unique('plan_cuentas', 'nombre_cuenta')->where('cuenta_padre_id', $this->integer('cuenta_padre_id'))],
             'descripcion_uso' => ['nullable', 'string', 'max:'.self::MAX_DESCRIPCION, 'regex:'.self::TEXTO_DESCRIPTIVO],
+            // Vacío: se usa el correlativo sugerido (Cuenta::siguienteCodigoHijo)
+            'correlativo' => ['nullable', 'string'],
         ];
     }
 
@@ -77,7 +80,11 @@ class StoreCuentaRequest extends FormRequest
 
                 if ($error) {
                     $validator->errors()->add('cuenta_padre_id', $error);
+
+                    return;
                 }
+
+                $this->validarCorrelativo($validator, $padre);
             },
         ];
     }
@@ -88,6 +95,7 @@ class StoreCuentaRequest extends FormRequest
             'cuenta_padre_id' => 'cuenta padre',
             'nombre_cuenta' => 'nombre de la cuenta',
             'descripcion_uso' => 'descripción de uso',
+            'correlativo' => 'correlativo',
         ];
     }
 }
