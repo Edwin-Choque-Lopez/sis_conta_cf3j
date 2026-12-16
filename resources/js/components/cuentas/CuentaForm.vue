@@ -16,9 +16,9 @@ const limpiarNombre = () => {
     cf3j_props.form.nombre_cuenta = cf3j_props.form.nombre_cuenta.toUpperCase().replace(/[^\p{L}\p{N}\s.,\-()"/&]/gu, '');
 };
 
-// Descripción: letras, números, espacios y signos de escritura . , ; : - ( ) " ' / & % ¿ ? ¡ !
+// Descripción: letras, números, espacios y signos de escritura . , ; : - ( ) " ' / & % ¡ ! (sin ¿ ?)
 const limpiarDescripcion = () => {
-    cf3j_props.form.descripcion_uso = (cf3j_props.form.descripcion_uso ?? '').replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¿?¡!]/gu, '');
+    cf3j_props.form.descripcion_uso = (cf3j_props.form.descripcion_uso ?? '').replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¡!]/gu, '');
 };
 </script>
 

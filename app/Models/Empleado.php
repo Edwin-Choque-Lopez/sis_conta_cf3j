@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 // Empleado del Campo Ferial (puede tener una cuenta de acceso en la tabla usuarios)
@@ -30,6 +31,12 @@ class Empleado extends Model
     public function usuario(): HasOne
     {
         return $this->hasOne(Usuario::class);
+    }
+
+    // Comprobantes emitidos a nombre del empleado
+    public function comprobantes(): HasMany
+    {
+        return $this->hasMany(Comprobante::class);
     }
 
     // Nombres y apellidos juntos

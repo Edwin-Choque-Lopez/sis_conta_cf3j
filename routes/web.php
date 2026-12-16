@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmpleadoController;
@@ -32,6 +33,13 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/plan-cuentas/exportar/{formato}', [CuentaController::class, 'exportar'])
         ->whereIn('formato', ['csv', 'xlsx', 'pdf'])
         ->name('plan_cuentas.exportar');
+
+    // Comprobantes contables de la gestión en curso (no se eliminan, se anulan)
+    Route::resource('comprobantes', ComprobanteController::class)->except('destroy');
+    Route::patch('/comprobantes/{comprobante}/anular', [ComprobanteController::class, 'anular'])
+        ->name('comprobantes.anular');
+    Route::get('/comprobantes/{comprobante}/pdf', [ComprobanteController::class, 'pdf'])
+        ->name('comprobantes.pdf');
 
     // Entidades: personas o empresas (no se eliminan, se desactivan)
     Route::resource('entidades', EntidadController::class)

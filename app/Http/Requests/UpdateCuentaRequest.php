@@ -71,7 +71,7 @@ class UpdateCuentaRequest extends FormRequest
     {
         return [
             'nombre_cuenta.regex' => 'El nombre solo puede contener letras, números, espacios y los signos . , - ( ) " / &',
-            'descripcion_uso.regex' => 'La descripción solo puede contener letras, números, espacios y los signos . , ; : - ( ) " \' / & % ¿ ? ¡ !',
+            'descripcion_uso.regex' => 'La descripción solo puede contener letras, números, espacios y los signos '.self::SIGNOS_DESCRIPTIVOS,
             'nombre_cuenta.unique' => 'Ya existe otra cuenta con este nombre en la misma cuenta padre.',
         ];
     }

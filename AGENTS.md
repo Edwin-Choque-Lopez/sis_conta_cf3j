@@ -18,7 +18,8 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Empleados | Listo (con ficha `empleados.show`) | `empleados.*` | `EmpleadoController` | `empleados.ver/crear/editar/desactivar` |
 | Usuarios | Listo (con ficha `usuarios.show`) | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
 | Roles | Listo | `roles.*` | `RolController` | Ninguno: solo el SUPER ADMINISTRADOR (middleware `role:`) |
-| Comprobantes, reportes, activos fijos, depreciación, cotizaciones, tipos de documento, documentos (de entidad, generales, archivos), auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
+| Comprobantes | Listo (sin subir escaneado) | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/editar/anular/imprimir` |
+| Reportes, activos fijos, depreciación, cotizaciones, tipos de documento, documentos (de entidad, generales, archivos), auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 ### Documentación fuera del repositorio (carpeta padre `../`)
 
@@ -56,7 +57,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   `CuentaForm` en modo `soloLectura` y sus subcuentas directas.
 - El nombre se guarda en mayúsculas, sin espacios sobrantes y no se repite entre cuentas hermanas. Máximo 100 caracteres
   (`StoreCuentaRequest::MAX_NOMBRE`) con `NOMBRE_GENERAL`; la descripción, máximo 250 (`MAX_DESCRIPCION`) con
-  `NormalizaTextos::TEXTO_DESCRIPTIVO` (letras, números, espacios y `. , ; : - ( ) " ' / & % ¿ ? ¡ !`). `CuentaForm` filtra en vivo.
+  `NormalizaTextos::TEXTO_DESCRIPTIVO` (letras, números, espacios y `. , ; : - ( ) " ' / & % ¡ !`; **sin** `¿ ?`, la lista para
+  los mensajes está en `SIGNOS_DESCRIPTIVOS`). `CuentaForm` filtra en vivo.
 - Se exporta en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador` (permiso
   `plan_cuentas.exportar`) y `?alcance=activas|inactivas|todas` (`ALCANCES`; sin él, todas). Las desactivadas salen
   con sus cuentas padre activas en cursiva para ver la jerarquía. En Vue, `BotonExportar` con la prop `alcances`
@@ -64,7 +66,49 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   Los textos se exportan como texto (en CSV, con `'` delante de `= + - @`) para que Excel no los ejecute como fórmula.
 - Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`, 459 cuentas). El seeder
   carga el plan **una sola vez**: si ya hay cuentas no hace nada (no pisa códigos ni nombres editados).
-- `Cuenta::tieneMovimientos()` devuelve `false`: está pendiente de conectar con `detalle_comprobantes`.
+- `Cuenta::tieneMovimientos()` consulta `detalle_comprobantes` (vigentes o anulados): una cuenta usada no se elimina, no
+  cambia de código ni recibe subcuentas.
+
+### Reglas de comprobantes
+- `comprobantes` (cabecera) y `detalle_comprobantes` (líneas, relación muchos a muchos con `plan_cuentas`). Tipos en
+  `Comprobante::TIPOS`: `INGRESO`, `EGRESO`, `TRASPASO`; monedas `BOB`/`USD`; `tipo_cambio` queda **nulo** hasta tener la API.
+- **Dinero sin float:** `debe`/`haber` son `decimal(15,2)` con cast `decimal:2` (texto). Toda suma o comparación usa
+  centavos enteros: `App\Support\Montos` en PHP (`aCentavos`, `desdeCentavos`, `mostrar`, `literal`) y
+  `resources/js/utils/montos.js` en Vue (BigInt).
+- Número: correlativo **por tipo y gestión** (cada año empieza en 1). Se muestra como **Nro. Doc.**
+  `[código del tipo]-[correlativo de 7 dígitos]` (`Comprobante::CODIGOS_TIPO`: 1 ingreso, 2 egreso, 3 traspaso; el ingreso 1
+  es `1-0000001`) con `numeroFormateado()` / `formatearNumero()`; el índice también lo busca así (`leerNumero()`).
+  El formulario de registro muestra el Nro. Doc. previsto en la franja del tipo.
+  Lo asigna `store` dentro de la transacción; el índice único (`tipo_comprobante`, `gestion`, `numero_correlativo`) y
+  `retry` evitan duplicados si dos personas guardan a la vez. Un anulado conserva su número.
+- Fecha: del día 1 del mes en curso hasta hoy (nada futuro). Editar y anular solo mientras el sistema siga en el mes de
+  la fecha (`esModificable()`); después queda de solo lectura. La zona horaria (`APP_TIMEZONE`, por defecto
+  `America/La_Paz`) define qué es "hoy".
+- Al registrar, **primero se elige el tipo** (`SelectorTipo`: tres tarjetas; el formulario no aparece hasta elegirlo). El
+  formulario muestra el tipo en una franja de color (`components/comprobantes/tiposComprobante.js`) y permite «Cambiar
+  tipo» (con confirmación) hasta guardar.
+- N° de cheque opcional, pero solo dígitos, de 1 a 7 (`StoreComprobanteRequest::NUMERO_CHEQUE`, `Comprobante::MAX_CHEQUE`);
+  la columna sigue siendo `varchar(50)`.
+- El destinatario es **una entidad o un empleado activo** (`entidad_id` o `empleado_id`, nunca ambos). Al editar no se
+  cambian el tipo, el número ni el destinatario (`UpdateComprobanteRequest::CAMPOS_FIJOS` los quita de las reglas).
+- Líneas: mínimo 2, máximo 100; cada una con un solo monto > 0 (debe **o** haber), al menos una al debe y otra al haber,
+  y totales iguales (`StoreComprobanteRequest::after()`). Solo cuentas activas con `acepta_movimiento`; la misma cuenta
+  puede repetirse. Glosa general obligatoria y glosa de línea opcional; escritas, ambas van de 15 a 250 caracteres
+  (`Comprobante::MIN_GLOSA` / `MAX_GLOSA`, `TEXTO_DESCRIPTIVO`). Al editar se reemplazan todas las líneas.
+- Las líneas se capturan en **una sola línea fija** (`LineaCaptura`: cuenta, glosa, debe, haber; Enter o «Agregar») que las
+  pasa a una tabla de solo lectura debajo; «Editar» la vuelve a cargar en la línea fija y «Quitar» la elimina. Los totales
+  están junto a la línea fija. Guardar se deshabilita si no cuadra o si queda una línea escrita sin agregar (`pendiente`).
+- No se eliminan: se **anulan** (`comprobantes.anular`) con motivo obligatorio de 15 a 250 caracteres; se guarda quién y cuándo.
+- Solo se ve la **gestión en curso**: el índice filtra por `gestion = año actual` y la ficha, el PDF, la edición y la
+  anulación de otros años redirigen con `ComprobanteController::ERROR_OTRA_GESTION`.
+- PDF (`App\Exports\ComprobantePdf`, vista `pdf/comprobante`): sigue el diseño de la empresa (`../Comprovante.md`): logo,
+  datos de la empresa, «Página N», Fecha, Nro. Doc., T.C., Razón Social, Cheque N°, Glosa, líneas con Debe/Haber en `Bs.` o
+  `$us` (`Comprobante::SIMBOLOS_MONEDA`), totales, «Son:», firmas CONTADOR y GERENTE y Firma/Nombre/C.I. de quien recibe;
+  carta vertical y marca de agua ANULADO; se abre en el navegador (`stream`). Al guardar, `store`/`update` redirigen a la ficha con `?imprimir=1` y la
+  ficha lo abre en otra pestaña. El botón **Subir escaneado** (permiso `archivos.subir`) está deshabilitado hasta que
+  exista el módulo de archivos.
+- En Vue, `SelectorCuenta` (con `CampoAutocompletar`, resaltado claro para que se lea la ruta) sugiere cuentas de
+  movimiento por código o nombre y muestra su ruta y descripción; `ComprobanteForm` deshabilita Guardar mientras no cuadre.
 
 ### Reglas de empleados, usuarios y roles
 - `empleados` (personal) y `usuarios` (cuenta de acceso: `empleado_id` único, `email`, `password_hash`,
@@ -164,14 +208,15 @@ app/Http/Requests/             Form Requests de validación (Store*/Update*; Upd
 app/Http/Requests/Concerns/NormalizaTextos.php  Limpieza de textos y regex comunes (SOLO_LETRAS, CI, NOMBRE_GENERAL)
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
-app/Models/                    Cuenta, Empleado, Entidad, Usuario (Spatie aporta Role y Permission)
+app/Models/                    Comprobante, DetalleComprobante, Cuenta, Empleado, Entidad, Usuario (Spatie aporta Role y Permission)
+app/Support/Montos.php         Dinero en centavos enteros y total en letras
 app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo
 bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie y `activo`
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
 config/auth.php                Proveedor de usuarios → App\Models\Usuario
 routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades)
+database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle)
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            EmpleadoFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
@@ -184,8 +229,9 @@ resources/js/pages/            Páginas (lo que renderiza Inertia::render) — s
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
-resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, EmpleadoForm, RolForm, ModalRestablecerPassword)
+resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, EmpleadoForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular)
 resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion
+resources/js/utils/montos.js   Montos en centavos (BigInt) para sumar sin float
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
 tests/Feature/                 Pruebas Pest (una por módulo)
 .github/workflows/tests.yml    CI: ejecuta las pruebas en cada push a main
@@ -240,8 +286,10 @@ tests/Feature/                 Pruebas Pest (una por módulo)
   `CampoFormulario` (fieldset + etiqueta + error + `ayuda`, que es una **prop**, no un slot), `CampoPassword`
   (contraseña con botón de ojo), `CampoBusqueda` (búsqueda con espera de 400 ms), `EncabezadoPagina`,
   `ModalConfirmacion` (vía `useConfirmacion().confirmar({...})`, **no** uses `window.confirm`; con `botones: [{ texto, valor, tipo }]` ofrece varias respuestas y devuelve el `valor` elegido), `MensajesFlash`,
-  `SelectorTema`, `Logo`, `EnConstruccion`, `Paginacion` (de un `paginate()` de Laravel) y `BotonExportar`
-  (descarga CSV/Excel/PDF desde una ruta `{formato}`).
+  `SelectorTema`, `Logo`, `EnConstruccion`, `Paginacion` (de un `paginate()` de Laravel), `BotonExportar`
+  (descarga CSV/Excel/PDF desde una ruta `{formato}`) y `CampoAutocompletar` (texto con sugerencias que guarda el id;
+  filtra sin tildes, flechas/Enter/Esc).
+- Montos de dinero en Vue: `@/utils/montos` (`aCentavos` con BigInt, `mostrarMonto`, `filtrarMonto`); nunca `parseFloat`.
 - Colores: usa siempre los colores semánticos de daisyUI (`primary`, `base-100/200/300`, `base-content`,
   `success`, `error`...), nunca hex ni colores fijos de Tailwind (`bg-blue-600`): así funcionan en los dos temas.
   Tipografía del sistema, 14 px de base (definida en `app.css`).
@@ -303,7 +351,8 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 ## Pruebas
 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
-  `EntidadesTest`, `EmpleadosTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders).
+  `EntidadesTest`, `EmpleadosTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
+  (usa `travelTo()` para fijar la fecha); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
 - Fábricas: `Usuario::factory()` (crea su empleado; contraseña `password1`), `Empleado::factory()->inactivo()`,
@@ -360,7 +409,7 @@ Después de `php artisan migrate:fresh --seed`:
 
 ## Pendientes conocidos
 
-- Conectar `Cuenta::tieneMovimientos()` con `detalle_comprobantes` cuando exista el módulo de comprobantes.
+- Comprobantes: subir el escaneado firmado (`archivos`), tipo de cambio desde una API, auditoría de cambios
+  (`auditoria_registros`) y el formato final del PDF según el cliente.
 - Documentos de entidad (`documentos_entidad` + `tipos_documento`), contenido del dashboard y el resto de módulos.
-- Observaciones abiertas del diccionario de datos: `decimal(14,2)` vs `decimal(15,2)`, estado de los
-  comprobantes, `vidautil` como texto y alcance del número correlativo.
+- Observación abierta del diccionario de datos: `vidautil` como texto.

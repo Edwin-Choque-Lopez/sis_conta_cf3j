@@ -1,0 +1,72 @@
+<script setup>
+// Editar un comprobante (ComprobanteController@edit / @update): solo en el mes de su fecha; tipo, número y destinatario fijos
+import { computed, ref } from 'vue';
+import { Link, useForm } from '@inertiajs/vue3';
+import { Save } from 'lucide-vue-next';
+import AppLayout from '@/layouts/AppLayout.vue';
+import ComprobanteForm from '@/components/comprobantes/ComprobanteForm.vue';
+
+const cf3j_props = defineProps({
+    comprobante: { type: Object, required: true },
+    tipos: { type: Object, required: true },
+    monedas: { type: Object, required: true },
+    fechaMinima: { type: String, required: true },
+    fechaMaxima: { type: String, required: true },
+    cuentas: { type: Array, required: true },
+    minGlosa: { type: Number, required: true },
+    maxGlosa: { type: Number, required: true },
+    maxCheque: { type: Number, required: true },
+});
+
+const cf3j_formulario = ref(null);
+
+const cf3j_form = useForm({
+    tipo_comprobante: cf3j_props.comprobante.tipo_comprobante,
+    fecha: cf3j_props.comprobante.fecha,
+    moneda: cf3j_props.comprobante.moneda,
+    numero_cheque: cf3j_props.comprobante.numero_cheque ?? '',
+    glosa_general: cf3j_props.comprobante.glosa_general,
+    detalles: cf3j_props.comprobante.detalles.map((cf3j_linea, cf3j_indice) => ({ clave: cf3j_indice + 1, ...cf3j_linea })),
+});
+
+// Por qué no se puede guardar todavía (vacío: se puede)
+const cf3j_motivoBloqueo = computed(() => {
+    if (cf3j_formulario.value?.pendiente) {
+        return 'Agregue o vacíe la línea que está escribiendo';
+    }
+    return cf3j_formulario.value?.cuadrado ? '' : 'El debe y el haber deben cuadrar';
+});
+
+// El tipo no se envía: el servidor lo ignora de todos modos
+const guardar = () => cf3j_form.transform(({ tipo_comprobante: cf3j_tipo, ...cf3j_datos }) => cf3j_datos).put(route('comprobantes.update', cf3j_props.comprobante.id));
+</script>
+
+<template>
+    <AppLayout :titulo="`Editar ${tipos[comprobante.tipo_comprobante].toLowerCase()} N° ${comprobante.numero}`" subtitulo="Solo se puede editar dentro del mes de su fecha">
+        <form @submit.prevent="guardar">
+            <ComprobanteForm
+                ref="cf3j_formulario"
+                :form="cf3j_form"
+                :tipos="tipos"
+                :monedas="monedas"
+                :fecha-minima="fechaMinima"
+                :fecha-maxima="fechaMaxima"
+                :cuentas="cuentas"
+                :min-glosa="minGlosa"
+                :max-glosa="maxGlosa"
+                :max-cheque="maxCheque"
+                :numero="comprobante.numero"
+                :destinatario-fijo="comprobante.destinatario"
+            />
+
+            <div class="flex justify-end gap-2 mt-4">
+                <Link :href="route('comprobantes.show', comprobante.id)" class="btn btn-ghost">Cancelar</Link>
+                <button class="btn btn-primary" :disabled="cf3j_form.processing || cf3j_motivoBloqueo !== ''" :title="cf3j_motivoBloqueo">
+                    <span v-if="cf3j_form.processing" class="loading loading-spinner loading-sm"></span>
+                    <Save v-else class="size-4" />
+                    Guardar cambios
+                </button>
+            </div>
+        </form>
+    </AppLayout>
+</template>

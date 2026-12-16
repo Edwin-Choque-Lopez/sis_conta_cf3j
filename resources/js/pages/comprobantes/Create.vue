@@ -1,0 +1,104 @@
+<script setup>
+// Registrar un comprobante (ComprobanteController@create / @store): primero se elige el tipo; al guardar se abre su PDF para firmarlo
+import { computed, ref } from 'vue';
+import { Link, useForm } from '@inertiajs/vue3';
+import { Save } from 'lucide-vue-next';
+import AppLayout from '@/layouts/AppLayout.vue';
+import ComprobanteForm from '@/components/comprobantes/ComprobanteForm.vue';
+import SelectorTipo from '@/components/comprobantes/SelectorTipo.vue';
+import { useConfirmacion } from '@/composables/useConfirmacion';
+
+const cf3j_props = defineProps({
+    tipos: { type: Object, required: true },
+    monedas: { type: Object, required: true },
+    fechaMinima: { type: String, required: true },
+    fechaMaxima: { type: String, required: true },
+    cuentas: { type: Array, required: true },
+    minGlosa: { type: Number, required: true },
+    maxGlosa: { type: Number, required: true },
+    maxCheque: { type: Number, required: true },
+    entidades: { type: Array, required: true },
+    empleados: { type: Array, required: true },
+    siguientesNumeros: { type: Object, required: true },
+});
+
+const { confirmar } = useConfirmacion();
+
+const cf3j_formulario = ref(null);
+
+// Sin tipo elegido: solo se muestran las tarjetas de SelectorTipo
+const cf3j_form = useForm({
+    tipo_comprobante: '',
+    fecha: cf3j_props.fechaMaxima,
+    moneda: 'BOB',
+    numero_cheque: '',
+    glosa_general: '',
+    destinatario_tipo: 'entidad',
+    entidad_id: null,
+    empleado_id: null,
+    detalles: [],
+});
+
+const cf3j_titulo = computed(() => (cf3j_form.tipo_comprobante ? `Nuevo ${cf3j_props.tipos[cf3j_form.tipo_comprobante].toLowerCase()}` : 'Nuevo comprobante'));
+
+// Por qué no se puede guardar todavía (vacío: se puede)
+const cf3j_motivoBloqueo = computed(() => {
+    if (cf3j_formulario.value?.pendiente) {
+        return 'Agregue o vacíe la línea que está escribiendo';
+    }
+    return cf3j_formulario.value?.cuadrado ? '' : 'El debe y el haber deben cuadrar';
+});
+
+// Volver a las tarjetas: lo ya escrito se conserva
+const cambiarTipo = async () => {
+    const cf3j_acepta = await confirmar({
+        titulo: 'Cambiar el tipo de comprobante',
+        mensaje: `Se cambiará el tipo «${cf3j_props.tipos[cf3j_form.tipo_comprobante]}». Los datos y las líneas escritos se conservan.`,
+        textoBoton: 'Cambiar tipo',
+        tipo: 'warning',
+    });
+    if (cf3j_acepta) {
+        cf3j_form.tipo_comprobante = '';
+    }
+};
+
+const guardar = () => cf3j_form.post(route('comprobantes.store'));
+</script>
+
+<template>
+    <AppLayout :titulo="cf3j_titulo" subtitulo="Ingreso, egreso o traspaso de la gestión en curso">
+        <SelectorTipo v-if="!cf3j_form.tipo_comprobante" :tipos="tipos" :siguientes-numeros="siguientesNumeros" @elegir="cf3j_form.tipo_comprobante = $event" />
+
+        <form v-else @submit.prevent="guardar">
+            <ComprobanteForm
+                ref="cf3j_formulario"
+                :form="cf3j_form"
+                :tipos="tipos"
+                :monedas="monedas"
+                :fecha-minima="fechaMinima"
+                :fecha-maxima="fechaMaxima"
+                :cuentas="cuentas"
+                :min-glosa="minGlosa"
+                :max-glosa="maxGlosa"
+                :max-cheque="maxCheque"
+                :entidades="entidades"
+                :empleados="empleados"
+                :siguientes-numeros="siguientesNumeros"
+                @cambiar-tipo="cambiarTipo"
+            />
+
+            <div class="flex justify-end gap-2 mt-4">
+                <Link :href="route('comprobantes.index')" class="btn btn-ghost">Cancelar</Link>
+                <button class="btn btn-primary" :disabled="cf3j_form.processing || cf3j_motivoBloqueo !== ''" :title="cf3j_motivoBloqueo">
+                    <span v-if="cf3j_form.processing" class="loading loading-spinner loading-sm"></span>
+                    <Save v-else class="size-4" />
+                    Guardar e imprimir
+                </button>
+            </div>
+        </form>
+
+        <div v-if="!cf3j_form.tipo_comprobante" class="flex justify-end mt-4">
+            <Link :href="route('comprobantes.index')" class="btn btn-ghost">Cancelar</Link>
+        </div>
+    </AppLayout>
+</template>

@@ -65,7 +65,7 @@ return [
     |
     */
 
-    'timezone' => env('APP_TIMEZONE', 'UTC'), // Zona horaria desde .env
+    'timezone' => env('APP_TIMEZONE', 'America/La_Paz'), // Zona horaria desde .env (Bolivia por defecto: la fecha de los comprobantes depende de ella)
 
     /*
     |--------------------------------------------------------------------------

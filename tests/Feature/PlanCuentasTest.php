@@ -303,13 +303,14 @@ test('el nombre y la descripción solo aceptan los caracteres permitidos', funct
             ->assertSessionHasErrors('nombre_cuenta');
     }
 
-    foreach (['<script>alert(1)</script>', '=SUMA(A1)', 'correo@empresa.com'] as $cf3j_descripcion) {
+    // Tampoco signos de interrogación
+    foreach (['<script>alert(1)</script>', '=SUMA(A1)', 'correo@empresa.com', '¿Pago anual?', 'Pago anual?'] as $cf3j_descripcion) {
         $this->actingAs($this->admin)
             ->put(route('plan_cuentas.update', $cf3j_cuentaCaja), ['nombre_cuenta' => 'CAJA', 'descripcion_uso' => $cf3j_descripcion])
             ->assertSessionHasErrors('descripcion_uso');
     }
 
-    $cf3j_valida = 'Pagos de alquiler: oficina central (50%), ¿anual? ¡Revisar! "Contrato" 1/2 & más; otros.';
+    $cf3j_valida = 'Pagos de alquiler: oficina central (50%), anual. ¡Revisar! "Contrato" 1/2 & más; otros.';
     $this->actingAs($this->admin)
         ->put(route('plan_cuentas.update', $cf3j_cuentaCaja), ['nombre_cuenta' => 'CAJA (M/N), "CENTRAL" & OTROS.', 'descripcion_uso' => $cf3j_valida])
         ->assertSessionHasNoErrors();

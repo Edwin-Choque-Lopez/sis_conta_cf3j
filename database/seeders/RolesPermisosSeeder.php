@@ -16,7 +16,7 @@ class RolesPermisosSeeder extends Seeder
         'activos_fijos' => ['ver', 'crear', 'editar', 'dar_baja'],
         'archivos' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
         'auditoria' => ['ver', 'exportar'],
-        'comprobantes' => ['ver', 'crear', 'editar', 'eliminar', 'imprimir'],
+        'comprobantes' => ['ver', 'crear', 'editar', 'anular', 'imprimir'],
         'cotizaciones' => ['ver', 'crear', 'editar'],
         'depreciacion_activos' => ['ver', 'calcular', 'generar_comprobante'],
         'documentos_entidad' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],

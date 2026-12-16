@@ -1,0 +1,160 @@
+<script setup>
+// Ficha de un comprobante (ComprobanteController@show): solo lectura; tras guardar abre su PDF para firmarlo
+import { onMounted, ref } from 'vue';
+import { Link } from '@inertiajs/vue3';
+import { ArrowLeft, Ban, Building2, FileText, Pencil, Printer, Upload, User } from 'lucide-vue-next';
+import AppLayout from '@/layouts/AppLayout.vue';
+import ModalAnular from '@/components/comprobantes/ModalAnular.vue';
+import { ESTILOS_TIPO } from '@/components/comprobantes/tiposComprobante';
+import { usePermission } from '@/composables/usePermission';
+
+const cf3j_props = defineProps({
+    comprobante: { type: Object, required: true },
+    tipos: { type: Object, required: true },
+    monedas: { type: Object, required: true },
+    abrirPdf: { type: Boolean, default: false }, // true: se acaba de guardar
+});
+
+const { can } = usePermission();
+
+const cf3j_titulo = `${cf3j_props.tipos[cf3j_props.comprobante.tipo_comprobante]} N° ${cf3j_props.comprobante.numero}`;
+const cf3j_urlPdf = route('comprobantes.pdf', cf3j_props.comprobante.id);
+
+// Comprobante que se está anulando (null: modal cerrado)
+const cf3j_anulando = ref(null);
+
+// Recién guardado: abre el PDF en otra pestaña y quita ?imprimir de la dirección para no reabrirlo al recargar
+onMounted(() => {
+    if (cf3j_props.abrirPdf && can('comprobantes.imprimir')) {
+        window.open(cf3j_urlPdf, '_blank');
+        window.history.replaceState(window.history.state, '', route('comprobantes.show', cf3j_props.comprobante.id));
+    }
+});
+</script>
+
+<template>
+    <AppLayout :titulo="cf3j_titulo" :subtitulo="`Gestión ${comprobante.gestion}`">
+        <template #acciones>
+            <Link :href="route('comprobantes.index')" class="btn btn-ghost"><ArrowLeft class="size-4" /> Volver</Link>
+            <Link v-if="comprobante.modificable && can('comprobantes.editar')" :href="route('comprobantes.edit', comprobante.id)" class="btn btn-primary">
+                <Pencil class="size-4" /> Editar
+            </Link>
+            <a v-if="can('comprobantes.imprimir')" :href="cf3j_urlPdf" target="_blank" class="btn btn-outline"><Printer class="size-4" /> Imprimir</a>
+            <!-- Pendiente: subir el comprobante firmado y escaneado (módulo de archivos) -->
+            <button v-if="can('archivos.subir')" type="button" class="btn btn-outline" disabled title="Disponible próximamente">
+                <Upload class="size-4" /> Subir escaneado
+            </button>
+            <button
+                v-if="comprobante.modificable && can('comprobantes.anular')"
+                type="button"
+                class="btn btn-error btn-outline"
+                @click="cf3j_anulando = { id: comprobante.id, titulo: cf3j_titulo }"
+            >
+                <Ban class="size-4" /> Anular
+            </button>
+        </template>
+
+        <div v-if="abrirPdf && can('comprobantes.imprimir')" role="alert" class="alert alert-info alert-soft mb-4">
+            <FileText class="size-5" />
+            <span>Imprima el comprobante, hágalo firmar y guárdelo. Si el PDF no se abrió solo, use el botón.</span>
+            <a :href="cf3j_urlPdf" target="_blank" class="btn btn-sm btn-primary">Abrir PDF para firmar</a>
+        </div>
+
+        <div v-if="comprobante.anulacion" role="alert" class="alert alert-error alert-soft mb-4">
+            <Ban class="size-5" />
+            <div>
+                <p class="font-semibold">Comprobante anulado el {{ comprobante.anulacion.en }} por {{ comprobante.anulacion.por }}</p>
+                <p class="text-sm">Motivo: {{ comprobante.anulacion.motivo }}</p>
+            </div>
+        </div>
+
+        <div class="grid lg:grid-cols-3 gap-4">
+            <div class="card bg-base-100 border border-base-300">
+                <div class="card-body">
+                    <div class="flex items-center gap-2">
+                        <span class="badge badge-soft" :class="ESTILOS_TIPO[comprobante.tipo_comprobante]?.badge">{{ tipos[comprobante.tipo_comprobante] }}</span>
+                        <span class="badge" :class="comprobante.estado === 'ANULADO' ? 'badge-error badge-soft' : 'badge-success badge-soft'">
+                            {{ comprobante.estado === 'ANULADO' ? 'Anulado' : 'Vigente' }}
+                        </span>
+                    </div>
+                    <dl class="mt-3 space-y-3">
+                        <div>
+                            <dt class="text-sm text-base-content/60">Nro. Doc.</dt>
+                            <dd class="font-mono font-semibold text-lg">{{ comprobante.numero }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-sm text-base-content/60">Fecha</dt>
+                            <dd>{{ comprobante.fecha }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-sm text-base-content/60">Moneda / tipo de cambio</dt>
+                            <dd>{{ monedas[comprobante.moneda] }} ({{ comprobante.moneda }}) · {{ comprobante.tipo_cambio ?? 'sin tipo de cambio' }}</dd>
+                        </div>
+                        <div v-if="comprobante.numero_cheque">
+                            <dt class="text-sm text-base-content/60">N° de cheque</dt>
+                            <dd class="font-mono">{{ comprobante.numero_cheque }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-sm text-base-content/60">{{ comprobante.destinatario.tipo === 'empleado' ? 'Empleado' : 'Entidad' }}</dt>
+                            <dd class="flex items-start gap-2">
+                                <User v-if="comprobante.destinatario.tipo === 'empleado'" class="size-4 mt-0.5 opacity-60" />
+                                <Building2 v-else class="size-4 mt-0.5 opacity-60" />
+                                <span>
+                                    {{ comprobante.destinatario.nombre }}
+                                    <span class="block font-mono text-sm opacity-70">{{ comprobante.destinatario.documento }}</span>
+                                    <span class="block text-xs text-base-content/60">{{ comprobante.destinatario.detalle }}</span>
+                                </span>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-sm text-base-content/60">Registrado por</dt>
+                            <dd>{{ comprobante.registrado_por }}</dd>
+                        </div>
+                    </dl>
+                    <p v-if="comprobante.motivo_no_modificable && !comprobante.anulacion" class="mt-4 text-sm text-base-content/60">{{ comprobante.motivo_no_modificable }}</p>
+                </div>
+            </div>
+
+            <div class="card bg-base-100 border border-base-300 lg:col-span-2">
+                <div class="card-body">
+                    <h2 class="card-title text-base">Glosa</h2>
+                    <p>{{ comprobante.glosa_general }}</p>
+
+                    <div class="overflow-x-auto mt-2">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Código</th>
+                                    <th>Cuenta / glosa</th>
+                                    <th class="text-right">Debe</th>
+                                    <th class="text-right">Haber</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="cf3j_linea in comprobante.detalles" :key="cf3j_linea.id">
+                                    <td class="font-mono text-sm">{{ cf3j_linea.codigo }}</td>
+                                    <td>
+                                        {{ cf3j_linea.cuenta }}
+                                        <span v-if="cf3j_linea.glosa_linea" class="block text-xs text-base-content/60">{{ cf3j_linea.glosa_linea }}</span>
+                                    </td>
+                                    <td class="text-right font-mono">{{ cf3j_linea.debe }}</td>
+                                    <td class="text-right font-mono">{{ cf3j_linea.haber }}</td>
+                                </tr>
+                            </tbody>
+                            <tfoot>
+                                <tr class="font-semibold text-base-content">
+                                    <td colspan="2" class="text-right">Totales ({{ comprobante.moneda }})</td>
+                                    <td class="text-right font-mono">{{ comprobante.total_debe }}</td>
+                                    <td class="text-right font-mono">{{ comprobante.total_haber }}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    <p class="text-sm mt-2"><span class="font-semibold">Son:</span> {{ comprobante.literal }}</p>
+                </div>
+            </div>
+        </div>
+
+        <ModalAnular :comprobante="cf3j_anulando" @cerrar="cf3j_anulando = null" />
+    </AppLayout>
+</template>

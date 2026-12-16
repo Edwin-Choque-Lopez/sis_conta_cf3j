@@ -1,0 +1,390 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Exports\ComprobantePdf;
+use App\Http\Requests\AnularComprobanteRequest;
+use App\Http\Requests\StoreComprobanteRequest;
+use App\Http\Requests\UpdateComprobanteRequest;
+use App\Models\Comprobante;
+use App\Models\Cuenta;
+use App\Models\DetalleComprobante;
+use App\Models\Empleado;
+use App\Models\Entidad;
+use App\Models\Usuario;
+use App\Support\Montos;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
+
+// Comprobantes contables de la gestión en curso: registrar, editar (solo en su mes), anular e imprimir
+class ComprobanteController extends Controller implements HasMiddleware
+{
+    // Mensaje para los comprobantes de otro año
+    public const ERROR_OTRA_GESTION = 'El comprobante pertenece a otra gestión: solo se consultan los de la gestión en curso.';
+
+    // Permisos de Spatie requeridos por cada acción
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:comprobantes.ver', only: ['index', 'show']),
+            new Middleware('permission:comprobantes.crear', only: ['create', 'store']),
+            new Middleware('permission:comprobantes.editar', only: ['edit', 'update']),
+            new Middleware('permission:comprobantes.anular', only: ['anular']),
+            new Middleware('permission:comprobantes.imprimir', only: ['pdf']),
+        ];
+    }
+
+    // Listado de la gestión en curso con búsqueda, filtros por tipo, estado y mes, y paginación
+    public function index(Request $cf3j_peticion): Response
+    {
+        $cf3j_filtros = [
+            'buscar' => $cf3j_peticion->string('buscar')->trim()->value(),
+            'tipo' => $cf3j_peticion->string('tipo')->value(),
+            'estado' => $cf3j_peticion->string('estado')->value(),
+            'mes' => $cf3j_peticion->string('mes')->value(),
+        ];
+
+        $cf3j_comprobantes = Comprobante::query()
+            ->with(['entidad:id,razon_social,nit_ci,tipo_entidad', 'empleado:id,nombres,apellidos,ci,cargo', 'detalles:id,comprobante_id,debe'])
+            ->where('gestion', now()->year)
+            ->when($cf3j_filtros['buscar'], fn ($cf3j_consulta, $cf3j_buscar) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
+                ->where('glosa_general', 'like', "%{$cf3j_buscar}%")
+                ->when(ctype_digit($cf3j_buscar), fn ($cf3j_porNumero) => $cf3j_porNumero->orWhere('numero_correlativo', (int) $cf3j_buscar))
+                ->when(Comprobante::leerNumero($cf3j_buscar), fn ($cf3j_porDocumento, array $cf3j_documento) => $cf3j_porDocumento->orWhere(fn ($cf3j_grupo) => $cf3j_grupo->where($cf3j_documento)))
+                ->orWhereHas('entidad', fn ($cf3j_entidad) => $cf3j_entidad
+                    ->where('razon_social', 'like', "%{$cf3j_buscar}%")
+                    ->orWhere('nit_ci', 'like', "%{$cf3j_buscar}%"))
+                ->orWhereHas('empleado', fn ($cf3j_empleado) => $cf3j_empleado
+                    ->where('nombres', 'like', "%{$cf3j_buscar}%")
+                    ->orWhere('apellidos', 'like', "%{$cf3j_buscar}%")
+                    ->orWhere('ci', 'like', "%{$cf3j_buscar}%"))))
+            ->when(array_key_exists($cf3j_filtros['tipo'], Comprobante::TIPOS), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_comprobante', $cf3j_filtros['tipo']))
+            ->when(in_array($cf3j_filtros['estado'], [Comprobante::ESTADO_VIGENTE, Comprobante::ESTADO_ANULADO], true), fn ($cf3j_consulta) => $cf3j_consulta->where('estado', $cf3j_filtros['estado']))
+            ->when(array_key_exists((int) $cf3j_filtros['mes'], Comprobante::MESES), fn ($cf3j_consulta) => $cf3j_consulta->whereBetween('fecha', [
+                Carbon::create(now()->year, (int) $cf3j_filtros['mes'])->startOfMonth()->toDateString(),
+                Carbon::create(now()->year, (int) $cf3j_filtros['mes'])->endOfMonth()->toDateString(),
+            ]))
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (Comprobante $cf3j_comprobante) => [
+                'id' => $cf3j_comprobante->id,
+                'tipo_comprobante' => $cf3j_comprobante->tipo_comprobante,
+                'numero' => $cf3j_comprobante->numeroFormateado(),
+                'fecha' => $cf3j_comprobante->fecha->format('d/m/Y'),
+                'destinatario' => $cf3j_comprobante->destinatario(),
+                'glosa_general' => $cf3j_comprobante->glosa_general,
+                'moneda' => $cf3j_comprobante->moneda,
+                'total' => Montos::mostrar($cf3j_comprobante->totalCentavos()),
+                'estado' => $cf3j_comprobante->estado,
+                'modificable' => $cf3j_comprobante->esModificable(),
+            ]);
+
+        return Inertia::render('comprobantes/Index', [
+            'comprobantes' => $cf3j_comprobantes,
+            'filtros' => $cf3j_filtros,
+            'gestion' => now()->year,
+            'tipos' => Comprobante::TIPOS,
+            'meses' => array_slice(Comprobante::MESES, 0, now()->month, true),
+        ]);
+    }
+
+    // Formulario de registro
+    public function create(): Response
+    {
+        return Inertia::render('comprobantes/Create', [
+            ...$this->datosFormulario(),
+            'entidades' => Entidad::query()->where('estado', true)->orderBy('razon_social')->get(['id', 'nit_ci', 'razon_social', 'tipo_entidad']),
+            'empleados' => Empleado::query()->where('estado', true)->orderBy('apellidos')->orderBy('nombres')->get()
+                ->map(fn (Empleado $cf3j_empleado) => [
+                    'id' => $cf3j_empleado->id,
+                    'ci' => $cf3j_empleado->ci,
+                    'nombre' => $cf3j_empleado->nombre_completo,
+                    'cargo' => $cf3j_empleado->cargo,
+                ]),
+            // Número que tomaría cada tipo ahora (el definitivo se asigna al guardar)
+            'siguientesNumeros' => collect(Comprobante::TIPOS)->map(fn ($cf3j_etiqueta, string $cf3j_tipo) => Comprobante::formatearNumero(
+                $cf3j_tipo, Comprobante::siguienteNumero($cf3j_tipo, now()->year))),
+        ]);
+    }
+
+    // Registra la cabecera y sus líneas en una transacción; el número se asigna dentro del bloqueo
+    public function store(StoreComprobanteRequest $cf3j_peticion): RedirectResponse
+    {
+        $cf3j_datos = $cf3j_peticion->validated();
+
+        // Si dos personas guardan a la vez y chocan con el índice único, se reintenta con el número siguiente
+        $cf3j_comprobante = retry(3, fn () => DB::transaction(function () use ($cf3j_datos, $cf3j_peticion) {
+            $cf3j_gestion = Carbon::parse($cf3j_datos['fecha'])->year;
+
+            $cf3j_ultimo = Comprobante::query()
+                ->where('tipo_comprobante', $cf3j_datos['tipo_comprobante'])
+                ->where('gestion', $cf3j_gestion)
+                ->lockForUpdate()
+                ->max('numero_correlativo');
+
+            $cf3j_comprobante = Comprobante::create([
+                'tipo_comprobante' => $cf3j_datos['tipo_comprobante'],
+                'fecha' => $cf3j_datos['fecha'],
+                'gestion' => $cf3j_gestion,
+                'numero_correlativo' => (int) $cf3j_ultimo + 1,
+                'entidad_id' => $cf3j_datos['destinatario_tipo'] === 'entidad' ? $cf3j_datos['entidad_id'] : null,
+                'empleado_id' => $cf3j_datos['destinatario_tipo'] === 'empleado' ? $cf3j_datos['empleado_id'] : null,
+                'usuario_id' => $cf3j_peticion->user()->id,
+                'moneda' => $cf3j_datos['moneda'],
+                'tipo_cambio' => null,
+                'glosa_general' => $cf3j_datos['glosa_general'],
+                'numero_cheque' => $cf3j_datos['numero_cheque'] ?? null,
+                'estado' => Comprobante::ESTADO_VIGENTE,
+            ]);
+
+            $this->guardarLineas($cf3j_comprobante, $cf3j_datos['detalles']);
+
+            return $cf3j_comprobante;
+        }), 0, fn ($cf3j_error) => $cf3j_error instanceof UniqueConstraintViolationException);
+
+        Inertia::flash('success', $cf3j_comprobante->titulo().' registrado. Imprímalo para su firma.');
+
+        return to_route('comprobantes.show', [$cf3j_comprobante, 'imprimir' => 1]);
+    }
+
+    // Ficha de solo lectura
+    public function show(Request $cf3j_peticion, Comprobante $comprobante): Response|RedirectResponse
+    {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante)) {
+            return $cf3j_bloqueo;
+        }
+
+        $comprobante->load(['entidad', 'empleado', 'usuario.empleado', 'anuladoPor.empleado', 'detalles.cuenta']);
+        $cf3j_totalDebe = $comprobante->totalCentavos();
+        $cf3j_totalHaber = $comprobante->detalles->sum(fn (DetalleComprobante $cf3j_detalle) => Montos::aCentavos($cf3j_detalle->haber));
+
+        return Inertia::render('comprobantes/Show', [
+            'comprobante' => [
+                'id' => $comprobante->id,
+                'tipo_comprobante' => $comprobante->tipo_comprobante,
+                'numero' => $comprobante->numeroFormateado(),
+                'fecha' => $comprobante->fecha->format('d/m/Y'),
+                'gestion' => $comprobante->gestion,
+                'moneda' => $comprobante->moneda,
+                'tipo_cambio' => $comprobante->tipo_cambio,
+                'glosa_general' => $comprobante->glosa_general,
+                'numero_cheque' => $comprobante->numero_cheque,
+                'estado' => $comprobante->estado,
+                'destinatario' => $comprobante->destinatario(),
+                'registrado_por' => $this->nombreUsuario($comprobante->usuario),
+                'anulacion' => $comprobante->esAnulado() ? [
+                    'motivo' => $comprobante->motivo_anulacion,
+                    'por' => $this->nombreUsuario($comprobante->anuladoPor),
+                    'en' => $comprobante->anulado_en?->format('d/m/Y H:i'),
+                ] : null,
+                'detalles' => $comprobante->detalles->map(fn (DetalleComprobante $cf3j_detalle) => [
+                    'id' => $cf3j_detalle->id,
+                    'codigo' => $cf3j_detalle->cuenta->codigo_cuenta,
+                    'cuenta' => $cf3j_detalle->cuenta->nombre_cuenta,
+                    'glosa_linea' => $cf3j_detalle->glosa_linea,
+                    'debe' => Montos::aCentavos($cf3j_detalle->debe) > 0 ? Montos::mostrar(Montos::aCentavos($cf3j_detalle->debe)) : '',
+                    'haber' => Montos::aCentavos($cf3j_detalle->haber) > 0 ? Montos::mostrar(Montos::aCentavos($cf3j_detalle->haber)) : '',
+                ]),
+                'total_debe' => Montos::mostrar($cf3j_totalDebe),
+                'total_haber' => Montos::mostrar($cf3j_totalHaber),
+                'literal' => Montos::literal($cf3j_totalDebe, $comprobante->moneda),
+                'modificable' => $comprobante->esModificable(),
+                'motivo_no_modificable' => $comprobante->motivoNoModificable(),
+            ],
+            'tipos' => Comprobante::TIPOS,
+            'monedas' => Comprobante::MONEDAS,
+            'abrirPdf' => $cf3j_peticion->boolean('imprimir'),
+        ]);
+    }
+
+    // Formulario de edición (solo dentro del mes de su fecha y si está vigente)
+    public function edit(Comprobante $comprobante): Response|RedirectResponse
+    {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
+            return $cf3j_bloqueo;
+        }
+
+        $comprobante->load(['entidad', 'empleado', 'detalles.cuenta']);
+
+        return Inertia::render('comprobantes/Edit', [
+            ...$this->datosFormulario($comprobante->detalles->pluck('cuenta_id')->all()),
+            'comprobante' => [
+                'id' => $comprobante->id,
+                'tipo_comprobante' => $comprobante->tipo_comprobante,
+                'numero' => $comprobante->numeroFormateado(),
+                'fecha' => $comprobante->fecha->toDateString(),
+                'moneda' => $comprobante->moneda,
+                'glosa_general' => $comprobante->glosa_general,
+                'numero_cheque' => $comprobante->numero_cheque,
+                'destinatario' => $comprobante->destinatario(),
+                'detalles' => $comprobante->detalles->map(fn (DetalleComprobante $cf3j_detalle) => [
+                    'cuenta_id' => $cf3j_detalle->cuenta_id,
+                    'glosa_linea' => $cf3j_detalle->glosa_linea ?? '',
+                    'debe' => Montos::aCentavos($cf3j_detalle->debe) > 0 ? $cf3j_detalle->debe : '',
+                    'haber' => Montos::aCentavos($cf3j_detalle->haber) > 0 ? $cf3j_detalle->haber : '',
+                ]),
+            ],
+        ]);
+    }
+
+    // Actualiza la cabecera (nunca el tipo, el número ni el destinatario) y reemplaza las líneas
+    public function update(UpdateComprobanteRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
+    {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
+            return $cf3j_bloqueo;
+        }
+
+        $cf3j_datos = $cf3j_peticion->validated();
+
+        $cf3j_resultado = DB::transaction(function () use ($comprobante, $cf3j_datos) {
+            // Vuelve a revisar con la fila bloqueada: otra persona pudo anularlo mientras se editaba
+            $cf3j_actual = Comprobante::query()->lockForUpdate()->findOrFail($comprobante->id);
+
+            if (! $cf3j_actual->esModificable()) {
+                return $cf3j_actual->motivoNoModificable();
+            }
+
+            $cf3j_actual->update([
+                'fecha' => $cf3j_datos['fecha'],
+                'moneda' => $cf3j_datos['moneda'],
+                'glosa_general' => $cf3j_datos['glosa_general'],
+                'numero_cheque' => $cf3j_datos['numero_cheque'] ?? null,
+            ]);
+
+            $cf3j_actual->detalles()->delete();
+            $this->guardarLineas($cf3j_actual, $cf3j_datos['detalles']);
+
+            return null;
+        });
+
+        if ($cf3j_resultado !== null) {
+            Inertia::flash('error', $cf3j_resultado);
+
+            return to_route('comprobantes.show', $comprobante);
+        }
+
+        Inertia::flash('success', $comprobante->titulo().' actualizado. Vuelva a imprimirlo para su firma.');
+
+        return to_route('comprobantes.show', [$comprobante, 'imprimir' => 1]);
+    }
+
+    // Anula el comprobante: conserva su número y sus líneas, con el motivo y quién lo anuló
+    public function anular(AnularComprobanteRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
+    {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
+            return $cf3j_bloqueo;
+        }
+
+        $comprobante->update([
+            'estado' => Comprobante::ESTADO_ANULADO,
+            'motivo_anulacion' => $cf3j_peticion->validated('motivo'),
+            'anulado_por' => $cf3j_peticion->user()->id,
+            'anulado_en' => now(),
+        ]);
+
+        Inertia::flash('success', $comprobante->titulo().' anulado.');
+
+        return back();
+    }
+
+    // PDF del comprobante para imprimir y firmar (se abre en el navegador)
+    public function pdf(Comprobante $comprobante): RespuestaHttp
+    {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante)) {
+            return $cf3j_bloqueo;
+        }
+
+        return (new ComprobantePdf)->mostrar($comprobante);
+    }
+
+    // Redirección con error si el comprobante es de otra gestión o, al modificar, si ya no se puede; null si pasa
+    private function bloqueo(Comprobante $cf3j_comprobante, bool $modificar = false): ?RedirectResponse
+    {
+        if (! $cf3j_comprobante->esDeGestionActual()) {
+            Inertia::flash('error', self::ERROR_OTRA_GESTION);
+
+            return to_route('comprobantes.index');
+        }
+
+        if ($modificar && ($cf3j_motivo = $cf3j_comprobante->motivoNoModificable())) {
+            Inertia::flash('error', $cf3j_motivo);
+
+            return to_route('comprobantes.show', $cf3j_comprobante);
+        }
+
+        return null;
+    }
+
+    // Inserta las líneas en orden, con los montos normalizados desde centavos (sin float)
+    private function guardarLineas(Comprobante $cf3j_comprobante, array $cf3j_lineas): void
+    {
+        $cf3j_comprobante->detalles()->createMany(array_map(fn (array $cf3j_linea, int $cf3j_indice) => [
+            'cuenta_id' => $cf3j_linea['cuenta_id'],
+            'orden' => $cf3j_indice + 1,
+            'glosa_linea' => $cf3j_linea['glosa_linea'] ?? null,
+            'debe' => Montos::desdeCentavos(Montos::aCentavos($cf3j_linea['debe'])),
+            'haber' => Montos::desdeCentavos(Montos::aCentavos($cf3j_linea['haber'])),
+        ], $cf3j_lineas, array_keys($cf3j_lineas)));
+    }
+
+    // Catálogos y cuentas de movimiento que usan Create y Edit
+    private function datosFormulario(array $cf3j_cuentasUsadas = []): array
+    {
+        return [
+            'tipos' => Comprobante::TIPOS,
+            'monedas' => Comprobante::MONEDAS,
+            'fechaMinima' => now()->startOfMonth()->toDateString(),
+            'fechaMaxima' => now()->toDateString(),
+            'cuentas' => $this->cuentasDeMovimiento($cf3j_cuentasUsadas),
+            'maxGlosa' => Comprobante::MAX_GLOSA,
+            'minGlosa' => Comprobante::MIN_GLOSA,
+            'maxCheque' => Comprobante::MAX_CHEQUE,
+        ];
+    }
+
+    // Cuentas activas que aceptan movimiento, con la ruta de sus padres; incluye las ya usadas aunque ya no estén disponibles
+    private function cuentasDeMovimiento(array $cf3j_cuentasUsadas): array
+    {
+        $cf3j_todas = Cuenta::query()->get(['id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'cuenta_padre_id', 'acepta_movimiento', 'estado'])->keyBy('id');
+
+        return $cf3j_todas
+            ->filter(fn (Cuenta $cf3j_cuenta) => ($cf3j_cuenta->estado && $cf3j_cuenta->acepta_movimiento) || in_array($cf3j_cuenta->id, $cf3j_cuentasUsadas, true))
+            ->sortBy('codigo_cuenta')
+            ->map(function (Cuenta $cf3j_cuenta) use ($cf3j_todas) {
+                $cf3j_ruta = [];
+                $cf3j_padre = $cf3j_todas->get($cf3j_cuenta->cuenta_padre_id);
+
+                while ($cf3j_padre) {
+                    array_unshift($cf3j_ruta, $cf3j_padre->nombre_cuenta);
+                    $cf3j_padre = $cf3j_todas->get($cf3j_padre->cuenta_padre_id);
+                }
+
+                return [
+                    'id' => $cf3j_cuenta->id,
+                    'codigo' => $cf3j_cuenta->codigo_cuenta,
+                    'nombre' => $cf3j_cuenta->nombre_cuenta,
+                    'descripcion' => $cf3j_cuenta->descripcion_uso,
+                    'ruta' => implode(' › ', $cf3j_ruta),
+                    'disponible' => $cf3j_cuenta->estado && $cf3j_cuenta->acepta_movimiento,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    // Nombre del empleado de un usuario, o su correo si no lo tiene
+    private function nombreUsuario(?Usuario $cf3j_usuario): ?string
+    {
+        return $cf3j_usuario?->empleado?->nombre_completo ?? $cf3j_usuario?->email;
+    }
+}

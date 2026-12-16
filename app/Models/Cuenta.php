@@ -119,9 +119,15 @@ class Cuenta extends Model
         return $cf3j_idsDescendientes;
     }
 
-    // ¿La cuenta se usó en comprobantes? PENDIENTE: consultar detalle_comprobantes cuando exista ese módulo
+    // Líneas de comprobantes que usan la cuenta
+    public function detalles(): HasMany
+    {
+        return $this->hasMany(DetalleComprobante::class);
+    }
+
+    // ¿La cuenta se usó en algún comprobante (vigente o anulado)?
     public function tieneMovimientos(): bool
     {
-        return false;
+        return $this->detalles()->exists();
     }
 }
