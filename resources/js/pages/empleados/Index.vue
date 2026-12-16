@@ -2,7 +2,7 @@
 // Listado de empleados (EmpleadoController@index): búsqueda, filtro por estado, paginación y acciones
 import { reactive } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Pencil, Plus, Power, PowerOff, UserCheck, UserPlus } from 'lucide-vue-next';
+import { Eye, Pencil, Plus, Power, PowerOff, UserCheck, UserPlus } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CampoBusqueda from '@/components/ui/CampoBusqueda.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
@@ -81,7 +81,11 @@ const cambiarEstado = async (cf3j_empleado) => {
                         <tbody>
                             <tr v-for="cf3j_empleado in empleados.data" :key="cf3j_empleado.id" :class="{ 'opacity-60': !cf3j_empleado.estado }">
                                 <td class="font-mono">{{ cf3j_empleado.ci }}</td>
-                                <td class="font-medium">{{ cf3j_empleado.apellidos }} {{ cf3j_empleado.nombres }}</td>
+                                <td>
+                                    <Link :href="route('empleados.show', cf3j_empleado.id)" class="font-medium link link-hover">
+                                        {{ cf3j_empleado.apellidos }} {{ cf3j_empleado.nombres }}
+                                    </Link>
+                                </td>
                                 <td>{{ cf3j_empleado.cargo }}</td>
                                 <td class="text-center">
                                     <span v-if="cf3j_empleado.tiene_usuario" class="badge badge-info badge-soft badge-sm gap-1">
@@ -104,8 +108,11 @@ const cambiarEstado = async (cf3j_empleado) => {
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
+                                        <Link :href="route('empleados.show', cf3j_empleado.id)" class="btn btn-ghost btn-sm btn-square" title="Ver">
+                                            <Eye class="size-4" />
+                                        </Link>
                                         <Link
-                                            v-if="can('empleados.editar')"
+                                            v-if="cf3j_empleado.administrable && can('empleados.editar')"
                                             :href="route('empleados.edit', cf3j_empleado.id)"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Editar"
@@ -113,7 +120,7 @@ const cambiarEstado = async (cf3j_empleado) => {
                                             <Pencil class="size-4" />
                                         </Link>
                                         <button
-                                            v-if="can('empleados.desactivar')"
+                                            v-if="cf3j_empleado.administrable && can('empleados.desactivar') && !(cf3j_empleado.protegido && cf3j_empleado.estado)"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
                                             :class="cf3j_empleado.estado ? 'text-warning' : 'text-success'"

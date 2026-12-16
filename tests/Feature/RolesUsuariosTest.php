@@ -18,8 +18,8 @@ beforeEach(function () {
 test('se crean los dos roles con sus permisos', function () {
     expect(Role::pluck('name')->sort()->values()->all())
         ->toBe([Usuario::ROL_CONTADOR, Usuario::ROL_SUPER_ADMINISTRADOR])
-        ->and(Permission::count())->toBe(64)
-        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(64)
+        ->and(Permission::count())->toBe(60)
+        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(60)
         ->and(Role::findByName(Usuario::ROL_CONTADOR)->permissions()->count())->toBe(47);
 });
 
@@ -57,7 +57,7 @@ test('volver a ejecutar los seeders no duplica datos', function () {
 
     expect(Usuario::count())->toBe(2)
         ->and(Role::count())->toBe(2)
-        ->and(Permission::count())->toBe(64);
+        ->and(Permission::count())->toBe(60);
 });
 
 test('cada usuario de prueba tiene su propia contraseña', function () {
@@ -74,6 +74,16 @@ test('el seeder elimina los permisos que ya no están en la lista', function () 
     $this->seed(RolesPermisosSeeder::class);
 
     expect(Permission::where('name', 'entidades.eliminar')->exists())->toBeFalse()
-        ->and(Permission::count())->toBe(64)
+        ->and(Permission::count())->toBe(60)
         ->and(Permission::where('name', 'entidades.desactivar')->exists())->toBeTrue();
+});
+
+test('el seeder quita los permisos del módulo de roles a los roles que los tenían', function () {
+    $cf3j_rolAntiguo = Role::create(['name' => 'JEFE DE AREA']);
+    $cf3j_rolAntiguo->givePermissionTo(Permission::create(['name' => 'roles.editar']));
+
+    $this->seed(RolesPermisosSeeder::class);
+
+    expect(Permission::where('name', 'like', 'roles.%')->exists())->toBeFalse()
+        ->and($cf3j_rolAntiguo->refresh()->permissions()->count())->toBe(0);
 });

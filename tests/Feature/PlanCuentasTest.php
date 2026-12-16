@@ -5,6 +5,7 @@
 use App\Models\Cuenta;
 use App\Models\Usuario;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\PlanCuentasSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -349,6 +350,54 @@ test('desactivar alcanza a todas las subcuentas y no se activa una hija con el p
 
     $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', $cf3j_cuentaGrupo));
     expect(Cuenta::where('codigo_cuenta', 'like', '10101%')->where('estado', false)->exists())->toBeFalse();
+});
+
+test('al activar se puede activar solo la cuenta y dejar sus subcuentas desactivadas', function () {
+    $cf3j_cuentaGrupo = cuenta('10101');
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', $cf3j_cuentaGrupo));
+
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', $cf3j_cuentaGrupo), ['subcuentas' => false])
+        ->assertSessionHas('inertia.flash_data.success', fn ($cf3j_mensaje) => str_contains($cf3j_mensaje, 'siguen desactivadas'));
+
+    expect($cf3j_cuentaGrupo->refresh()->estado)->toBeTrue()
+        ->and(Cuenta::where('codigo_cuenta', 'like', '10101_%')->where('estado', true)->exists())->toBeFalse();
+
+    // Después se activa una subcuenta por separado
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', cuenta('1010102')), ['subcuentas' => false]);
+    expect(cuenta('1010102')->estado)->toBeTrue()
+        ->and(cuenta('1010101')->estado)->toBeFalse();
+});
+
+test('desactivar siempre alcanza a las subcuentas, aunque se pida lo contrario', function () {
+    $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', cuenta('10101')), ['subcuentas' => false]);
+
+    expect(Cuenta::where('codigo_cuenta', 'like', '10101%')->where('estado', true)->exists())->toBeFalse();
+});
+
+test('sin códigos libres no se abre el formulario de nueva subcuenta', function () {
+    $cf3j_activo = cuenta('1');
+    $cf3j_usados = Cuenta::where('cuenta_padre_id', $cf3j_activo->id)->pluck('codigo_cuenta');
+    $cf3j_faltantes = collect(range(1, 99))
+        ->map(fn ($cf3j_numero) => '1'.str_pad($cf3j_numero, 2, '0', STR_PAD_LEFT))
+        ->diff($cf3j_usados)
+        ->map(fn ($cf3j_codigo) => ['codigo_cuenta' => $cf3j_codigo, 'nombre_cuenta' => "RELLENO {$cf3j_codigo}", 'nivel' => 2,
+            'cuenta_padre_id' => $cf3j_activo->id, 'acepta_movimiento' => true, 'estado' => true]);
+    Cuenta::insert($cf3j_faltantes->values()->all());
+
+    $this->actingAs($this->admin)->get(route('plan_cuentas.create', ['padre' => $cf3j_activo->id]))
+        ->assertRedirect(route('plan_cuentas.index'))
+        ->assertSessionHas('inertia.flash_data.error', 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.');
+});
+
+test('el plan inicial no se vuelve a cargar si ya hay cuentas', function () {
+    $cf3j_cuentaMovida = cuenta('1010101001');
+    $cf3j_cuentaMovida->update(['codigo_cuenta' => '1010101900', 'nombre_cuenta' => 'CAJA CORREGIDA']);
+
+    $this->seed(PlanCuentasSeeder::class);
+
+    expect(Cuenta::count())->toBe(459)
+        ->and(Cuenta::where('codigo_cuenta', '1010101001')->exists())->toBeFalse()
+        ->and($cf3j_cuentaMovida->refresh()->nombre_cuenta)->toBe('CAJA CORREGIDA');
 });
 
 test('el contador no puede eliminar cuentas', function () {

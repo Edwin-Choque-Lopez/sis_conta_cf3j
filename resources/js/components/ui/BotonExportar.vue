@@ -1,7 +1,7 @@
 <script setup>
 // Botón para descargar un listado en CSV, Excel o PDF; con "alcances" abre una ventana para elegir qué registros exportar
 // Uso: <BotonExportar ruta="plan_cuentas.exportar" :alcances="[...]" /> (la ruta recibe el parámetro {formato})
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { Download, FileSpreadsheet, FileText, FileType } from 'lucide-vue-next';
 
 const cf3j_props = defineProps({
@@ -27,6 +27,13 @@ const url = (cf3j_formato) => route(cf3j_props.ruta, { ...cf3j_props.parametros,
 
 // Cierra el desplegable de daisyUI (se mantiene abierto mientras tenga el foco)
 const cerrar = () => document.activeElement?.blur();
+
+// La tecla Esc cierra la ventana de exportar
+const cerrarConEsc = (cf3j_evento) => {
+    if (cf3j_evento.key === 'Escape') cf3j_ventanaAbierta.value = false;
+};
+onMounted(() => window.addEventListener('keydown', cerrarConEsc));
+onBeforeUnmount(() => window.removeEventListener('keydown', cerrarConEsc));
 </script>
 
 <template>
@@ -58,8 +65,8 @@ const cerrar = () => document.activeElement?.blur();
 
                 <p class="mt-4 text-sm font-medium">2. Elija el formato para descargar</p>
                 <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <!-- Enlace normal (no Link de Inertia) para que el navegador descargue el archivo -->
-                    <a v-for="cf3j_formato in formatos" :key="cf3j_formato" :href="url(cf3j_formato)" download class="btn btn-outline" @click="cf3j_ventanaAbierta = false">
+                    <!-- Enlace normal (no Link de Inertia): el servidor envía el archivo como adjunto; si hay un error (sesión vencida, 403), se muestra como página -->
+                    <a v-for="cf3j_formato in formatos" :key="cf3j_formato" :href="url(cf3j_formato)" class="btn btn-outline" @click="cf3j_ventanaAbierta = false">
                         <component :is="cf3j_opcionesFormato[cf3j_formato].icono" class="size-4" :class="cf3j_opcionesFormato[cf3j_formato].color" />
                         {{ cf3j_opcionesFormato[cf3j_formato].etiqueta }}
                     </a>
@@ -80,7 +87,7 @@ const cerrar = () => document.activeElement?.blur();
         </div>
         <ul tabindex="0" class="dropdown-content menu z-30 mt-2 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
             <li v-for="cf3j_formato in formatos" :key="cf3j_formato">
-                <a :href="url(cf3j_formato)" download @click="cerrar">
+                <a :href="url(cf3j_formato)" @click="cerrar">
                     <component :is="cf3j_opcionesFormato[cf3j_formato].icono" class="size-4" :class="cf3j_opcionesFormato[cf3j_formato].color" />
                     {{ cf3j_opcionesFormato[cf3j_formato].etiqueta }}
                 </a>

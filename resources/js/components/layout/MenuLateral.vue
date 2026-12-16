@@ -1,5 +1,5 @@
 <script setup>
-// Menú lateral: grupos de resources/js/menu.js filtrados por ruta existente y permiso de Spatie.
+// Menú lateral: grupos de resources/js/menu.js filtrados por ruta existente, permiso de Spatie y rol requerido.
 // Colapsado (is-drawer-close) muestra solo los íconos con un tooltip.
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
@@ -8,13 +8,13 @@ import { menu } from '@/menu';
 import { usePermission } from '@/composables/usePermission';
 
 const cf3j_emitir = defineEmits(['navegar']);
-const { can } = usePermission();
+const { can, hasRole } = usePermission();
 
 const cf3j_gruposVisibles = computed(() =>
     menu
         .map((cf3j_grupo) => ({
             ...cf3j_grupo,
-            items: cf3j_grupo.items.filter((cf3j_itemMenu) => route().has(cf3j_itemMenu.ruta) && (!cf3j_itemMenu.permiso || can(cf3j_itemMenu.permiso))),
+            items: cf3j_grupo.items.filter((cf3j_itemMenu) => route().has(cf3j_itemMenu.ruta) && (!cf3j_itemMenu.permiso || can(cf3j_itemMenu.permiso)) && (!cf3j_itemMenu.rol || hasRole(cf3j_itemMenu.rol))),
         }))
         .filter((cf3j_grupo) => cf3j_grupo.items.length > 0),
 );

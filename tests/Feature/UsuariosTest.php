@@ -140,19 +140,37 @@ test('nadie puede desactivarse ni cambiarse el rol a sí mismo', function () {
         ->and($this->admin->esSuperAdministrador())->toBeTrue();
 });
 
-test('no se puede desactivar al último super administrador activo', function () {
+test('la cuenta y el empleado del súper administrador nunca se desactivan', function () {
     // Duplicado creado antes de que el rol fuera único (la aplicación ya no lo permite)
     $cf3j_otroAdmin = Usuario::factory()->create()->assignRole(Usuario::ROL_SUPER_ADMINISTRADOR);
 
-    // Con dos súper administradores, uno puede desactivar al otro
-    $this->actingAs($cf3j_otroAdmin)->patch(route('usuarios.estado', $this->admin));
-    expect($this->admin->refresh()->estado)->toBeFalse();
+    $this->actingAs($cf3j_otroAdmin)->patch(route('usuarios.estado', $this->admin))
+        ->assertSessionHas('inertia.flash_data.error', Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO);
+    $this->actingAs($cf3j_otroAdmin)->patch(route('empleados.estado', $this->admin->empleado))
+        ->assertSessionHas('inertia.flash_data.error', Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO);
 
-    // Reactivado el primero, se desactiva al segundo; ahora el primero es el único
-    $this->admin->update(['estado' => true]);
-    $this->actingAs($this->admin)->patch(route('usuarios.estado', $cf3j_otroAdmin));
-    expect($cf3j_otroAdmin->refresh()->estado)->toBeFalse()
-        ->and($this->admin->esUltimoSuperAdministrador())->toBeTrue();
+    expect($this->admin->refresh()->estado)->toBeTrue()
+        ->and($this->admin->empleado->refresh()->estado)->toBeTrue();
+
+    // Si quedó inactivo desde la base de datos, sí se puede volver a activar
+    $this->admin->update(['estado' => false]);
+    $this->actingAs($cf3j_otroAdmin)->patch(route('usuarios.estado', $this->admin));
+    expect($this->admin->refresh()->estado)->toBeTrue();
+});
+
+test('los listados y las fichas marcan como protegidos los datos del súper administrador', function () {
+    $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+
+    $this->actingAs($this->admin)->get(route('usuarios.show', $this->admin))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('protegido', true));
+    $this->actingAs($this->admin)->get(route('usuarios.show', $cf3j_contador))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('protegido', false));
+    $this->actingAs($this->admin)->get(route('empleados.show', $this->admin->empleado))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('protegido', true));
+    $this->actingAs($this->admin)->get(route('usuarios.index', ['buscar' => $this->admin->email]))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('usuarios.data.0.protegido', true));
+    $this->actingAs($this->admin)->get(route('empleados.index', ['buscar' => $this->admin->empleado->ci]))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('empleados.data.0.protegido', true));
 });
 
 test('restablecer la contraseña exige escribirla dos veces', function () {
@@ -238,4 +256,34 @@ test('restablecer la contraseña cierra las sesiones abiertas de ese usuario', f
         ->assertSessionHasNoErrors();
 
     expect(DB::table('sessions')->pluck('id')->all())->not->toContain('sesion-contador')->toContain('sesion-admin');
+});
+
+test('la ficha del usuario muestra su cuenta, su empleado y los permisos de su rol', function () {
+    $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+
+    $this->actingAs($this->admin)->get(route('usuarios.show', $cf3j_contador))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
+            ->component('usuarios/Show')
+            ->where('usuario.email', 'contador@campoferial3dejulio.com')
+            ->where('usuario.rol', Usuario::ROL_CONTADOR)
+            ->where('usuario.esSuperAdministrador', false)
+            ->where('usuario.empleado.id', $cf3j_contador->empleado_id)
+            ->has('usuario.permisos', 47)
+            ->where('administrable', true));
+
+    $this->actingAs($this->admin)->get(route('usuarios.show', $this->admin))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
+            ->where('usuario.esSuperAdministrador', true)
+            ->has('usuario.permisos', 0));
+});
+
+test('la ficha del usuario se ve con usuarios.ver y sin él responde 403', function () {
+    $cf3j_rrhh = administradorDeUsuarios();
+    $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+
+    $this->actingAs($cf3j_rrhh)->get(route('usuarios.show', $this->admin))
+        ->assertOk()
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('administrable', false));
+
+    $this->actingAs($cf3j_contador)->get(route('usuarios.show', $this->admin))->assertForbidden();
 });

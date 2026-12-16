@@ -5,14 +5,13 @@ namespace App\Http\Requests;
 use App\Http\Requests\Concerns\NormalizaTextos;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 // Validación al crear un rol (UpdateRolRequest reutiliza estas reglas)
 class StoreRolRequest extends FormRequest
 {
     use NormalizaTextos;
 
-    // El permiso ya lo valida el middleware del controlador
+    // Solo llega el SUPER ADMINISTRADOR: lo valida el middleware del controlador
     public function authorize(): bool
     {
         return true;
@@ -35,29 +34,6 @@ class StoreRolRequest extends FormRequest
             'name' => ['required', 'string', 'max:50', 'regex:'.self::SOLO_LETRAS, Rule::unique('roles', 'name')->ignore($this->route('rol'))],
             'permisos' => ['required', 'array', 'min:1'],
             'permisos.*' => ['string', 'distinct', Rule::exists('permissions', 'name')],
-        ];
-    }
-
-    // Nadie otorga permisos que no tiene: solo se aceptan los propios o los que el rol ya tenía
-    public function after(): array
-    {
-        return [
-            function (Validator $cf3j_validador) {
-                $cf3j_usuario = $this->user();
-
-                if ($cf3j_validador->errors()->isNotEmpty() || $cf3j_usuario->esSuperAdministrador()) {
-                    return;
-                }
-
-                $cf3j_yaTenia = $this->route('rol')?->permissions->pluck('name') ?? collect();
-                $cf3j_ajenos = collect($this->input('permisos'))
-                    ->diff($cf3j_usuario->getAllPermissions()->pluck('name'))
-                    ->diff($cf3j_yaTenia);
-
-                if ($cf3j_ajenos->isNotEmpty()) {
-                    $cf3j_validador->errors()->add('permisos', 'No puede otorgar permisos que usted no tiene: '.$cf3j_ajenos->implode(', ').'.');
-                }
-            },
         ];
     }
 

@@ -82,12 +82,19 @@ class CuentaController extends Controller implements HasMiddleware
 
         $cf3j_codigo = $cf3j_cuentaPadre->siguienteCodigoHijo();
 
+        // Sin correlativos libres no tiene sentido abrir el formulario
+        if ($cf3j_codigo === null) {
+            Inertia::flash('error', 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.');
+
+            return to_route('plan_cuentas.index');
+        }
+
         return Inertia::render('cuentas/Create', [
             'padre' => $cf3j_cuentaPadre->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel', 'acepta_movimiento'),
             'codigo' => $cf3j_codigo,
             'nivel' => $cf3j_cuentaPadre->nivel + 1,
             // Sugerencia que el usuario puede cambiar, y los correlativos ya usados para avisar al escribir
-            'correlativoSugerido' => $cf3j_codigo ? substr($cf3j_codigo, strlen($cf3j_cuentaPadre->codigo_cuenta)) : '',
+            'correlativoSugerido' => substr($cf3j_codigo, strlen($cf3j_cuentaPadre->codigo_cuenta)),
             'digitos' => Cuenta::DIGITOS_POR_NIVEL[$cf3j_cuentaPadre->nivel + 1],
             'ocupados' => $this->correlativosOcupados($cf3j_cuentaPadre),
         ]);
@@ -199,8 +206,8 @@ class CuentaController extends Controller implements HasMiddleware
         return to_route('plan_cuentas.index');
     }
 
-    // Activa o desactiva la cuenta junto con todas sus subcuentas
-    public function cambiarEstado(Cuenta $cuenta): RedirectResponse
+    // Desactiva la cuenta con todas sus subcuentas; al activar, con ellas o sola (?subcuentas=0)
+    public function cambiarEstado(Request $cf3j_peticion, Cuenta $cuenta): RedirectResponse
     {
         if ($cuenta->esBloqueada()) {
             return $this->cuentaBloqueada();
@@ -214,15 +221,20 @@ class CuentaController extends Controller implements HasMiddleware
             return back();
         }
 
-        DB::transaction(function () use ($cuenta, $cf3j_activar) {
+        // Desactivar alcanza siempre a toda la rama; al activar, el usuario elige si también activa las subcuentas
+        $cf3j_conSubcuentas = ! $cf3j_activar || $cf3j_peticion->boolean('subcuentas', true);
+
+        DB::transaction(function () use ($cuenta, $cf3j_activar, $cf3j_conSubcuentas) {
             Cuenta::query()
-                ->whereKey([$cuenta->id, ...$cuenta->idsDescendientes()])
+                ->whereKey($cf3j_conSubcuentas ? [$cuenta->id, ...$cuenta->idsDescendientes()] : [$cuenta->id])
                 ->update(['estado' => $cf3j_activar]);
         });
 
-        Inertia::flash('success', $cf3j_activar
-            ? "Cuenta {$cuenta->codigo_cuenta} y sus subcuentas activadas."
-            : "Cuenta {$cuenta->codigo_cuenta} y sus subcuentas desactivadas.");
+        Inertia::flash('success', match (true) {
+            ! $cf3j_activar => "Cuenta {$cuenta->codigo_cuenta} y sus subcuentas desactivadas.",
+            $cf3j_conSubcuentas => "Cuenta {$cuenta->codigo_cuenta} y sus subcuentas activadas.",
+            default => "Cuenta {$cuenta->codigo_cuenta} activada; sus subcuentas siguen desactivadas.",
+        });
 
         return back();
     }

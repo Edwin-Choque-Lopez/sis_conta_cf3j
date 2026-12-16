@@ -27,7 +27,7 @@ class UsuarioController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:usuarios.ver', only: ['index']),
+            new Middleware('permission:usuarios.ver', only: ['index', 'show']),
             new Middleware('permission:usuarios.crear', only: ['create', 'store']),
             new Middleware('permission:usuarios.editar', only: ['edit', 'update']),
             new Middleware('permission:usuarios.desactivar', only: ['cambiarEstado']),
@@ -62,6 +62,8 @@ class UsuarioController extends Controller implements HasMiddleware
                 'rol' => $cf3j_usuarioFila->roles->first()?->name,
                 // false: tiene más permisos que el usuario actual, así que no lo puede modificar
                 'administrable' => $cf3j_usuarioActual->puedeAdministrar($cf3j_usuarioFila),
+                // true: es la cuenta del súper administrador y no se desactiva
+                'protegido' => $cf3j_usuarioFila->esSuperAdministrador(),
                 'empleado' => [
                     'ci' => $cf3j_usuarioFila->empleado->ci,
                     'nombre' => $cf3j_usuarioFila->empleado->nombre_completo,
@@ -128,6 +130,34 @@ class UsuarioController extends Controller implements HasMiddleware
         Inertia::flash('success', "Usuario {$cf3j_usuarioNuevo->email} creado correctamente.");
 
         return to_route('usuarios.index');
+    }
+
+    // Ficha de solo lectura: cuenta, empleado, rol y permisos que recibe por ese rol
+    public function show(Request $cf3j_peticion, Usuario $usuario): Response
+    {
+        $usuario->load('empleado', 'roles:id,name');
+        $cf3j_esSuperAdministrador = $usuario->esSuperAdministrador();
+
+        return Inertia::render('usuarios/Show', [
+            'usuario' => [
+                'id' => $usuario->id,
+                'email' => $usuario->email,
+                'estado' => $usuario->estado,
+                'rol' => $usuario->roles->first()?->name,
+                'esSuperAdministrador' => $cf3j_esSuperAdministrador,
+                // El súper administrador tiene acceso total (Gate::before): no se listan sus permisos
+                'permisos' => $cf3j_esSuperAdministrador ? [] : $usuario->getAllPermissions()->pluck('name')->sort()->values(),
+                'empleado' => [
+                    'id' => $usuario->empleado->id,
+                    'ci' => $usuario->empleado->ci,
+                    'nombre' => $usuario->empleado->nombre_completo,
+                    'cargo' => $usuario->empleado->cargo,
+                    'estado' => $usuario->empleado->estado,
+                ],
+            ],
+            'administrable' => $cf3j_peticion->user()->puedeAdministrar($usuario),
+            'protegido' => $cf3j_esSuperAdministrador,
+        ]);
     }
 
     public function edit(Request $cf3j_peticion, Usuario $usuario): Response|RedirectResponse
@@ -198,6 +228,13 @@ class UsuarioController extends Controller implements HasMiddleware
     // Activa o desactiva la cuenta (un usuario inactivo no puede iniciar sesión)
     public function cambiarEstado(Request $cf3j_peticion, Usuario $usuario): RedirectResponse
     {
+        // La cuenta del súper administrador nunca se desactiva
+        if ($usuario->estado && $usuario->esSuperAdministrador()) {
+            Inertia::flash('error', Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO);
+
+            return back();
+        }
+
         if ($usuario->estado && $cf3j_peticion->user()->is($usuario)) {
             Inertia::flash('error', 'No puede desactivar su propio usuario.');
 
@@ -206,12 +243,6 @@ class UsuarioController extends Controller implements HasMiddleware
 
         if (! $cf3j_peticion->user()->puedeAdministrar($usuario)) {
             return $this->sinPermisoSobre();
-        }
-
-        if ($usuario->estado && $usuario->esUltimoSuperAdministrador()) {
-            Inertia::flash('error', 'No se puede desactivar: es el único SUPER ADMINISTRADOR activo del sistema.');
-
-            return back();
         }
 
         $usuario->update(['estado' => ! $usuario->estado]);

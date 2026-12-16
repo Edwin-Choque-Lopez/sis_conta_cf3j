@@ -2,7 +2,7 @@
 // Listado de usuarios (UsuarioController@index): búsqueda, filtro por estado, paginación y acciones
 import { computed, reactive, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { KeyRound, Pencil, Plus, Power, PowerOff } from 'lucide-vue-next';
+import { Eye, KeyRound, Pencil, Plus, Power, PowerOff } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CampoBusqueda from '@/components/ui/CampoBusqueda.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
@@ -84,8 +84,8 @@ const cambiarEstado = async (cf3j_usuario) => {
                         <tbody>
                             <tr v-for="cf3j_usuario in usuarios.data" :key="cf3j_usuario.id" :class="{ 'opacity-60': !cf3j_usuario.estado }">
                                 <td>
-                                    <p class="font-medium">
-                                        {{ cf3j_usuario.empleado.nombre }}
+                                    <p>
+                                        <Link :href="route('usuarios.show', cf3j_usuario.id)" class="font-medium link link-hover">{{ cf3j_usuario.empleado.nombre }}</Link>
                                         <span v-if="cf3j_usuario.id === cf3j_miId" class="badge badge-ghost badge-xs ms-1">Usted</span>
                                     </p>
                                     <p class="text-xs text-base-content/60">CI {{ cf3j_usuario.empleado.ci }} · {{ cf3j_usuario.empleado.cargo }}</p>
@@ -107,13 +107,9 @@ const cambiarEstado = async (cf3j_usuario) => {
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
-                                        <span
-                                            v-if="!cf3j_usuario.administrable"
-                                            class="text-xs text-base-content/50"
-                                            title="Tiene más permisos que usted"
-                                        >
-                                            Sin acciones
-                                        </span>
+                                        <Link :href="route('usuarios.show', cf3j_usuario.id)" class="btn btn-ghost btn-sm btn-square" title="Ver">
+                                            <Eye class="size-4" />
+                                        </Link>
                                         <Link
                                             v-if="cf3j_usuario.administrable && can('usuarios.editar')"
                                             :href="route('usuarios.edit', cf3j_usuario.id)"
@@ -132,7 +128,7 @@ const cambiarEstado = async (cf3j_usuario) => {
                                             <KeyRound class="size-4" />
                                         </button>
                                         <button
-                                            v-if="cf3j_usuario.administrable && can('usuarios.desactivar') && cf3j_usuario.id !== cf3j_miId"
+                                            v-if="cf3j_usuario.administrable && can('usuarios.desactivar') && cf3j_usuario.id !== cf3j_miId && !(cf3j_usuario.protegido && cf3j_usuario.estado)"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
                                             :class="cf3j_usuario.estado ? 'text-warning' : 'text-success'"

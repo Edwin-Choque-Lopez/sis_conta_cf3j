@@ -115,17 +115,37 @@ const colorTipo = (cf3j_cuenta) => cf3j_coloresTipo[(Number(cf3j_raizDe.value.ge
 // Acciones
 const cf3j_opcionesVisita = { preserveScroll: true, preserveState: true };
 
+// Desactivar alcanza a toda la rama; al activar una cuenta con subcuentas se elige si también se activan
 const cambiarEstado = async (cf3j_cuenta) => {
-    const cf3j_accion = cf3j_cuenta.estado ? 'Desactivar' : 'Activar';
-    const cf3j_confirmado = await confirmar({
-        titulo: `${cf3j_accion} cuenta`,
-        mensaje: `¿${cf3j_accion} la cuenta ${cf3j_cuenta.codigo_cuenta} - ${cf3j_cuenta.nombre_cuenta} y todas sus subcuentas?`,
-        textoBoton: cf3j_accion,
-        tipo: cf3j_cuenta.estado ? 'warning' : 'success',
+    if (cf3j_cuenta.estado || cf3j_cuenta.hijas_count === 0) {
+        const cf3j_accion = cf3j_cuenta.estado ? 'Desactivar' : 'Activar';
+        const cf3j_confirmado = await confirmar({
+            titulo: `${cf3j_accion} cuenta`,
+            mensaje: cf3j_cuenta.estado
+                ? `¿Desactivar la cuenta ${cf3j_cuenta.codigo_cuenta} - ${cf3j_cuenta.nombre_cuenta}${cf3j_cuenta.hijas_count > 0 ? ' y todas sus subcuentas' : ''}?`
+                : `¿Activar la cuenta ${cf3j_cuenta.codigo_cuenta} - ${cf3j_cuenta.nombre_cuenta}?`,
+            textoBoton: cf3j_accion,
+            tipo: cf3j_cuenta.estado ? 'warning' : 'success',
+        });
+
+        if (cf3j_confirmado) {
+            router.patch(route('plan_cuentas.estado', cf3j_cuenta.id), {}, cf3j_opcionesVisita);
+        }
+        return;
+    }
+
+    const cf3j_respuesta = await confirmar({
+        titulo: 'Activar cuenta',
+        mensaje: `¿Activar la cuenta ${cf3j_cuenta.codigo_cuenta} - ${cf3j_cuenta.nombre_cuenta}?\nPuede activar solo esta cuenta (sus subcuentas siguen desactivadas) o activarla junto con todas sus subcuentas.`,
+        tipo: 'success',
+        botones: [
+            { texto: 'Solo esta cuenta', valor: 'sola' },
+            { texto: 'Con sus subcuentas', valor: 'rama', tipo: 'success' },
+        ],
     });
 
-    if (cf3j_confirmado) {
-        router.patch(route('plan_cuentas.estado', cf3j_cuenta.id), {}, cf3j_opcionesVisita);
+    if (cf3j_respuesta) {
+        router.patch(route('plan_cuentas.estado', cf3j_cuenta.id), { subcuentas: cf3j_respuesta === 'rama' }, cf3j_opcionesVisita);
     }
 };
 
@@ -224,7 +244,8 @@ const eliminar = async (cf3j_cuenta) => {
                                             v-if="cf3j_conHijasVisibles.has(cf3j_cuenta.id)"
                                             type="button"
                                             class="btn btn-ghost btn-xs btn-square"
-                                            :title="estaExpandida(cf3j_cuenta) ? 'Contraer' : 'Expandir'"
+                                            :disabled="cf3j_arbolAbierto"
+                                            :title="cf3j_arbolAbierto ? 'Con búsqueda o con el filtro Inactivas el árbol se muestra completo' : estaExpandida(cf3j_cuenta) ? 'Contraer' : 'Expandir'"
                                             @click="alternar(cf3j_cuenta)"
                                         >
                                             <ChevronDown v-if="estaExpandida(cf3j_cuenta)" class="size-4" />

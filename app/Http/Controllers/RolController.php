@@ -14,17 +14,14 @@ use Inertia\Response;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
-// Roles y sus permisos (Spatie); el SUPER ADMINISTRADOR está protegido
+// Roles y sus permisos (Spatie); solo los administra el SUPER ADMINISTRADOR y su propio rol está protegido
 class RolController extends Controller implements HasMiddleware
 {
-    // Permisos de Spatie requeridos por cada acción
+    // Solo el SUPER ADMINISTRADOR administra los roles: no hay permisos roles.* que se puedan otorgar
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:roles.ver', only: ['index']),
-            new Middleware('permission:roles.crear', only: ['create', 'store']),
-            new Middleware('permission:roles.editar', only: ['edit', 'update']),
-            new Middleware('permission:roles.eliminar', only: ['destroy']),
+            new Middleware('role:'.Usuario::ROL_SUPER_ADMINISTRADOR),
         ];
     }
 
@@ -103,7 +100,7 @@ class RolController extends Controller implements HasMiddleware
         return to_route('roles.index');
     }
 
-    // Solo se elimina si ningún usuario lo tiene asignado
+    // Solo se elimina si ningún usuario lo tiene asignado, aunque esté inactivo (integridad referencial)
     public function destroy(Role $rol): RedirectResponse
     {
         if ($this->esProtegido($rol)) {
@@ -111,7 +108,7 @@ class RolController extends Controller implements HasMiddleware
         }
 
         if ($rol->users()->exists()) {
-            Inertia::flash('error', "No se puede eliminar el rol {$rol->name}: tiene usuarios asignados.");
+            Inertia::flash('error', "No se puede eliminar el rol {$rol->name}: tiene usuarios asignados, aunque estén inactivos.");
 
             return back();
         }

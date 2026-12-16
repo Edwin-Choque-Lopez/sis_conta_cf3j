@@ -30,6 +30,9 @@ class Usuario extends Authenticatable
     // Error al intentar dar el rol SUPER ADMINISTRADOR a otra cuenta (solo existe uno)
     public const ERROR_ROL_UNICO = 'El rol SUPER ADMINISTRADOR es único: no se puede asignar a otro usuario.';
 
+    // Error al intentar desactivar la cuenta o el empleado del súper administrador
+    public const ERROR_SUPER_ADMINISTRADOR_PROTEGIDO = 'Los datos del SUPER ADMINISTRADOR no se pueden desactivar.';
+
     // La contraseña está en la columna password_hash (esquema aprobado)
     protected $authPasswordName = 'password_hash';
 

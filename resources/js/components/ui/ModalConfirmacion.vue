@@ -23,6 +23,9 @@ const cf3j_estilos = {
     success: { boton: 'btn-success', icono: 'text-success', componente: CircleCheck },
 };
 const cf3j_estilo = computed(() => cf3j_estilos[cf3j_estado.tipo] ?? cf3j_estilos.primary);
+
+// Clase de cada botón opcional: su propio tipo o, si no tiene, un botón con borde del tipo del modal
+const claseBoton = (cf3j_boton) => (cf3j_boton.tipo ? (cf3j_estilos[cf3j_boton.tipo] ?? cf3j_estilos.primary).boton : `${cf3j_estilo.value.boton} btn-outline`);
 </script>
 
 <template>
@@ -38,7 +41,19 @@ const cf3j_estilo = computed(() => cf3j_estilos[cf3j_estado.tipo] ?? cf3j_estilo
             </div>
             <div class="modal-action">
                 <button type="button" class="btn btn-ghost" @click="responder(false)">Cancelar</button>
-                <button type="button" class="btn" :class="cf3j_estilo.boton" @click="responder(true)">{{ cf3j_estado.textoBoton }}</button>
+                <template v-if="cf3j_estado.botones.length">
+                    <button
+                        v-for="cf3j_boton in cf3j_estado.botones"
+                        :key="cf3j_boton.texto"
+                        type="button"
+                        class="btn"
+                        :class="claseBoton(cf3j_boton)"
+                        @click="responder(cf3j_boton.valor)"
+                    >
+                        {{ cf3j_boton.texto }}
+                    </button>
+                </template>
+                <button v-else type="button" class="btn" :class="cf3j_estilo.boton" @click="responder(true)">{{ cf3j_estado.textoBoton }}</button>
             </div>
         </div>
         <form method="dialog" class="modal-backdrop">

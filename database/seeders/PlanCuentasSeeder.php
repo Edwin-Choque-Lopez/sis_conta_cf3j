@@ -13,6 +13,13 @@ class PlanCuentasSeeder extends Seeder
 {
     public function run(): void
     {
+        // El plan inicial se carga una sola vez; después lo administra el usuario (códigos y nombres editados)
+        if (Cuenta::query()->exists()) {
+            $this->command?->warn('El plan de cuentas ya tiene datos: no se vuelve a cargar.');
+
+            return;
+        }
+
         $cf3j_archivo = fopen(database_path('seeders/data/plan_cuentas_2026.csv'), 'r');
         fgetcsv($cf3j_archivo, escape: ''); // encabezado
 

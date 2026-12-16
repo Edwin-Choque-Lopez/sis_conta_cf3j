@@ -1,9 +1,8 @@
 <script setup>
-// Listado de roles (RolController@index) con su cantidad de permisos y usuarios
+// Listado de roles (RolController@index) con su cantidad de permisos y usuarios; solo entra el SUPER ADMINISTRADOR
 import { Link, router } from '@inertiajs/vue3';
 import { Lock, Pencil, ShieldPlus, Trash2 } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { usePermission } from '@/composables/usePermission';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
 defineProps({
@@ -11,7 +10,6 @@ defineProps({
     totalPermisos: { type: Number, required: true },
 });
 
-const { can } = usePermission();
 const { confirmar } = useConfirmacion();
 
 const eliminar = async (cf3j_rol) => {
@@ -29,9 +27,9 @@ const eliminar = async (cf3j_rol) => {
 </script>
 
 <template>
-    <AppLayout titulo="Roles" subtitulo="Grupos de permisos que se asignan a los usuarios">
+    <AppLayout titulo="Roles" subtitulo="Grupos de permisos que se asignan a los usuarios (solo los administra el SUPER ADMINISTRADOR)">
         <template #acciones>
-            <Link v-if="can('roles.crear')" :href="route('roles.create')" class="btn btn-primary">
+            <Link :href="route('roles.create')" class="btn btn-primary">
                 <ShieldPlus class="size-4" /> Nuevo rol
             </Link>
         </template>
@@ -68,7 +66,6 @@ const eliminar = async (cf3j_rol) => {
                                 <td>
                                     <div v-if="!cf3j_rol.protegido" class="flex justify-end gap-1">
                                         <Link
-                                            v-if="can('roles.editar')"
                                             :href="route('roles.edit', cf3j_rol.id)"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Editar"
@@ -76,11 +73,10 @@ const eliminar = async (cf3j_rol) => {
                                             <Pencil class="size-4" />
                                         </Link>
                                         <button
-                                            v-if="can('roles.eliminar')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square text-error"
                                             :disabled="cf3j_rol.usuarios > 0"
-                                            :title="cf3j_rol.usuarios > 0 ? 'Tiene usuarios asignados' : 'Eliminar'"
+                                            :title="cf3j_rol.usuarios > 0 ? 'Tiene usuarios asignados (activos o inactivos)' : 'Eliminar'"
                                             @click="eliminar(cf3j_rol)"
                                         >
                                             <Trash2 class="size-4" />

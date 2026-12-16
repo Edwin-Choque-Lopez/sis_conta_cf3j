@@ -116,3 +116,58 @@ test('quien no es súper administrador no desactiva al empleado de un usuario co
     expect($cf3j_contador->empleado->refresh()->estado)->toBeTrue()
         ->and($cf3j_sinUsuario->refresh()->estado)->toBeFalse();
 });
+
+test('quien no es súper administrador no edita al empleado de un usuario con más permisos', function () {
+    $cf3j_rol = Role::create(['name' => 'PERSONAL']);
+    $cf3j_rol->syncPermissions(['empleados.ver', 'empleados.editar']);
+    $cf3j_encargado = Usuario::factory()->create()->assignRole($cf3j_rol);
+    $cf3j_empleadoAdmin = $this->admin->empleado;
+    $cf3j_sinUsuario = Empleado::factory()->create();
+
+    $this->actingAs($cf3j_encargado)->get(route('empleados.edit', $cf3j_empleadoAdmin))
+        ->assertRedirect(route('empleados.index'))
+        ->assertSessionHas('inertia.flash_data.error');
+    $this->actingAs($cf3j_encargado)
+        ->put(route('empleados.update', $cf3j_empleadoAdmin), datosEmpleado(['ci' => '9999999', 'nombres' => 'Otro', 'cargo' => 'Portero']))
+        ->assertRedirect(route('empleados.index'));
+    $this->actingAs($cf3j_encargado)
+        ->put(route('empleados.update', $cf3j_sinUsuario), datosEmpleado(['ci' => $cf3j_sinUsuario->ci, 'cargo' => 'Cajero']))
+        ->assertSessionHasNoErrors();
+
+    expect($cf3j_empleadoAdmin->refresh()->ci)->not->toBe('9999999')
+        ->and($cf3j_empleadoAdmin->nombres)->not->toBe('Otro')
+        ->and($cf3j_sinUsuario->refresh()->cargo)->toBe('Cajero');
+
+    // El listado marca a quién puede modificar
+    $this->actingAs($cf3j_encargado)->get(route('empleados.index', ['buscar' => $cf3j_empleadoAdmin->ci]))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('empleados.data.0.administrable', false));
+});
+
+test('la ficha del empleado muestra sus datos y los de su usuario', function () {
+    $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+    $cf3j_sinUsuario = Empleado::factory()->create();
+
+    $this->actingAs($this->admin)->get(route('empleados.show', $cf3j_contador->empleado))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
+            ->component('empleados/Show')
+            ->where('empleado.ci', $cf3j_contador->empleado->ci)
+            ->where('usuario.email', 'contador@campoferial3dejulio.com')
+            ->where('usuario.rol', Usuario::ROL_CONTADOR)
+            ->where('administrable', true));
+
+    $this->actingAs($this->admin)->get(route('empleados.show', $cf3j_sinUsuario))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('usuario', null));
+});
+
+test('la ficha del empleado se ve con empleados.ver, aunque no pueda modificarlo', function () {
+    $cf3j_rol = Role::create(['name' => 'CONSULTA']);
+    $cf3j_rol->syncPermissions(['empleados.ver']);
+    $cf3j_consulta = Usuario::factory()->create()->assignRole($cf3j_rol);
+    $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
+
+    $this->actingAs($cf3j_consulta)->get(route('empleados.show', $this->admin->empleado))
+        ->assertOk()
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('administrable', false));
+
+    $this->actingAs($cf3j_contador)->get(route('empleados.show', $this->admin->empleado))->assertForbidden();
+});

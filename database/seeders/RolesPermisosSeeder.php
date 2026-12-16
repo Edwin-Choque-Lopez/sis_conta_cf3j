@@ -25,13 +25,12 @@ class RolesPermisosSeeder extends Seeder
         'entidades' => ['ver', 'crear', 'editar', 'desactivar'],
         'plan_cuentas' => ['ver', 'crear', 'editar', 'desactivar', 'eliminar', 'exportar'],
         'reportes' => ['libro_diario', 'libro_mayor', 'balance_comprobacion', 'exportar'],
-        'roles' => ['ver', 'crear', 'editar', 'eliminar'],
         'tipos_documento' => ['ver', 'crear', 'editar', 'desactivar'],
         'usuarios' => ['ver', 'crear', 'editar', 'desactivar', 'asignar_roles', 'restablecer_password'],
     ];
 
-    // Módulos de administración que el CONTADOR no maneja
-    private const MODULOS_SOLO_ADMINISTRADOR = ['auditoria', 'empleados', 'roles', 'usuarios'];
+    // Módulos de administración que el CONTADOR no maneja (el módulo Roles no tiene permisos: es solo del SUPER ADMINISTRADOR)
+    private const MODULOS_SOLO_ADMINISTRADOR = ['auditoria', 'empleados', 'usuarios'];
 
     // Permisos sueltos que el CONTADOR tampoco tiene
     private const PERMISOS_SOLO_ADMINISTRADOR = ['plan_cuentas.eliminar'];

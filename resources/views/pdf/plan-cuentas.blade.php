@@ -57,7 +57,7 @@
                 <th>Nombre de la cuenta</th>
                 <th class="centro">Nivel</th>
                 <th>Tipo</th>
-                <th>Cuenta padre</th>
+                <th>Código padre</th>
                 <th class="centro">Movimiento</th>
                 <th class="centro">Estado</th>
                 <th>Descripción de uso</th>

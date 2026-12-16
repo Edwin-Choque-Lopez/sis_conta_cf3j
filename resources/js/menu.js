@@ -1,10 +1,11 @@
 // Menú lateral del sistema. Para agregar un módulo, agrega un ítem a su grupo:
 //   { label: 'Texto', ruta: 'nombre.index', icono: IconoLucide, permiso: 'modulo.ver' }
-// Un ítem solo se muestra si su ruta existe (Ziggy) y el usuario tiene el permiso (Spatie);
+// Un ítem solo se muestra si su ruta existe (Ziggy), el usuario tiene el permiso (Spatie) y, si lo indica, el rol (`rol`);
 // un grupo sin ítems visibles no se muestra. El backend valida siempre el permiso de cada ruta.
 import {
     BookOpen, Building2, FileSpreadsheet, FileText, IdCard, LayoutDashboard, ShieldCheck, Users,
 } from 'lucide-vue-next';
+import { ROL_SUPER_ADMINISTRADOR } from '@/composables/usePermission';
 
 export const menu = [
     {
@@ -27,7 +28,7 @@ export const menu = [
         items: [
             { label: 'Empleados', ruta: 'empleados.index', icono: IdCard, permiso: 'empleados.ver' },
             { label: 'Usuarios', ruta: 'usuarios.index', icono: Users, permiso: 'usuarios.ver' },
-            { label: 'Roles', ruta: 'roles.index', icono: ShieldCheck, permiso: 'roles.ver' },
+            { label: 'Roles', ruta: 'roles.index', icono: ShieldCheck, permiso: null, rol: ROL_SUPER_ADMINISTRADOR },
         ],
     },
 ];

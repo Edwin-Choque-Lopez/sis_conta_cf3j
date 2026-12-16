@@ -22,7 +22,14 @@ const cf3j_form = useForm({
     descripcion_uso: '',
 });
 
-const guardar = () => cf3j_form.post(route('plan_cuentas.store'));
+// Si el usuario dejó el correlativo sugerido, se envía vacío para que el servidor elija el libre al guardar
+const guardar = () =>
+    cf3j_form
+        .transform((cf3j_datos) => ({
+            ...cf3j_datos,
+            correlativo: cf3j_datos.correlativo === cf3j_props.correlativoSugerido ? '' : cf3j_datos.correlativo,
+        }))
+        .post(route('plan_cuentas.store'));
 </script>
 
 <template>

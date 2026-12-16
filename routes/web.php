@@ -41,12 +41,12 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->name('entidades.estado');
 
     // Empleados (no se eliminan, se desactivan)
-    Route::resource('empleados', EmpleadoController::class)->except(['show', 'destroy']);
+    Route::resource('empleados', EmpleadoController::class)->except(['destroy']);
     Route::patch('/empleados/{empleado}/estado', [EmpleadoController::class, 'cambiarEstado'])
         ->name('empleados.estado');
 
     // Usuarios de los empleados (no se eliminan, se desactivan)
-    Route::resource('usuarios', UsuarioController::class)->except(['show', 'destroy']);
+    Route::resource('usuarios', UsuarioController::class)->except(['destroy']);
     Route::patch('/usuarios/{usuario}/estado', [UsuarioController::class, 'cambiarEstado'])
         ->name('usuarios.estado');
     Route::patch('/usuarios/{usuario}/password', [UsuarioController::class, 'restablecerPassword'])

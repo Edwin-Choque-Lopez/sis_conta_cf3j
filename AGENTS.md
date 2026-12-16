@@ -15,9 +15,9 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Inicio (dashboard) | En construcción | `dashboard` | `DashboardController` | — |
 | Plan de cuentas | Listo | `plan_cuentas.*` | `CuentaController` | `plan_cuentas.ver/crear/editar/desactivar/eliminar/exportar` |
 | Entidades | Listo (sin documentos) | `entidades.*` | `EntidadController` | `entidades.ver/crear/editar/desactivar` |
-| Empleados | Listo | `empleados.*` | `EmpleadoController` | `empleados.ver/crear/editar/desactivar` |
-| Usuarios | Listo | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
-| Roles | Listo | `roles.*` | `RolController` | `roles.ver/crear/editar/eliminar` |
+| Empleados | Listo (con ficha `empleados.show`) | `empleados.*` | `EmpleadoController` | `empleados.ver/crear/editar/desactivar` |
+| Usuarios | Listo (con ficha `usuarios.show`) | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
+| Roles | Listo | `roles.*` | `RolController` | Ninguno: solo el SUPER ADMINISTRADOR (middleware `role:`) |
 | Comprobantes, reportes, activos fijos, depreciación, cotizaciones, tipos de documento, documentos (de entidad, generales, archivos), auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 ### Documentación fuera del repositorio (carpeta padre `../`)
@@ -46,8 +46,11 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   código en uso o de una cuenta desactivada; en Vue, `CampoCodigoCuenta` avisa al escribir. Nivel y padre no se editan.
   `store` (y `update` si cambia el código) bloquea al padre con `lockForUpdate()` y vuelve a revisar el código.
 - Solo las hojas aceptan movimiento (`acepta_movimiento` lo mantiene el controlador).
-- Se elimina solo sin subcuentas ni movimientos (comprobantes); si no, se desactiva (en cascada). Para activar, el padre
-  debe estar activo.
+- Se elimina solo sin subcuentas ni movimientos (comprobantes); si no, se desactiva (siempre en cascada). Para activar, el
+  padre debe estar activo; al activar una cuenta con subcuentas, la confirmación pregunta si se activa sola
+  (`subcuentas=0`: las subcuentas siguen desactivadas) o con toda su rama (por defecto). `create` no abre el formulario si
+  no quedan correlativos libres. En `cuentas/Create.vue`, si el usuario no cambió el correlativo sugerido se envía vacío
+  y el servidor elige el libre dentro del bloqueo.
 - El índice filtra por estado en Vue (Activas por defecto / Inactivas con sus padres activos como contexto / Todas).
   `plan_cuentas.show` (`cuentas/Show`, permiso `plan_cuentas.ver`) muestra cualquier cuenta en solo lectura con
   `CuentaForm` en modo `soloLectura` y sus subcuentas directas.
@@ -59,7 +62,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   con sus cuentas padre activas en cursiva para ver la jerarquía. En Vue, `BotonExportar` con la prop `alcances`
   abre una ventana de dos pasos (qué exportar y formato). Los datos de la empresa de los reportes están en `config/empresa.php`.
   Los textos se exportan como texto (en CSV, con `'` delante de `= + - @`) para que Excel no los ejecute como fórmula.
-- Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`, 459 cuentas).
+- Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`, 459 cuentas). El seeder
+  carga el plan **una sola vez**: si ya hay cuentas no hace nada (no pisa códigos ni nombres editados).
 - `Cuenta::tieneMovimientos()` devuelve `false`: está pendiente de conectar con `detalle_comprobantes`.
 
 ### Reglas de empleados, usuarios y roles
@@ -71,14 +75,24 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   cierra la sesión en la siguiente petición si se desactivan.
 - Empleados y usuarios no se eliminan: se desactivan. Un solo rol por usuario (`syncRoles([$rol])`).
 - Nadie se desactiva ni se cambia el rol a sí mismo; siempre queda un SUPER ADMINISTRADOR activo
-  (`Usuario::esUltimoSuperAdministrador()`). El rol SUPER ADMINISTRADOR no se edita ni se elimina; un rol con
+  (`Usuario::esUltimoSuperAdministrador()`). La cuenta y el empleado del SUPER ADMINISTRADOR **nunca se desactivan**,
+  ni siquiera otro súper administrador (`Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO`); si quedaron inactivos desde la
+  base de datos, sí se pueden activar. Listados y fichas envían `protegido` para ocultar el botón. El rol SUPER ADMINISTRADOR no se edita ni se elimina; un rol con
   usuarios no se elimina.
 - Nadie otorga ni administra más permisos de los que tiene (evita escalar privilegios; el SUPER ADMINISTRADOR
-  pasa siempre): `Usuario::puedeAsignarRol()` al crear un usuario o cambiarle el rol, `Usuario::puedeAdministrar()`
-  para editar, desactivar o restablecer la contraseña de otro usuario (o cambiar el estado de su empleado) y
-  `StoreRolRequest::after()` para los permisos de un rol. El listado de usuarios envía `administrable` por fila.
+  pasa siempre): `Usuario::puedeAsignarRol()` al crear un usuario o cambiarle el rol y `Usuario::puedeAdministrar()`
+  para editar, desactivar o restablecer la contraseña de otro usuario y para editar o cambiar el estado de su empleado.
+  Los listados (y las fichas) de usuarios y empleados envían `administrable`.
+- El módulo **Roles** es exclusivo del SUPER ADMINISTRADOR: no existen permisos `roles.*` (no se pueden otorgar),
+  `RolController` usa `role:SUPER ADMINISTRADOR` y el menú lo muestra con `rol:` en lugar de `permiso:`. El único permiso
+  relacionado que se otorga es `usuarios.asignar_roles`. Un rol se elimina solo si **ningún** usuario lo tiene, aunque
+  esté inactivo (integridad referencial).
 - El rol SUPER ADMINISTRADOR es **único**: solo lo tiene el usuario de `UsuariosSeeder` y nadie lo asigna, ni siquiera
   otro súper administrador (`puedeAsignarRol()` lo rechaza siempre y el controlador responde `Usuario::ERROR_ROL_UNICO`).
+  **Riesgo asumido** (Auditoría 2, hallazgo 3): si olvida su contraseña nadie puede restablecerla desde el sistema; la
+  única salida es la base de datos. No hay comando de recuperación por decisión del usuario.
+- Fichas de solo lectura con el permiso `*.ver`: `empleados/Show` (datos y su usuario) y `usuarios/Show` (cuenta, empleado
+  y permisos efectivos agrupados por módulo; el súper administrador muestra «Acceso total»).
 - Textos de personas: solo letras y espacios (`NormalizaTextos::SOLO_LETRAS`), nombres y apellidos máx. 35.
   CI: `NormalizaTextos::CI` (5–10 dígitos y complemento opcional `-1B`). Nombres de cuentas y razones
   sociales: `NormalizaTextos::NOMBRE_GENERAL`.
@@ -225,7 +239,7 @@ tests/Feature/                 Pruebas Pest (una por módulo)
 - Reutiliza los componentes de `components/ui/` antes de crear otros:
   `CampoFormulario` (fieldset + etiqueta + error + `ayuda`, que es una **prop**, no un slot), `CampoPassword`
   (contraseña con botón de ojo), `CampoBusqueda` (búsqueda con espera de 400 ms), `EncabezadoPagina`,
-  `ModalConfirmacion` (vía `useConfirmacion().confirmar({...})`, **no** uses `window.confirm`), `MensajesFlash`,
+  `ModalConfirmacion` (vía `useConfirmacion().confirmar({...})`, **no** uses `window.confirm`; con `botones: [{ texto, valor, tipo }]` ofrece varias respuestas y devuelve el `valor` elegido), `MensajesFlash`,
   `SelectorTema`, `Logo`, `EnConstruccion`, `Paginacion` (de un `paginate()` de Laravel) y `BotonExportar`
   (descarga CSV/Excel/PDF desde una ruta `{formato}`).
 - Colores: usa siempre los colores semánticos de daisyUI (`primary`, `base-100/200/300`, `base-content`,
@@ -242,7 +256,7 @@ tests/Feature/                 Pruebas Pest (una por módulo)
 - Para mostrar u ocultar según el permiso: `const { can } = usePermission()` y `v-if="can('cuentas.crear')"`.
   Es solo visual: el backend siempre debe validar.
 - Los módulos nuevos se agregan a su grupo en `resources/js/menu.js`. Un ítem solo aparece si su ruta
-  existe y el usuario tiene el permiso; un grupo sin ítems visibles se oculta.
+  existe, el usuario tiene el permiso y, si el ítem indica `rol`, ese rol; un grupo sin ítems visibles se oculta.
 - El tema (claro/oscuro) y el menú colapsado se guardan en `localStorage` (`tema`, `menuAbierto`).
 
 ### Nombres de variables
@@ -336,9 +350,9 @@ php artisan db:seed --class=RolesPermisosSeeder   # aplicar cambios de permisos 
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 64 permisos y `Gate::before`).
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 60 permisos, `Gate::before` y el módulo Roles).
 - `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (47 permisos: todo menos usuarios,
-  roles, empleados, auditoría y `plan_cuentas.eliminar`).
+  empleados, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
 - Los usuarios iniciales y sus empleados están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).
 - Los nombres de los roles están en `Usuario::ROL_SUPER_ADMINISTRADOR` / `Usuario::ROL_CONTADOR`
