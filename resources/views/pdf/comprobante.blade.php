@@ -6,12 +6,12 @@
     <title>{{ $cf3j_titulo }} {{ $cf3j_comprobante->numeroFormateado() }}</title>
     <style>
         @page { margin: 32px 40px 40px 40px; }
-        body { font-family: Helvetica, sans-serif; font-size: 10px; color: #000000; }
+        body { font-family: Helvetica, sans-serif; font-size: 11px; color: #000000; }
         table { width: 100%; border-collapse: collapse; table-layout: fixed; }
         td, th { border: none; vertical-align: top; }
         .encabezado td { vertical-align: middle; }
-        .empresa { font-size: 12px; font-weight: bold; }
-        h1 { text-align: center; font-size: 16px; margin: 14px 0 12px 0; }
+        .empresa { font-size: 14px; font-weight: bold; }
+        h1 { text-align: center; font-size: 18px; margin: 14px 0 12px 0; }
         .datos td { padding: 2px 0; }
         .lineas { margin-top: 12px; }
         .lineas thead { display: table-header-group; }
@@ -20,14 +20,17 @@
         .lineas tfoot td { border-top: 1px solid #000000; border-bottom: 3px double #000000; padding: 4px 0; font-weight: bold; }
         .lineas tfoot tr.literal td { border: none; font-weight: normal; padding-top: 6px; }
         .derecha, .lineas th.derecha { text-align: right; }
-        .glosa-linea { font-size: 8px; color: #444444; }
-        .firmas { margin-top: 45px; }
-        .firmas td { vertical-align: bottom; padding: 0 10px; }
+        .glosa-linea { font-size: 10px; color: #444444; }
+        /* Firmas: cuatro casillas con todos sus bordes visibles */
+        .firmas { margin-top: 30px; }
+        .firmas td { border: 1px solid #000000; height: 80px; vertical-align: bottom; padding: 6px 10px; }
         .firma-cargo { text-align: center; border-top: 1px solid #000000; padding-top: 3px; }
-        .recibido td { padding: 3px 0; }
-        .punteado { border-bottom: 1px dotted #000000; }
-        .anulado { position: fixed; top: 300px; left: 40px; width: 100%; text-align: center; font-size: 90px; font-weight: bold;
-            color: #dc2626; opacity: 0.18; transform: rotate(-30deg); }
+        /* Quien recibe: cada dato sobre su renglón punteado, que empieza donde empieza el texto, con alto para letra grande */
+        .renglon { border-bottom: 1px dotted #000000; padding-top: 8px; padding-bottom: 2px; }
+        .renglon-firma { padding-top: 24px; }
+        /* Marca de agua en cada hoja; rojo claro en vez de opacidad para no aclarar el resto de la página */
+        .anulado { position: fixed; top: 330px; left: 0; right: 0; text-align: center; font-size: 110px; font-weight: bold;
+            color: #f8c4c4; transform: rotate(-30deg); z-index: -1; }
         .aviso-anulado { border: 1.5px solid #dc2626; color: #b91c1c; padding: 5px; margin-bottom: 8px; }
     </style>
 </head>
@@ -124,27 +127,18 @@
         </tfoot>
     </table>
 
-    {{-- Firmas: contador, gerente y quien recibe --}}
+    {{-- Firmas: casilla en blanco, contador, gerente y quien recibe (en blanco en los traspasos) --}}
     <table class="firmas">
         <tr>
             <td style="width: 20%;"></td>
             <td style="width: 24%;"><div class="firma-cargo"><strong>CONTADOR</strong></div></td>
             <td style="width: 24%;"><div class="firma-cargo"><strong>GERENTE</strong></div></td>
             <td style="width: 32%;">
-                <table class="recibido">
-                    <tr>
-                        <td style="width: 55px;"><strong>Firma:</strong></td>
-                        <td class="punteado">&nbsp;</td>
-                    </tr>
-                    <tr>
-                        <td><strong>Nombre:</strong></td>
-                        <td class="punteado">&nbsp;</td>
-                    </tr>
-                    <tr>
-                        <td><strong>C.I.:</strong></td>
-                        <td class="punteado">&nbsp;</td>
-                    </tr>
-                </table>
+                @if ($cf3j_comprobante->tipo_comprobante !== 'TRASPASO')
+                    <div class="renglon renglon-firma"><strong>Firma:</strong></div>
+                    <div class="renglon"><strong>Nombre:</strong></div>
+                    <div class="renglon"><strong>C.I.:</strong></div>
+                @endif
             </td>
         </tr>
     </table>

@@ -29,8 +29,9 @@ class ComprobantePdf
                 'codigo' => $cf3j_detalle->cuenta->codigo_cuenta,
                 'cuenta' => $cf3j_detalle->cuenta->nombre_cuenta,
                 'glosa' => $cf3j_detalle->glosa_linea,
-                'debe' => Montos::mostrar($cf3j_debe),
-                'haber' => Montos::mostrar($cf3j_haber),
+                // El monto cero queda en blanco: cada línea va al debe o al haber
+                'debe' => $cf3j_debe > 0 ? Montos::mostrar($cf3j_debe) : '',
+                'haber' => $cf3j_haber > 0 ? Montos::mostrar($cf3j_haber) : '',
             ];
         });
 
