@@ -12,9 +12,8 @@ import SelectorTema from '@/components/ui/SelectorTema.vue';
 
         <div class="w-full max-w-sm">
             <div class="mb-6 flex flex-col items-center text-center">
-                <Logo compacto tamano="size-24" />
-                <h1 class="mt-3 text-xl font-bold">Campo Ferial 3 de Julio</h1>
-                <p class="text-base-content/60">Sistema Contable</p>
+                <Logo compacto tamano="size-40" />
+                <h1 class="mt-4 text-2xl font-bold">Sistema Contable</h1>
             </div>
             <slot />
         </div>
