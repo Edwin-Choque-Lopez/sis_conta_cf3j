@@ -6,6 +6,7 @@ use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\EscaneadoController;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
+use App\Models\ComprobanteEscaneadoHistorial;
 use App\Models\Entidad;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
@@ -103,7 +104,7 @@ test('un comprobante tiene un solo escaneado: el segundo se rechaza y no deja ar
         ->and(Storage::disk(ComprobanteEscaneado::DISCO)->allFiles())->toHaveCount(1);
 });
 
-test('reemplazar cambia el archivo y el usuario, y borra el anterior del servidor', function () {
+test('reemplazar cambia el archivo y el usuario, y guarda el anterior en el historial', function () {
     $cf3j_comprobante = comprobanteEscaneado($this);
     $this->actingAs($this->admin)->post(route('comprobantes.escaneado.subir', $cf3j_comprobante), ['archivo' => pdfFalso()]);
     $cf3j_anterior = ComprobanteEscaneado::first()->ruta_archivo;
@@ -120,6 +121,11 @@ test('reemplazar cambia el archivo y el usuario, y borra el anterior del servido
         ->and($cf3j_archivo->usuario_id)->toBe($this->contador->id);
 
     Storage::disk(ComprobanteEscaneado::DISCO)->assertMissing($cf3j_anterior);
+    $cf3j_historial = ComprobanteEscaneadoHistorial::first();
+    expect($cf3j_historial->motivo)->toBe('REEMPLAZADO')
+        ->and($cf3j_historial->usuario_id)->toBe($this->admin->id)
+        ->and($cf3j_historial->desvinculado_por)->toBe($this->contador->id);
+    Storage::disk(ComprobanteEscaneado::DISCO)->assertExists($cf3j_historial->ruta_archivo);
     Storage::disk(ComprobanteEscaneado::DISCO)->assertExists($cf3j_archivo->ruta_archivo);
 
     // Un reemplazo inválido no toca el escaneado actual

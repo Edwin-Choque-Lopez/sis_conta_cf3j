@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SubirEscaneadoRequest;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
+use App\Models\ComprobanteEscaneadoHistorial;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
@@ -33,6 +34,7 @@ class EscaneadoController extends Controller implements HasMiddleware
             new Middleware('permission:comprobantes_escaneados.subir', only: ['subir']),
             new Middleware('permission:comprobantes_escaneados.reemplazar', only: ['reemplazar']),
             new Middleware('permission:comprobantes_escaneados.ver', only: ['ver']),
+            new Middleware('permission:comprobantes_escaneados.ver_historial', only: ['verHistorial']),
         ];
     }
 
@@ -80,27 +82,47 @@ class EscaneadoController extends Controller implements HasMiddleware
         }
 
         $cf3j_ruta = $this->guardarArchivo($cf3j_peticion->file('archivo'), $comprobante);
+        $cf3j_archivado = null;
+        $cf3j_rutaOriginal = null;
 
+        // El PDF anterior no se borra: pasa al historial con el motivo «Escaneado reemplazado»
         try {
-            $cf3j_anterior = DB::transaction(function () use ($comprobante, $cf3j_ruta, $cf3j_peticion) {
+            DB::transaction(function () use ($comprobante, $cf3j_ruta, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
                 $cf3j_archivo = ComprobanteEscaneado::query()->where('comprobante_id', $comprobante->id)->lockForUpdate()->firstOrFail();
-                $cf3j_rutaAnterior = $cf3j_archivo->ruta_archivo;
+                $cf3j_rutaOriginal = $cf3j_archivo->ruta_archivo;
+                $cf3j_archivado = ComprobanteEscaneadoHistorial::archivar($cf3j_archivo, $comprobante, $cf3j_peticion->user()->id, ComprobanteEscaneadoHistorial::MOTIVO_REEMPLAZADO);
                 $cf3j_archivo->update(['ruta_archivo' => $cf3j_ruta, 'usuario_id' => $cf3j_peticion->user()->id]);
-
-                return $cf3j_rutaAnterior;
             });
         } catch (\Throwable $cf3j_error) {
+            $cf3j_archivado?->deshacerMovimiento($cf3j_rutaOriginal);
             Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_ruta);
 
             throw $cf3j_error;
         }
 
-        // El archivo anterior se borra solo cuando la base de datos ya apunta al nuevo
-        Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_anterior);
-
-        Inertia::flash('success', 'Escaneado de '.mb_strtolower($comprobante->titulo()).' reemplazado.');
+        Inertia::flash('success', 'Escaneado de '.mb_strtolower($comprobante->titulo()).' reemplazado; el anterior quedó en el historial.');
 
         return back();
+    }
+
+    // Muestra en el navegador un escaneado anterior del comprobante
+    public function verHistorial(Comprobante $comprobante, ComprobanteEscaneadoHistorial $historial): RespuestaHttp
+    {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante)) {
+            return $cf3j_bloqueo;
+        }
+
+        abort_unless($historial->comprobante_id === $comprobante->id, 404);
+
+        if (! Storage::disk(ComprobanteEscaneado::DISCO)->exists($historial->ruta_archivo)) {
+            Inertia::flash('error', 'No se encontró en el servidor el archivo de ese escaneado anterior.');
+
+            return to_route('comprobantes.show', $comprobante);
+        }
+
+        return Storage::disk(ComprobanteEscaneado::DISCO)->response($historial->ruta_archivo, 'escaneado-anterior-'.$comprobante->numeroFormateado().'.pdf', [
+            'Content-Type' => 'application/pdf',
+        ], 'inline');
     }
 
     // Muestra el PDF escaneado en el navegador

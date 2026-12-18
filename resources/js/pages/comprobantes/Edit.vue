@@ -2,7 +2,7 @@
 // Editar un comprobante (ComprobanteController@edit / @update): de la gestión en curso; tipo, mes del número y destinatario fijos
 import { computed, ref } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
-import { Save } from 'lucide-vue-next';
+import { Save, TriangleAlert } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ComprobanteForm from '@/components/comprobantes/ComprobanteForm.vue';
 
@@ -50,6 +50,11 @@ const guardar = () => cf3j_form.transform(({ tipo_comprobante: cf3j_tipo, ...cf3
 <template>
     <AppLayout :titulo="`Editar ${tipos[comprobante.tipo_comprobante].toLowerCase()} N° ${comprobante.numero}`" subtitulo="La fecha se corrige solo dentro del mes del comprobante">
         <form @submit.prevent="guardar">
+            <!-- Si cambian los datos impresos, el escaneado firmado pasa al historial -->
+            <div v-if="comprobante.tiene_escaneado" role="alert" class="alert alert-warning alert-soft mb-4">
+                <TriangleAlert class="size-5" />
+                <span>Este comprobante ya tiene su escaneado firmado. Si cambia algún dato que sale impreso, el escaneado actual pasará al historial y deberá volver a imprimirlo, hacerlo firmar y subir el nuevo.</span>
+            </div>
             <ComprobanteForm
                 ref="cf3j_formulario"
                 :form="cf3j_form"

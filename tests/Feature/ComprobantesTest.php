@@ -4,6 +4,8 @@
 
 use App\Http\Controllers\ComprobanteController;
 use App\Models\Comprobante;
+use App\Models\ComprobanteEscaneado;
+use App\Models\ComprobanteEscaneadoHistorial;
 use App\Models\Cuenta;
 use App\Models\Entidad;
 use App\Models\Personal;
@@ -11,7 +13,9 @@ use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
 use Database\Seeders\UsuariosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
@@ -604,4 +608,129 @@ test('la migración asigna el mes de su fecha a los comprobantes ya registrados'
     $cf3j_migracion->up();
 
     expect($cf3j_comprobante->refresh()->mes)->toBe(4);
+});
+
+// Sube un escaneado al comprobante como administrador y devuelve su ruta
+function subirEscaneadoDe($cf3j_prueba, Comprobante $cf3j_comprobante): string
+{
+    $cf3j_prueba->actingAs($cf3j_prueba->admin)
+        ->post(route('comprobantes.escaneado.subir', $cf3j_comprobante), ['archivo' => UploadedFile::fake()->create('escaneado.pdf', 100, 'application/pdf')])
+        ->assertSessionHasNoErrors();
+
+    return $cf3j_comprobante->escaneado()->first()->ruta_archivo;
+}
+
+test('editar datos impresos manda el escaneado al historial con el año en la ruta', function () {
+    Storage::fake(ComprobanteEscaneado::DISCO);
+    $cf3j_comprobante = registrarComprobante($this);
+    $cf3j_ruta = subirEscaneadoDe($this, $cf3j_comprobante);
+
+    $this->actingAs($this->contador)
+        ->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['glosa_general' => 'Cobro corregido de alquiler de stands']))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('inertia.flash_data.success', fn ($cf3j_texto) => str_contains($cf3j_texto, 'historial'));
+
+    $cf3j_anterior = ComprobanteEscaneadoHistorial::first();
+    $cf3j_disco = Storage::disk(ComprobanteEscaneado::DISCO);
+
+    expect($cf3j_comprobante->escaneado()->exists())->toBeFalse()
+        ->and($cf3j_anterior->motivo)->toBe('EDITADO')
+        ->and($cf3j_anterior->gestion)->toBe(2026)
+        ->and($cf3j_anterior->usuario_id)->toBe($this->admin->id)
+        ->and($cf3j_anterior->desvinculado_por)->toBe($this->contador->id)
+        ->and($cf3j_anterior->ruta_archivo)->toStartWith('comprobantes/historial/2026/1-070001-');
+    $cf3j_disco->assertMissing($cf3j_ruta);
+    $cf3j_disco->assertExists($cf3j_anterior->ruta_archivo);
+
+    // Vuelve a la tabla del Dashboard y la ficha lista el anterior
+    $this->actingAs($this->admin)->get(route('dashboard'))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('sinEscaneado.data.0.id', $cf3j_comprobante->id));
+    $this->actingAs($this->admin)->get(route('comprobantes.show', $cf3j_comprobante))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.escaneado', null)
+            ->has('comprobante.escaneados_anteriores', 1)
+            ->where('comprobante.escaneados_anteriores.0.motivo', 'Comprobante editado'));
+
+    // El PDF anterior se puede ver; desde otro comprobante, no
+    $this->actingAs($this->admin)->get(route('comprobantes.escaneado.historial', [$cf3j_comprobante, $cf3j_anterior]))->assertOk();
+    $cf3j_otro = registrarComprobante($this);
+    $this->actingAs($this->admin)->get(route('comprobantes.escaneado.historial', [$cf3j_otro, $cf3j_anterior]))->assertNotFound();
+});
+
+test('guardar la edición sin cambiar lo impreso conserva el escaneado', function () {
+    Storage::fake(ComprobanteEscaneado::DISCO);
+    $cf3j_comprobante = registrarComprobante($this);
+    $cf3j_ruta = subirEscaneadoDe($this, $cf3j_comprobante);
+
+    $this->actingAs($this->admin)
+        ->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this))
+        ->assertSessionHasNoErrors();
+
+    expect($cf3j_comprobante->escaneado()->first()->ruta_archivo)->toBe($cf3j_ruta)
+        ->and(ComprobanteEscaneadoHistorial::count())->toBe(0);
+});
+
+test('cambiar un monto o la fecha también manda el escaneado al historial', function () {
+    Storage::fake(ComprobanteEscaneado::DISCO);
+    $cf3j_comprobante = registrarComprobante($this);
+    subirEscaneadoDe($this, $cf3j_comprobante);
+
+    $this->actingAs($this->admin)->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['detalles' => [
+        ['cuenta_id' => $this->caja->id, 'glosa_linea' => 'Efectivo recibido', 'debe' => '200', 'haber' => ''],
+        ['cuenta_id' => $this->banco->id, 'glosa_linea' => '', 'debe' => '', 'haber' => '200'],
+    ]]))->assertSessionHasNoErrors();
+
+    subirEscaneadoDe($this, $cf3j_comprobante);
+    $this->actingAs($this->admin)->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['fecha' => '2026-07-09', 'detalles' => [
+        ['cuenta_id' => $this->caja->id, 'glosa_linea' => 'Efectivo recibido', 'debe' => '200', 'haber' => ''],
+        ['cuenta_id' => $this->banco->id, 'glosa_linea' => '', 'debe' => '', 'haber' => '200'],
+    ]]))->assertSessionHasNoErrors();
+
+    expect(ComprobanteEscaneadoHistorial::where('comprobante_id', $cf3j_comprobante->id)->count())->toBe(2)
+        ->and($cf3j_comprobante->escaneado()->exists())->toBeFalse();
+});
+
+test('anular conserva el escaneado', function () {
+    Storage::fake(ComprobanteEscaneado::DISCO);
+    $cf3j_comprobante = registrarComprobante($this);
+    $cf3j_ruta = subirEscaneadoDe($this, $cf3j_comprobante);
+
+    $this->actingAs($this->admin)
+        ->patch(route('comprobantes.anular', $cf3j_comprobante), ['motivo' => 'Comprobante registrado por error de digitación'])
+        ->assertSessionHasNoErrors();
+
+    expect($cf3j_comprobante->escaneado()->first()->ruta_archivo)->toBe($cf3j_ruta)
+        ->and(ComprobanteEscaneadoHistorial::count())->toBe(0);
+});
+
+test('la edición avisa si el comprobante ya tiene escaneado', function () {
+    Storage::fake(ComprobanteEscaneado::DISCO);
+    $cf3j_comprobante = registrarComprobante($this);
+
+    $this->actingAs($this->admin)->get(route('comprobantes.edit', $cf3j_comprobante))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.tiene_escaneado', false));
+
+    subirEscaneadoDe($this, $cf3j_comprobante);
+
+    $this->actingAs($this->admin)->get(route('comprobantes.edit', $cf3j_comprobante))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.tiene_escaneado', true));
+});
+
+test('el historial de escaneados solo se ve con el permiso ver_historial', function () {
+    Storage::fake(ComprobanteEscaneado::DISCO);
+    $cf3j_comprobante = registrarComprobante($this);
+    subirEscaneadoDe($this, $cf3j_comprobante);
+    $this->actingAs($this->admin)->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['glosa_general' => 'Cobro corregido de alquiler de stands']));
+    $cf3j_anterior = ComprobanteEscaneadoHistorial::first();
+
+    $cf3j_rol = Role::create(['name' => 'SIN HISTORIAL']);
+    $cf3j_rol->syncPermissions(['comprobantes.ver', 'comprobantes_escaneados.ver']);
+    $cf3j_sinHistorial = Usuario::factory()->create()->assignRole($cf3j_rol);
+
+    $this->actingAs($cf3j_sinHistorial)->get(route('comprobantes.escaneado.historial', [$cf3j_comprobante, $cf3j_anterior]))->assertForbidden();
+    $this->actingAs($cf3j_sinHistorial)->get(route('comprobantes.show', $cf3j_comprobante))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('comprobante.escaneados_anteriores', 0));
+
+    // El contador lo tiene por defecto
+    expect($this->contador->can('comprobantes_escaneados.ver_historial'))->toBeTrue();
+    $this->actingAs($this->contador)->get(route('comprobantes.escaneado.historial', [$cf3j_comprobante, $cf3j_anterior]))->assertOk();
 });

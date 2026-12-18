@@ -2,7 +2,7 @@
 // Ficha de un comprobante (ComprobanteController@show): solo lectura; tras guardar abre su PDF para firmarlo
 import { onMounted, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Building2, FileCheck, FileText, Pencil, Printer, RefreshCw, Upload, User } from 'lucide-vue-next';
+import { ArrowLeft, Ban, Building2, FileCheck, FileText, History, Pencil, Printer, RefreshCw, Upload, User } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ModalAnular from '@/components/comprobantes/ModalAnular.vue';
 import ModalEscaneado from '@/components/comprobantes/ModalEscaneado.vue';
@@ -132,6 +132,28 @@ onMounted(() => {
                         </div>
                     </dl>
                     <p v-if="comprobante.motivo_no_modificable && !comprobante.anulacion" class="mt-4 text-sm text-base-content/60">{{ comprobante.motivo_no_modificable }}</p>
+
+                    <!-- Escaneados que dejaron de valer al editar el comprobante o al reemplazar el PDF -->
+                    <div v-if="comprobante.escaneados_anteriores.length && can('comprobantes_escaneados.ver_historial')" class="mt-4">
+                        <h3 class="flex items-center gap-2 text-sm font-semibold"><History class="size-4" /> Escaneados anteriores</h3>
+                        <ul class="mt-2 flex flex-col gap-2">
+                            <li v-for="cf3j_anterior in comprobante.escaneados_anteriores" :key="cf3j_anterior.id" class="flex items-start gap-2 text-sm">
+                                <a
+                                    :href="route('comprobantes.escaneado.historial', { comprobante: comprobante.id, historial: cf3j_anterior.id })"
+                                    target="_blank"
+                                    class="btn btn-ghost btn-xs btn-square"
+                                    title="Ver escaneado anterior"
+                                >
+                                    <FileText class="size-4" />
+                                </a>
+                                <span>
+                                    {{ cf3j_anterior.motivo }} el {{ cf3j_anterior.fecha }} por {{ cf3j_anterior.desvinculado_por }}
+                                    <span class="block text-xs text-base-content/60">Lo había subido {{ cf3j_anterior.subido_por }}</span>
+                                </span>
+                            </li>
+                        </ul>
+                    </div>
+
                 </div>
             </div>
 

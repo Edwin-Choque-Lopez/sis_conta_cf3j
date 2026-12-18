@@ -14,7 +14,7 @@ class RolesPermisosSeeder extends Seeder
     // Permisos por módulo: el nombre final es "modulo.accion"
     private const PERMISOS = [
         'activos_fijos' => ['ver', 'crear', 'editar', 'dar_baja'],
-        'comprobantes_escaneados' => ['ver', 'subir', 'reemplazar'],
+        'comprobantes_escaneados' => ['ver', 'ver_historial', 'subir', 'reemplazar'],
         'auditoria' => ['ver', 'exportar'],
         'comprobantes' => ['ver', 'crear', 'editar', 'anular', 'imprimir'],
         'cotizaciones' => ['ver', 'crear', 'editar'],

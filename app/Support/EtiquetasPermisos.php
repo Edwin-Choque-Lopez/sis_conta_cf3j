@@ -27,6 +27,7 @@ class EtiquetasPermisos
         'comprobantes_escaneados.ver' => 'Ver el PDF escaneado',
         'comprobantes_escaneados.subir' => 'Subir el PDF escaneado',
         'comprobantes_escaneados.reemplazar' => 'Reemplazar el PDF escaneado',
+        'comprobantes_escaneados.ver_historial' => 'Ver el historial de escaneados anteriores',
         'documentos_identidad.ver' => 'Ver el CI o NIT escaneado',
         'documentos_identidad.subir' => 'Subir un CI o NIT escaneado',
         'documentos_identidad.reemplazar' => 'Reemplazar un CI o NIT escaneado',

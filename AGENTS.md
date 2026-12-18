@@ -19,7 +19,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Usuarios | Listo (con ficha `usuarios.show`) | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
 | Roles | Listo | `roles.*` | `RolController` | Ninguno: solo el SUPER ADMINISTRADOR (middleware `role:`) |
 | Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/editar/anular/imprimir` |
-| Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/subir/reemplazar` |
+| Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/ver_historial/subir/reemplazar` |
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
 | Reportes, activos fijos, depreciación, cotizaciones, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
@@ -126,7 +126,11 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   (`storage/app/private/comprobantes/{gestión}/{Nro. Doc.}-{aleatorio}.pdf`) y se ve con `comprobantes.escaneado.ver`
   (`inline`, permiso `comprobantes_escaneados.ver`). Subir (`comprobantes_escaneados.subir`) rechaza un segundo archivo (`ERROR_YA_TIENE`); «Reemplazar»
   (`comprobantes_escaneados.reemplazar`, ruta POST `.../escaneado/reemplazar` porque los archivos no viajan por PUT) cambia la ruta dentro
-  de una transacción y borra el PDF anterior después. Vale para vigentes y anulados de la gestión en curso; los de otra
+  de una transacción y mueve el PDF anterior al **historial** (`comprobantes_escaneados_historial`, modelo
+  `ComprobanteEscaneadoHistorial::archivar()`, carpeta `comprobantes/historial/{gestión}/`, motivo `REEMPLAZADO`). Al **editar**,
+  si cambian los datos impresos (`Comprobante::datosImpresos()`), `update` también lo archiva (motivo `EDITADO`) y el comprobante
+  vuelve a quedar sin escaneado (Dashboard); anular lo conserva. La ficha lista `escaneados_anteriores` (ruta
+  `comprobantes.escaneado.historial`, permiso `comprobantes_escaneados.ver_historial`) y `Edit.vue` avisa con `tiene_escaneado`. Vale para vigentes y anulados de la gestión en curso; los de otra
   gestión redirigen con `ERROR_OTRA_GESTION`. En Vue, `ModalEscaneado` (Show, Index y Dashboard; `forceFormData`, barra
   de progreso). El índice envía `tiene_escaneado` y la ficha `escaneado` (`subido_por`). El Dashboard lista, para quien
   tiene `comprobantes_escaneados.subir`, los **vigentes** de la gestión sin escaneado (más antiguos primero, `paginate(10)` con
@@ -437,8 +441,8 @@ php artisan db:seed --class=RolesPermisosSeeder   # aplicar cambios de permisos 
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 53 permisos, `Gate::before` y el módulo Roles).
-- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (40 permisos: todo menos usuarios,
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 54 permisos, `Gate::before` y el módulo Roles).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (41 permisos: todo menos usuarios,
   personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
 - Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).

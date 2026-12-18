@@ -50,6 +50,8 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->name('comprobantes.escaneado.subir');
     Route::post('/comprobantes/{comprobante}/escaneado/reemplazar', [EscaneadoController::class, 'reemplazar'])
         ->name('comprobantes.escaneado.reemplazar');
+    Route::get('/comprobantes/{comprobante}/escaneado/historial/{historial}', [EscaneadoController::class, 'verHistorial'])
+        ->name('comprobantes.escaneado.historial');
 
     // Entidades: personas o empresas (no se eliminan, se desactivan)
     Route::resource('entidades', EntidadController::class)

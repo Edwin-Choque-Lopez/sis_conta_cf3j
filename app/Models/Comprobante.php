@@ -107,6 +107,32 @@ class Comprobante extends Model
         return $this->hasOne(ComprobanteEscaneado::class);
     }
 
+    // Escaneados que dejaron de valer (al editar el comprobante o reemplazar el PDF), del más reciente al más antiguo
+    public function escaneadosAnteriores(): HasMany
+    {
+        return $this->hasMany(ComprobanteEscaneadoHistorial::class)->orderByDesc('desvinculado_en')->orderByDesc('id');
+    }
+
+    // Datos que se imprimen en el PDF: si cambian al editar, el escaneado firmado ya no coincide
+    public function datosImpresos(): array
+    {
+        return [
+            'fecha' => $this->fecha->toDateString(),
+            'numero' => $this->numeroFormateado(),
+            'moneda' => $this->moneda,
+            'glosa_general' => $this->glosa_general,
+            'numero_cheque' => $this->numero_cheque,
+            'medio_pago' => $this->medio_pago,
+            'detalles' => $this->detalles()->orderBy('orden')->get()
+                ->map(fn (DetalleComprobante $cf3j_detalle) => [
+                    $cf3j_detalle->cuenta_id,
+                    $cf3j_detalle->glosa_linea,
+                    Montos::aCentavos($cf3j_detalle->debe),
+                    Montos::aCentavos($cf3j_detalle->haber),
+                ])->all(),
+        ];
+    }
+
     // Destinatario cuando es una entidad
     public function entidad(): BelongsTo
     {

@@ -145,7 +145,7 @@ test('la pantalla de roles muestra los permisos con nombres descriptivos', funct
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('roles/Create')
             ->where('modulos', fn ($cf3j_modulos) => collect($cf3j_modulos)->contains(fn ($cf3j_modulo) => $cf3j_modulo['modulo'] === 'comprobantes_escaneados'
                     && $cf3j_modulo['titulo'] === 'Comprobantes escaneados'
-                    && collect($cf3j_modulo['permisos'])->pluck('nombre')->sort()->values()->all() === ['comprobantes_escaneados.reemplazar', 'comprobantes_escaneados.subir', 'comprobantes_escaneados.ver'])
+                    && collect($cf3j_modulo['permisos'])->pluck('nombre')->sort()->values()->all() === ['comprobantes_escaneados.reemplazar', 'comprobantes_escaneados.subir', 'comprobantes_escaneados.ver', 'comprobantes_escaneados.ver_historial'])
                 && collect($cf3j_modulos)->contains(fn ($cf3j_modulo) => $cf3j_modulo['titulo'] === 'Documentos de identidad de entidades')
                 && collect($cf3j_modulos)->contains(fn ($cf3j_modulo) => $cf3j_modulo['titulo'] === 'Personal')));
 });

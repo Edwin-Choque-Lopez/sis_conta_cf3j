@@ -7,6 +7,8 @@ use App\Http\Requests\AnularComprobanteRequest;
 use App\Http\Requests\StoreComprobanteRequest;
 use App\Http\Requests\UpdateComprobanteRequest;
 use App\Models\Comprobante;
+use App\Models\ComprobanteEscaneado;
+use App\Models\ComprobanteEscaneadoHistorial;
 use App\Models\Cuenta;
 use App\Models\DetalleComprobante;
 use App\Models\Entidad;
@@ -176,7 +178,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             return $cf3j_bloqueo;
         }
 
-        $comprobante->load(['entidad', 'personal', 'usuario.personal', 'anuladoPor.personal', 'detalles.cuenta', 'escaneado.usuario.personal']);
+        $comprobante->load(['entidad', 'personal', 'usuario.personal', 'anuladoPor.personal', 'detalles.cuenta', 'escaneado.usuario.personal', 'escaneadosAnteriores.usuario.personal', 'escaneadosAnteriores.desvinculadoPor.personal']);
         $cf3j_totalDebe = $comprobante->totalCentavos();
         $cf3j_totalHaber = $comprobante->detalles->sum(fn (DetalleComprobante $cf3j_detalle) => Montos::aCentavos($cf3j_detalle->haber));
 
@@ -215,6 +217,14 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'motivo_no_modificable' => $comprobante->motivoNoModificable(),
                 // Escaneado firmado (null si aún no se subió)
                 'escaneado' => $comprobante->escaneado ? ['subido_por' => $this->nombreUsuario($comprobante->escaneado->usuario)] : null,
+                // Sin el permiso ver_historial no se envían los escaneados anteriores
+                'escaneados_anteriores' => ! $cf3j_peticion->user()->can('comprobantes_escaneados.ver_historial') ? [] : $comprobante->escaneadosAnteriores->map(fn (ComprobanteEscaneadoHistorial $cf3j_anterior) => [
+                    'id' => $cf3j_anterior->id,
+                    'motivo' => ComprobanteEscaneadoHistorial::MOTIVOS[$cf3j_anterior->motivo] ?? $cf3j_anterior->motivo,
+                    'fecha' => $cf3j_anterior->desvinculado_en->format('d/m/Y H:i'),
+                    'subido_por' => $this->nombreUsuario($cf3j_anterior->usuario),
+                    'desvinculado_por' => $this->nombreUsuario($cf3j_anterior->desvinculadoPor),
+                ])->all(),
             ],
             'tipos' => Comprobante::TIPOS,
             'monedas' => Comprobante::MONEDAS,
@@ -248,6 +258,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'numero_cheque' => $comprobante->numero_cheque,
                 'medio_pago' => $comprobante->medio_pago,
                 'destinatario' => $comprobante->destinatario(),
+                'tiene_escaneado' => $comprobante->escaneado()->exists(),
                 'detalles' => $comprobante->detalles->map(fn (DetalleComprobante $cf3j_detalle) => [
                     'cuenta_id' => $cf3j_detalle->cuenta_id,
                     'glosa_linea' => $cf3j_detalle->glosa_linea ?? '',
@@ -269,29 +280,52 @@ class ComprobanteController extends Controller implements HasMiddleware
 
         $cf3j_escrito = $cf3j_datos['numero_correlativo'] ?? null;
 
-        $cf3j_resultado = $this->conNumeroLibre(true, fn () => DB::transaction(function () use ($comprobante, $cf3j_datos, $cf3j_escrito) {
-            // Vuelve a revisar con la fila bloqueada: otra persona pudo anularlo mientras se editaba
-            $cf3j_actual = Comprobante::query()->lockForUpdate()->findOrFail($comprobante->id);
+        // Escaneado que pasó al historial (para devolver el PDF a su lugar si la transacción falla)
+        $cf3j_archivado = null;
+        $cf3j_rutaOriginal = null;
 
-            if (! $cf3j_actual->esModificable()) {
-                return $cf3j_actual->motivoNoModificable();
-            }
+        try {
+            $cf3j_resultado = $this->conNumeroLibre(true, function () use ($comprobante, $cf3j_datos, $cf3j_escrito, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
+                return DB::transaction(function () use ($comprobante, $cf3j_datos, $cf3j_escrito, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
+                    // Vuelve a revisar con la fila bloqueada: otra persona pudo anularlo mientras se editaba
+                    $cf3j_actual = Comprobante::query()->lockForUpdate()->findOrFail($comprobante->id);
 
-            // El correlativo puede corregirse (vacío: se conserva); el mes queda fijo porque la fecha no sale de él
-            $cf3j_actual->update([
-                'fecha' => $cf3j_datos['fecha'],
-                'numero_correlativo' => $cf3j_escrito !== null ? (int) $cf3j_escrito : $cf3j_actual->numero_correlativo,
-                'moneda' => $cf3j_datos['moneda'],
-                'glosa_general' => $cf3j_datos['glosa_general'],
-                'numero_cheque' => $cf3j_datos['numero_cheque'] ?? null,
-                'medio_pago' => $cf3j_datos['medio_pago'] ?? null,
-            ]);
+                    if (! $cf3j_actual->esModificable()) {
+                        return $cf3j_actual->motivoNoModificable();
+                    }
 
-            $cf3j_actual->detalles()->delete();
-            $this->guardarLineas($cf3j_actual, $cf3j_datos['detalles']);
+                    $cf3j_antes = $cf3j_actual->datosImpresos();
 
-            return null;
-        }));
+                    // El correlativo puede corregirse (vacío: se conserva); el mes queda fijo porque la fecha no sale de él
+                    $cf3j_actual->update([
+                        'fecha' => $cf3j_datos['fecha'],
+                        'numero_correlativo' => $cf3j_escrito !== null ? (int) $cf3j_escrito : $cf3j_actual->numero_correlativo,
+                        'moneda' => $cf3j_datos['moneda'],
+                        'glosa_general' => $cf3j_datos['glosa_general'],
+                        'numero_cheque' => $cf3j_datos['numero_cheque'] ?? null,
+                        'medio_pago' => $cf3j_datos['medio_pago'] ?? null,
+                    ]);
+
+                    $cf3j_actual->detalles()->delete();
+                    $this->guardarLineas($cf3j_actual, $cf3j_datos['detalles']);
+
+                    // Si cambió lo que se imprime, el escaneado firmado ya no coincide: pasa al historial (al final, para no dejar el PDF movido)
+                    $cf3j_escaneado = ComprobanteEscaneado::query()->where('comprobante_id', $cf3j_actual->id)->lockForUpdate()->first();
+
+                    if ($cf3j_escaneado && $cf3j_antes !== $cf3j_actual->refresh()->datosImpresos()) {
+                        $cf3j_rutaOriginal = $cf3j_escaneado->ruta_archivo;
+                        $cf3j_archivado = ComprobanteEscaneadoHistorial::archivar($cf3j_escaneado, $cf3j_actual, $cf3j_peticion->user()->id, ComprobanteEscaneadoHistorial::MOTIVO_EDITADO);
+                        $cf3j_escaneado->delete();
+                    }
+
+                    return null;
+                });
+            });
+        } catch (\Throwable $cf3j_error) {
+            $cf3j_archivado?->deshacerMovimiento($cf3j_rutaOriginal);
+
+            throw $cf3j_error;
+        }
 
         if ($cf3j_resultado !== null) {
             Inertia::flash('error', $cf3j_resultado);
@@ -299,7 +333,8 @@ class ComprobanteController extends Controller implements HasMiddleware
             return to_route('comprobantes.show', $comprobante);
         }
 
-        Inertia::flash('success', $comprobante->refresh()->titulo().' actualizado. Vuelva a imprimirlo para su firma.');
+        $cf3j_aviso = $cf3j_archivado ? ' El escaneado firmado anterior pasó al historial: imprímalo, hágalo firmar y suba el nuevo escaneado.' : ' Vuelva a imprimirlo para su firma.';
+        Inertia::flash('success', $comprobante->refresh()->titulo().' actualizado.'.$cf3j_aviso);
 
         return to_route('comprobantes.show', [$comprobante, 'imprimir' => 1]);
     }
