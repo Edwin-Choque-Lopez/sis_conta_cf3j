@@ -18,7 +18,7 @@ const limpiarNombre = () => {
 
 // Descripción: letras, números, espacios y signos de escritura . , ; : - ( ) " ' / & % ¡ ! (sin ¿ ?)
 const limpiarDescripcion = () => {
-    cf3j_props.form.descripcion_uso = (cf3j_props.form.descripcion_uso ?? '').replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¡!]/gu, '');
+    cf3j_props.form.descripcion_uso = (cf3j_props.form.descripcion_uso ?? '').replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¡!°]/gu, '');
 };
 </script>
 
@@ -28,6 +28,7 @@ const limpiarDescripcion = () => {
         :error="form.errors?.nombre_cuenta"
         :ayuda="soloLectura ? '' : `${(form.nombre_cuenta ?? '').length}/${MAX_NOMBRE} caracteres`"
     >
+        <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
         <input
             v-model="form.nombre_cuenta"
             class="input w-full"
@@ -35,7 +36,7 @@ const limpiarDescripcion = () => {
             :maxlength="MAX_NOMBRE"
             :readonly="soloLectura"
             :autofocus="!soloLectura"
-            @input="limpiarNombre"
+            @input="!$event.isComposing && limpiarNombre()"
         />
     </CampoFormulario>
 
@@ -45,6 +46,7 @@ const limpiarDescripcion = () => {
         :error="form.errors?.descripcion_uso"
         :ayuda="soloLectura ? '' : `${(form.descripcion_uso ?? '').length}/${MAX_DESCRIPCION} caracteres`"
     >
+        <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
         <textarea
             v-model="form.descripcion_uso"
             class="textarea w-full"
@@ -53,7 +55,7 @@ const limpiarDescripcion = () => {
             :maxlength="MAX_DESCRIPCION"
             :readonly="soloLectura"
             :placeholder="soloLectura ? 'Sin descripción de uso' : 'Qué operaciones se registran en esta cuenta (ej.: pagos de alquiler de oficina)'"
-            @input="limpiarDescripcion"
+            @input="!$event.isComposing && limpiarDescripcion()"
         ></textarea>
     </CampoFormulario>
 </template>

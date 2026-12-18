@@ -112,7 +112,7 @@ test('no guarda si el debe y el haber no cuadran', function () {
             ['cuenta_id' => $this->caja->id, 'debe' => '100.00', 'haber' => ''],
             ['cuenta_id' => $this->banco->id, 'debe' => '', 'haber' => '99.99'],
         ]]))
-        ->assertSessionHasErrors(['detalles' => 'La suma del debe (100,00) no coincide con la del haber (99,99). Diferencia: 0,01.']);
+        ->assertSessionHasErrors(['detalles' => 'La suma del debe (100.00) no coincide con la del haber (99.99). Diferencia: 0.01.']);
 
     expect(Comprobante::count())->toBe(0);
 });
@@ -384,7 +384,7 @@ test('la ficha y el PDF muestran el comprobante con su total en letras', functio
     $this->actingAs($this->admin)->get(route('comprobantes.show', [$cf3j_comprobante, 'imprimir' => 1]))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('comprobantes/Show')
             ->where('abrirPdf', true)
-            ->where('comprobante.total_debe', '100,10')
+            ->where('comprobante.total_debe', '100.10')
             ->where('comprobante.literal', 'CIEN 10/100 BOLIVIANOS')
             ->where('comprobante.destinatario.nombre', $this->entidad->razon_social));
 

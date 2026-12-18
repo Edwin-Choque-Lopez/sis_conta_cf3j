@@ -32,7 +32,6 @@ class EntidadController extends Controller implements HasMiddleware
         $cf3j_filtros = [
             'buscar' => $cf3j_peticion->string('buscar')->trim()->value(),
             'tipo_entidad' => $cf3j_peticion->string('tipo_entidad')->value(),
-            'tipo_persona' => $cf3j_peticion->string('tipo_persona')->value(),
             'estado' => $cf3j_peticion->string('estado')->value(),
         ];
 
@@ -41,7 +40,6 @@ class EntidadController extends Controller implements HasMiddleware
                 ->where('nit_ci', 'like', "%{$cf3j_buscar}%")
                 ->orWhere('razon_social', 'like', "%{$cf3j_buscar}%")))
             ->when(array_key_exists($cf3j_filtros['tipo_entidad'], Entidad::TIPOS_ENTIDAD), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_entidad', $cf3j_filtros['tipo_entidad']))
-            ->when(array_key_exists($cf3j_filtros['tipo_persona'], Entidad::TIPOS_PERSONA), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_persona', $cf3j_filtros['tipo_persona']))
             ->when($cf3j_filtros['estado'] === 'activas', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
             ->when($cf3j_filtros['estado'] === 'inactivas', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('razon_social')
@@ -112,7 +110,7 @@ class EntidadController extends Controller implements HasMiddleware
     {
         return [
             'tiposEntidad' => Entidad::TIPOS_ENTIDAD,
-            'tiposPersona' => Entidad::TIPOS_PERSONA,
+            'tiposDocumento' => Entidad::TIPOS_DOCUMENTO,
         ];
     }
 }

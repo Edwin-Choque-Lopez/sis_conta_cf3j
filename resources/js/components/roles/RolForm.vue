@@ -33,6 +33,7 @@ const limpiarNombre = () => {
 
 <template>
     <CampoFormulario etiqueta="Nombre del rol" :error="form.errors.name" ayuda="Solo letras y espacios (máximo 50)">
+        <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
         <input
             v-model="form.name"
             class="input w-full max-w-md"
@@ -41,7 +42,7 @@ const limpiarNombre = () => {
             required
             autofocus
             placeholder="Ej.: AUXILIAR CONTABLE"
-            @input="limpiarNombre"
+            @input="!$event.isComposing && limpiarNombre()"
         />
     </CampoFormulario>
 

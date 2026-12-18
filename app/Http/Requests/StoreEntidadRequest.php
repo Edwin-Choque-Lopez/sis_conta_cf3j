@@ -12,11 +12,8 @@ class StoreEntidadRequest extends FormRequest
 {
     use NormalizaTextos;
 
-    // Persona natural: CI o NIT, con complemento opcional (1234567-1B)
-    public const NIT_CI_PERSONA = '/^\d{5,15}(-\d[A-Z])?$/';
-
-    // Empresa: NIT, solo dígitos
-    public const NIT_EMPRESA = '/^\d{5,15}$/';
+    // NIT: solo dígitos, de 8 a 15 (el CI usa NormalizaTextos::CI)
+    public const NIT = '/^\d{8,15}$/';
 
     // El permiso ya lo valida el middleware del controlador
     public function authorize(): bool
@@ -24,7 +21,7 @@ class StoreEntidadRequest extends FormRequest
         return true;
     }
 
-    // Limpia espacios; razón social en mayúsculas y NIT/CI sin espacios
+    // Limpia espacios; nombre en mayúsculas, NIT/CI sin espacios y el documento fijo de persona y empresa
     protected function prepareForValidation(): void
     {
         $this->limpiarCampos(['razon_social', 'nit_ci']);
@@ -36,18 +33,23 @@ class StoreEntidadRequest extends FormRequest
         if (is_string($this->input('nit_ci'))) {
             $this->merge(['nit_ci' => mb_strtoupper(str_replace(' ', '', $this->input('nit_ci')))]);
         }
+
+        // Persona siempre CI y empresa siempre NIT, aunque se envíe otro documento
+        $cf3j_documentoFijo = Entidad::DOCUMENTO_POR_TIPO[$this->input('tipo_entidad')] ?? null;
+        if (is_string($this->input('tipo_entidad')) && $cf3j_documentoFijo) {
+            $this->merge(['tipo_documento' => $cf3j_documentoFijo]);
+        }
     }
 
     // Reglas de cada campo (al editar, el NIT/CI único ignora a la propia entidad)
     public function rules(): array
     {
-        $cf3j_formatoNitCi = $this->input('tipo_persona') === 'JURIDICA' ? self::NIT_EMPRESA : self::NIT_CI_PERSONA;
-
         return [
-            'tipo_persona' => ['required', 'string', Rule::in(array_keys(Entidad::TIPOS_PERSONA))],
             'tipo_entidad' => ['required', 'string', Rule::in(array_keys(Entidad::TIPOS_ENTIDAD))],
-            'nit_ci' => ['required', 'string', 'max:30', 'regex:'.$cf3j_formatoNitCi, Rule::unique('entidades', 'nit_ci')->ignore($this->route('entidad'))],
-            'razon_social' => ['required', 'string', 'max:150', 'regex:'.self::NOMBRE_GENERAL],
+            'tipo_documento' => ['required', 'string', Rule::in(array_keys(Entidad::TIPOS_DOCUMENTO))],
+            'nit_ci' => ['required', 'string', 'max:30', 'regex:'.($this->esNit() ? self::NIT : self::CI),
+                Rule::unique('entidades', 'nit_ci')->ignore($this->route('entidad'))],
+            'razon_social' => ['required', 'string', 'max:'.($this->esPersona() ? 35 : 150), 'regex:'.($this->esPersona() ? self::SOLO_LETRAS : self::NOMBRE_GENERAL)],
         ];
     }
 
@@ -55,13 +57,17 @@ class StoreEntidadRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'tipo_persona.in' => 'Elija persona natural o empresa.',
-            'tipo_entidad.in' => 'Elija un tipo de entidad de la lista.',
-            'nit_ci.regex' => $this->input('tipo_persona') === 'JURIDICA'
-                ? 'El NIT de una empresa solo admite dígitos (de 5 a 15).'
-                : 'El CI o NIT debe tener de 5 a 15 dígitos y, si corresponde, un complemento (ej.: 1234567-1B).',
+            'tipo_entidad.required' => 'Elija si es persona, empresa u otro.',
+            'tipo_entidad.in' => 'Elija si es persona, empresa u otro.',
+            'tipo_documento.required' => 'Elija si el documento es CI o NIT.',
+            'tipo_documento.in' => 'Elija si el documento es CI o NIT.',
+            'nit_ci.regex' => $this->esNit()
+                ? 'El NIT solo admite números, de 8 a 15 dígitos.'
+                : 'El CI debe tener de 5 a 10 dígitos y, si corresponde, un complemento (ej.: 1234567-1B).',
             'nit_ci.unique' => 'Ya existe una entidad registrada con este NIT/CI.',
-            'razon_social.regex' => 'Solo se permiten letras, números, espacios y los signos . , - ( ) " / &',
+            'razon_social.regex' => $this->esPersona()
+                ? 'El nombre de una persona solo admite letras y espacios.'
+                : 'Solo se permiten letras, números, espacios y los signos . , - ( ) " / &',
         ];
     }
 
@@ -69,10 +75,22 @@ class StoreEntidadRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'tipo_persona' => 'tipo de persona',
             'tipo_entidad' => 'tipo de entidad',
-            'nit_ci' => 'NIT/CI',
-            'razon_social' => $this->input('tipo_persona') === 'NATURAL' ? 'nombre completo' : 'razón social',
+            'tipo_documento' => 'tipo de documento',
+            'nit_ci' => $this->esNit() ? 'NIT' : 'CI',
+            'razon_social' => $this->esPersona() ? 'nombre completo' : 'razón social',
         ];
+    }
+
+    // La entidad es una persona
+    private function esPersona(): bool
+    {
+        return $this->input('tipo_entidad') === 'PERSONA';
+    }
+
+    // El documento elegido (o el fijo del tipo) es NIT
+    private function esNit(): bool
+    {
+        return $this->input('tipo_documento') === 'NIT';
     }
 }

@@ -2,18 +2,19 @@
 // Listado de entidades (EntidadController@index): búsqueda, filtros, paginación y acciones; las inactivas también se listan
 import { reactive } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Building2, Eye, Pencil, Plus, Power, PowerOff, User } from 'lucide-vue-next';
+import { Eye, Pencil, Plus, Power, PowerOff } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CampoBusqueda from '@/components/ui/CampoBusqueda.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
 import { usePermission } from '@/composables/usePermission';
 import { useConfirmacion } from '@/composables/useConfirmacion';
+import { ICONOS_TIPO } from '@/components/entidades/tiposEntidad';
 
 const cf3j_props = defineProps({
     entidades: { type: Object, required: true }, // paginate() de Laravel
     filtros: { type: Object, default: () => ({}) },
     tiposEntidad: { type: Object, required: true },
-    tiposPersona: { type: Object, required: true },
+    tiposDocumento: { type: Object, required: true },
 });
 
 const { can } = usePermission();
@@ -22,7 +23,6 @@ const { confirmar } = useConfirmacion();
 const cf3j_filtros = reactive({
     buscar: cf3j_props.filtros.buscar ?? '',
     tipo_entidad: cf3j_props.filtros.tipo_entidad ?? '',
-    tipo_persona: cf3j_props.filtros.tipo_persona ?? '',
     estado: cf3j_props.filtros.estado ?? '',
 });
 
@@ -62,14 +62,10 @@ const cambiarEstado = async (cf3j_entidad) => {
                 <div class="flex flex-col lg:flex-row gap-3 lg:items-center">
                     <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Buscar por NIT/CI o nombre" @buscar="filtrar" />
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 lg:ms-auto">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 lg:ms-auto">
                         <select v-model="cf3j_filtros.tipo_entidad" class="select" @change="filtrar">
                             <option value="">Todos los tipos</option>
                             <option v-for="(cf3j_etiqueta, cf3j_valor) in tiposEntidad" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
-                        </select>
-                        <select v-model="cf3j_filtros.tipo_persona" class="select" @change="filtrar">
-                            <option value="">Personas y empresas</option>
-                            <option v-for="(cf3j_etiqueta, cf3j_valor) in tiposPersona" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
                         </select>
                         <select v-model="cf3j_filtros.estado" class="select" @change="filtrar">
                             <option value="">Activas e inactivas</option>
@@ -92,11 +88,12 @@ const cambiarEstado = async (cf3j_entidad) => {
                         </thead>
                         <tbody>
                             <tr v-for="cf3j_entidad in entidades.data" :key="cf3j_entidad.id" :class="{ 'opacity-60': !cf3j_entidad.estado }">
-                                <td class="font-mono">{{ cf3j_entidad.nit_ci }}</td>
+                                <td class="font-mono whitespace-nowrap">
+                                    <span class="badge badge-ghost badge-sm me-1">{{ tiposDocumento[cf3j_entidad.tipo_documento] }}</span>{{ cf3j_entidad.nit_ci }}
+                                </td>
                                 <td>
                                     <Link :href="route('entidades.show', cf3j_entidad.id)" class="font-medium link link-hover flex items-center gap-2">
-                                        <Building2 v-if="cf3j_entidad.tipo_persona === 'JURIDICA'" class="size-4 shrink-0 opacity-60" title="Empresa" />
-                                        <User v-else class="size-4 shrink-0 opacity-60" title="Persona natural" />
+                                        <component :is="ICONOS_TIPO[cf3j_entidad.tipo_entidad]" class="size-4 shrink-0 opacity-60" :title="tiposEntidad[cf3j_entidad.tipo_entidad]" />
                                         {{ cf3j_entidad.razon_social }}
                                     </Link>
                                 </td>

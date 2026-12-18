@@ -15,10 +15,10 @@ trait NormalizaTextos
     public const NOMBRE_GENERAL = '/^[\pL\pN\s.,\-()"\/&]+$/u';
 
     // Descripciones y glosas: letras, números, espacios y signos de escritura . , ; : - ( ) " ' / & % ¡ ! (sin ¿ ?)
-    public const TEXTO_DESCRIPTIVO = '/^[\pL\pN\s.,;:\-()"\'\/&%¡!]+$/u';
+    public const TEXTO_DESCRIPTIVO = '/^[\pL\pN\s.,;:\-()"\'\/&%¡!°]+$/u';
 
     // Signos que admite TEXTO_DESCRIPTIVO, para los mensajes de error
-    public const SIGNOS_DESCRIPTIVOS = '. , ; : - ( ) " \' / & % ¡ !';
+    public const SIGNOS_DESCRIPTIVOS = '. , ; : - ( ) " \' / & % ¡ ! °';
 
     // Quita espacios al inicio y al final y deja un solo espacio entre palabras
     protected function textoLimpio(mixed $cf3j_valorTexto): mixed

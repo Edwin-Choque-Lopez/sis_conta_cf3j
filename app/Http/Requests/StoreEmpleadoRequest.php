@@ -34,7 +34,7 @@ class StoreEmpleadoRequest extends FormRequest
             'ci' => ['required', 'string', 'max:30', 'regex:'.self::CI, Rule::unique('empleados', 'ci')->ignore($this->route('empleado'))],
             'nombres' => ['required', 'string', 'max:35', 'regex:'.self::SOLO_LETRAS],
             'apellidos' => ['required', 'string', 'max:35', 'regex:'.self::SOLO_LETRAS],
-            'cargo' => ['required', 'string', 'max:100', 'regex:'.self::SOLO_LETRAS],
+            'cargo' => ['required', 'string', 'max:40', 'regex:'.self::SOLO_LETRAS],
         ];
     }
 

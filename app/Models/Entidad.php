@@ -9,27 +9,31 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-// Tercero de la empresa (persona o empresa); no se elimina, se desactiva
+// Tercero de la empresa (persona, empresa u otro, con CI o NIT); no se elimina, se desactiva
 #[Table('entidades', timestamps: false)]
-#[Fillable(['tipo_persona', 'tipo_entidad', 'nit_ci', 'razon_social', 'estado'])]
+#[Fillable(['tipo_entidad', 'tipo_documento', 'nit_ci', 'razon_social', 'estado'])]
 class Entidad extends Model
 {
     /** @use HasFactory<EntidadFactory> */
     use HasFactory;
 
-    // Persona natural o empresa: valor guardado => etiqueta
-    public const TIPOS_PERSONA = [
-        'NATURAL' => 'Persona natural',
-        'JURIDICA' => 'Empresa (persona jurídica)',
+    // Tipo de entidad (filtro del listado): valor guardado => etiqueta
+    public const TIPOS_ENTIDAD = [
+        'PERSONA' => 'Persona',
+        'EMPRESA' => 'Empresa',
+        'OTRO' => 'Otro',
     ];
 
-    // Relación de la entidad con la empresa: valor guardado => etiqueta
-    public const TIPOS_ENTIDAD = [
-        'CLIENTE' => 'Cliente',
-        'PROVEEDOR' => 'Proveedor',
-        'PERSONAL' => 'Personal',
-        'INSTITUCION' => 'Institución',
-        'OTRO' => 'Otro',
+    // Documento de identificación: valor guardado => etiqueta
+    public const TIPOS_DOCUMENTO = [
+        'CI' => 'CI',
+        'NIT' => 'NIT',
+    ];
+
+    // Documento fijo de cada tipo; solo OTRO deja elegir CI o NIT
+    public const DOCUMENTO_POR_TIPO = [
+        'PERSONA' => 'CI',
+        'EMPRESA' => 'NIT',
     ];
 
     // Conversión de tipos de las columnas

@@ -74,7 +74,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   `Comprobante::TIPOS`: `INGRESO`, `EGRESO`, `TRASPASO`; monedas `BOB`/`USD`; `tipo_cambio` queda **nulo** hasta tener la API.
 - **Dinero sin float:** `debe`/`haber` son `decimal(15,2)` con cast `decimal:2` (texto). Toda suma o comparación usa
   centavos enteros: `App\Support\Montos` en PHP (`aCentavos`, `desdeCentavos`, `mostrar`, `literal`) y
-  `resources/js/utils/montos.js` en Vue (BigInt).
+  `resources/js/utils/montos.js` en Vue (BigInt). Se muestran con **coma de miles y punto decimal** (`1,500.00`); al escribir, solo el punto es decimal y la coma se descarta (`filtrarMonto`).
 - Número: correlativo **por tipo y gestión** (cada año empieza en 1). Se muestra como **Nro. Doc.**
   `[código del tipo]-[correlativo de 7 dígitos]` (`Comprobante::CODIGOS_TIPO`: 1 ingreso, 2 egreso, 3 traspaso; el ingreso 1
   es `1-0000001`) con `numeroFormateado()` / `formatearNumero()`; el índice también lo busca así (`leerNumero()`).
@@ -145,11 +145,17 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   (sesiones en base de datos); no hay recuperación por correo.
 
 ### Reglas de entidades
-- `entidades`: `tipo_persona` (`NATURAL`/`JURIDICA`), `tipo_entidad` (`CLIENTE`, `PROVEEDOR`, `PERSONAL`,
-  `INSTITUCION`, `OTRO`), `nit_ci` obligatorio y único, `razon_social` y `estado`. Las listas están en
-  `Entidad::TIPOS_PERSONA` / `Entidad::TIPOS_ENTIDAD` y se envían a Vue como props.
+- `entidades`: `tipo_entidad` (`PERSONA`, `EMPRESA`, `OTRO`: solo distingue qué se registra y es el filtro del listado),
+  `tipo_documento` (`CI`/`NIT`), `nit_ci` obligatorio y único, `razon_social` y `estado`. Las listas están en
+  `Entidad::TIPOS_ENTIDAD` / `TIPOS_DOCUMENTO` y se envían a Vue como props; los íconos, en
+  `components/entidades/tiposEntidad.js`. La migración `2026_12_16_110000_unificar_tipo_entidad` quitó `tipo_persona`
+  (NATURAL → PERSONA/CI, JURIDICA → EMPRESA/NIT) y la lista anterior (cliente, proveedor...).
+- Documento: persona siempre **CI** y empresa siempre **NIT** (`Entidad::DOCUMENTO_POR_TIPO`, lo fuerza
+  `StoreEntidadRequest::prepareForValidation`); **Otro** elige CI o NIT. CI = `NormalizaTextos::CI` (5–10 dígitos y
+  complemento opcional `-1B`); NIT = `StoreEntidadRequest::NIT` (8–15 dígitos, solo números).
+- Nombre en mayúsculas: persona máx. 35, solo letras y espacios (`SOLO_LETRAS`, «Nombre completo»); empresa u otro, máx. 150 y
+  `NOMBRE_GENERAL` («Razón social»).
 - No se eliminan (no hay `destroy`): se desactivan y las inactivas siguen en la lista.
-- NIT/CI: empresa solo dígitos (5–15); persona natural con complemento opcional (`-1B`).
 - Los documentos de la entidad (`documentos_entidad`) están pendientes; la ficha (`entidades/Show`) muestra
   un `EnConstruccion` en su lugar.
 
@@ -216,7 +222,7 @@ bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
 config/auth.php                Proveedor de usuarios → App\Models\Usuario
 routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle)
+database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, unificar_tipo_entidad)
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            EmpleadoFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
@@ -356,7 +362,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
 - Fábricas: `Usuario::factory()` (crea su empleado; contraseña `password1`), `Empleado::factory()->inactivo()`,
-  `Entidad::factory()->persona()->inactiva()`.
+  `Entidad::factory()->persona()->otro()->inactiva()`.
 - Inertia 3 guarda los errores de validación en la sesión como arreglo: usa `assertSessionHasErrors([...])`,
   no `session('errors')->first()`.
 - Para revisar páginas: `->assertInertia(fn (Assert $page) => $page->component('modulo/Pagina')->where(...))`.

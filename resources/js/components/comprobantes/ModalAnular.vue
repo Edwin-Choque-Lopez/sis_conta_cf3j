@@ -26,7 +26,7 @@ watch(
 
 // Letras, números, espacios y signos de escritura, sin ¿ ? (igual que TEXTO_DESCRIPTIVO en PHP)
 const limpiarMotivo = () => {
-    cf3j_form.motivo = cf3j_form.motivo.replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¡!]/gu, '');
+    cf3j_form.motivo = cf3j_form.motivo.replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¡!°]/gu, '');
 };
 
 // El motivo es obligatorio y con un mínimo de caracteres (sin contar espacios sobrantes)
@@ -54,6 +54,7 @@ const anular = () => {
             </p>
 
             <CampoFormulario etiqueta="Motivo de la anulación" :error="cf3j_form.errors.motivo" :ayuda="cf3j_ayudaMotivo">
+                <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
                 <textarea
                     v-model="cf3j_form.motivo"
                     class="textarea w-full"
@@ -63,7 +64,7 @@ const anular = () => {
                     :maxlength="maxMotivo"
                     placeholder="Explique por qué se anula el comprobante"
                     required
-                    @input="limpiarMotivo"
+                    @input="!$event.isComposing && limpiarMotivo()"
                 ></textarea>
             </CampoFormulario>
 

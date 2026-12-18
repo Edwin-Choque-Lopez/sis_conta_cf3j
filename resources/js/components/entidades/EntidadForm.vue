@@ -1,75 +1,93 @@
 <script setup>
 // Campos de la entidad, compartido por Create.vue y Edit.vue (el backend vuelve a validar todo)
 import { computed } from 'vue';
-import { Building2, User } from 'lucide-vue-next';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
+import { DOCUMENTO_POR_TIPO, ICONOS_TIPO } from '@/components/entidades/tiposEntidad';
 
 const cf3j_props = defineProps({
     form: { type: Object, required: true },
     tiposEntidad: { type: Object, required: true },
-    tiposPersona: { type: Object, required: true },
+    tiposDocumento: { type: Object, required: true },
 });
 
-const cf3j_esEmpresa = computed(() => cf3j_props.form.tipo_persona === 'JURIDICA');
+const cf3j_esPersona = computed(() => cf3j_props.form.tipo_entidad === 'PERSONA');
+const cf3j_esOtro = computed(() => cf3j_props.form.tipo_entidad === 'OTRO');
+const cf3j_esNit = computed(() => cf3j_props.form.tipo_documento === 'NIT');
 
-// Empresa: solo dígitos; persona: dígitos, guion y complemento
+// Máximo del nombre: persona 35, empresa u otro 150
+const cf3j_maxNombre = computed(() => (cf3j_esPersona.value ? 35 : 150));
+
+// NIT: solo dígitos; CI: dígitos, guion y complemento
 const limpiarNitCi = () => {
     const cf3j_valor = cf3j_props.form.nit_ci.toUpperCase();
-    cf3j_props.form.nit_ci = cf3j_esEmpresa.value ? cf3j_valor.replace(/\D/g, '') : cf3j_valor.replace(/[^0-9A-Z-]/g, '');
+    cf3j_props.form.nit_ci = cf3j_esNit.value ? cf3j_valor.replace(/\D/g, '').slice(0, 15) : cf3j_valor.replace(/[^0-9A-Z-]/g, '');
 };
 
-// Al cambiar a empresa se quita el complemento que no corresponde
-const elegirTipoPersona = (cf3j_tipo) => {
-    cf3j_props.form.tipo_persona = cf3j_tipo;
-    limpiarNitCi();
-};
-
-// Mayúsculas y solo los caracteres permitidos
+// Persona: solo letras y espacios; empresa u otro: también números y . , - ( ) " / &
 const limpiarRazonSocial = () => {
-    cf3j_props.form.razon_social = cf3j_props.form.razon_social.toUpperCase().replace(/[^\p{L}\p{N}\s.,\-()"/&]/gu, '');
+    const cf3j_valor = cf3j_props.form.razon_social.toUpperCase();
+    cf3j_props.form.razon_social = (cf3j_esPersona.value ? cf3j_valor.replace(/[^\p{L}\s]/gu, '') : cf3j_valor.replace(/[^\p{L}\p{N}\s.,\-()"/&]/gu, '')).slice(0, cf3j_maxNombre.value);
+};
+
+// Persona y empresa tienen su documento fijo; al pasar a "Otro" se conserva el que tenía
+const elegirTipoEntidad = (cf3j_tipo) => {
+    cf3j_props.form.tipo_entidad = cf3j_tipo;
+    cf3j_props.form.tipo_documento = DOCUMENTO_POR_TIPO[cf3j_tipo] ?? cf3j_props.form.tipo_documento;
+    limpiarNitCi();
+    limpiarRazonSocial();
+};
+
+// Solo para "Otro": CI o NIT
+const elegirDocumento = (cf3j_documento) => {
+    cf3j_props.form.tipo_documento = cf3j_documento;
+    limpiarNitCi();
 };
 </script>
 
 <template>
-    <CampoFormulario etiqueta="Tipo de persona" :error="form.errors.tipo_persona">
+    <CampoFormulario etiqueta="Tipo de entidad" :error="form.errors.tipo_entidad" ayuda="¿Se registra una persona, una empresa u otro (institución, asociación...)?">
         <div class="join">
             <button
+                v-for="(cf3j_etiqueta, cf3j_tipo) in tiposEntidad"
+                :key="cf3j_tipo"
                 type="button"
                 class="btn join-item"
-                :class="form.tipo_persona === 'NATURAL' ? 'btn-primary' : 'btn-outline'"
-                @click="elegirTipoPersona('NATURAL')"
+                :class="form.tipo_entidad === cf3j_tipo ? 'btn-primary' : 'btn-outline'"
+                @click="elegirTipoEntidad(cf3j_tipo)"
             >
-                <User class="size-4" /> {{ tiposPersona.NATURAL }}
-            </button>
-            <button
-                type="button"
-                class="btn join-item"
-                :class="form.tipo_persona === 'JURIDICA' ? 'btn-primary' : 'btn-outline'"
-                @click="elegirTipoPersona('JURIDICA')"
-            >
-                <Building2 class="size-4" /> {{ tiposPersona.JURIDICA }}
+                <component :is="ICONOS_TIPO[cf3j_tipo]" class="size-4" /> {{ cf3j_etiqueta }}
             </button>
         </div>
     </CampoFormulario>
 
     <div class="grid sm:grid-cols-2 gap-x-4">
-        <CampoFormulario etiqueta="Tipo de entidad" :error="form.errors.tipo_entidad">
-            <select v-model="form.tipo_entidad" class="select w-full" :class="{ 'select-error': form.errors.tipo_entidad }" required>
-                <option value="" disabled>Seleccione</option>
-                <option v-for="(cf3j_etiqueta, cf3j_valor) in tiposEntidad" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
-            </select>
+        <CampoFormulario v-if="cf3j_esOtro" etiqueta="Documento" :error="form.errors.tipo_documento">
+            <div class="join">
+                <button
+                    v-for="(cf3j_etiqueta, cf3j_documento) in tiposDocumento"
+                    :key="cf3j_documento"
+                    type="button"
+                    class="btn join-item"
+                    :class="form.tipo_documento === cf3j_documento ? 'btn-primary' : 'btn-outline'"
+                    @click="elegirDocumento(cf3j_documento)"
+                >
+                    {{ cf3j_etiqueta }}
+                </button>
+            </div>
         </CampoFormulario>
 
         <CampoFormulario
-            :etiqueta="cf3j_esEmpresa ? 'NIT' : 'CI o NIT'"
+            :etiqueta="form.tipo_documento ? tiposDocumento[form.tipo_documento] : 'CI o NIT'"
             :error="form.errors.nit_ci"
-            :ayuda="cf3j_esEmpresa ? 'Solo dígitos (5 a 15)' : 'De 5 a 15 dígitos; complemento opcional (ej.: 1234567-1B)'"
+            :ayuda="!form.tipo_documento ? 'Elija primero el tipo de entidad' : (cf3j_esNit ? 'Solo números, de 8 a 15 dígitos' : 'De 5 a 10 dígitos; complemento opcional (ej.: 1234567-1B)')"
         >
             <input
                 v-model="form.nit_ci"
                 class="input w-full font-mono"
                 :class="{ 'input-error': form.errors.nit_ci }"
-                maxlength="18"
+                :maxlength="cf3j_esNit ? 15 : 13"
+                :inputmode="cf3j_esNit ? 'numeric' : 'text'"
+                :disabled="!form.tipo_documento"
                 required
                 @input="limpiarNitCi"
             />
@@ -77,18 +95,19 @@ const limpiarRazonSocial = () => {
     </div>
 
     <CampoFormulario
-        :etiqueta="cf3j_esEmpresa ? 'Razón social' : 'Nombre completo'"
+        :etiqueta="cf3j_esPersona ? 'Nombre completo' : 'Razón social'"
         :error="form.errors.razon_social"
-        :ayuda="`Letras, números y . , - ( ) &quot; / & · ${form.razon_social.length}/150`"
+        :ayuda="`${cf3j_esPersona ? 'Solo letras y espacios' : 'Letras, números y . , - ( ) &quot; / &'} · ${form.razon_social.length}/${cf3j_maxNombre}`"
     >
+        <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
         <input
             v-model="form.razon_social"
             class="input w-full"
             :class="{ 'input-error': form.errors.razon_social }"
-            maxlength="150"
+            :maxlength="cf3j_maxNombre"
             required
-            :placeholder="cf3j_esEmpresa ? 'Ej.: DISTRIBUIDORA ORURO S.R.L.' : 'Ej.: JUAN PÉREZ MAMANI'"
-            @input="limpiarRazonSocial"
+            :placeholder="cf3j_esPersona ? 'Ej.: JUAN PÉREZ MAMANI' : 'Ej.: DISTRIBUIDORA ORURO S.R.L.'"
+            @input="!$event.isComposing && limpiarRazonSocial()"
         />
     </CampoFormulario>
 </template>

@@ -28,36 +28,39 @@ const limpiarCi = () => {
         </CampoFormulario>
 
         <CampoFormulario etiqueta="Cargo" :error="form.errors.cargo" ayuda="Solo letras y espacios">
+            <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
             <input
                 v-model="form.cargo"
                 class="input w-full"
                 :class="{ 'input-error': form.errors.cargo }"
-                maxlength="100"
+                maxlength="40"
                 required
                 placeholder="Ej.: Auxiliar Contable"
-                @input="soloLetras('cargo')"
+                @input="!$event.isComposing && soloLetras('cargo')"
             />
         </CampoFormulario>
 
         <CampoFormulario etiqueta="Nombres" :error="form.errors.nombres" :ayuda="`Solo letras y espacios · ${form.nombres.length}/35`">
+            <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
             <input
                 v-model="form.nombres"
                 class="input w-full"
                 :class="{ 'input-error': form.errors.nombres }"
                 maxlength="35"
                 required
-                @input="soloLetras('nombres')"
+                @input="!$event.isComposing && soloLetras('nombres')"
             />
         </CampoFormulario>
 
         <CampoFormulario etiqueta="Apellidos" :error="form.errors.apellidos" :ayuda="`Solo letras y espacios · ${form.apellidos.length}/35`">
+            <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
             <input
                 v-model="form.apellidos"
                 class="input w-full"
                 :class="{ 'input-error': form.errors.apellidos }"
                 maxlength="35"
                 required
-                @input="soloLetras('apellidos')"
+                @input="!$event.isComposing && soloLetras('apellidos')"
             />
         </CampoFormulario>
     </div>

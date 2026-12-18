@@ -52,6 +52,10 @@ const escribirMonto = (cf3j_lado, cf3j_evento) => {
 };
 
 const escribirGlosa = (cf3j_evento) => {
+    // Con teclas muertas (´ + a) se espera a que termine de componerse la letra; compositionend vuelve a llamar
+    if (cf3j_evento.isComposing) {
+        return;
+    }
     cf3j_datos.glosa_linea = cf3j_props.limpiarTexto(cf3j_evento.target.value);
     cf3j_evento.target.value = cf3j_datos.glosa_linea;
     cf3j_errores.glosa_linea = '';
@@ -130,6 +134,7 @@ defineExpose({ pendiente: cf3j_pendiente });
                 />
             </div>
             <div>
+                <!-- compositionend: filtra la letra con tilde al terminar de escribirla -->
                 <input
                     :value="cf3j_datos.glosa_linea"
                     type="text"
@@ -138,6 +143,7 @@ defineExpose({ pendiente: cf3j_pendiente });
                     :maxlength="maxGlosa"
                     :placeholder="`Glosa de la línea (opcional, mín. ${minGlosa})`"
                     @input="escribirGlosa"
+                    @compositionend="escribirGlosa"
                 />
                 <p v-if="cf3j_errores.glosa_linea" class="text-error text-xs mt-1">{{ cf3j_errores.glosa_linea }}</p>
                 <p v-else-if="cf3j_datos.glosa_linea" class="text-xs text-base-content/60 mt-1">{{ cf3j_datos.glosa_linea.length }} / {{ maxGlosa }} (mínimo {{ minGlosa }})</p>

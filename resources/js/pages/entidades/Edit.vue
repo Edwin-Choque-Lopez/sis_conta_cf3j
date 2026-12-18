@@ -8,12 +8,12 @@ import EntidadForm from '@/components/entidades/EntidadForm.vue';
 const cf3j_props = defineProps({
     entidad: { type: Object, required: true },
     tiposEntidad: { type: Object, required: true },
-    tiposPersona: { type: Object, required: true },
+    tiposDocumento: { type: Object, required: true },
 });
 
 const cf3j_form = useForm({
-    tipo_persona: cf3j_props.entidad.tipo_persona,
     tipo_entidad: cf3j_props.entidad.tipo_entidad,
+    tipo_documento: cf3j_props.entidad.tipo_documento,
     nit_ci: cf3j_props.entidad.nit_ci,
     razon_social: cf3j_props.entidad.razon_social,
 });
@@ -29,7 +29,7 @@ const guardar = () => cf3j_form.put(route('entidades.update', cf3j_props.entidad
                     Esta entidad está desactivada.
                 </div>
 
-                <EntidadForm :form="cf3j_form" :tipos-entidad="tiposEntidad" :tipos-persona="tiposPersona" />
+                <EntidadForm :form="cf3j_form" :tipos-entidad="tiposEntidad" :tipos-documento="tiposDocumento" />
 
                 <div class="card-actions justify-end mt-4">
                     <Link :href="route('entidades.show', entidad.id)" class="btn btn-ghost">Cancelar</Link>

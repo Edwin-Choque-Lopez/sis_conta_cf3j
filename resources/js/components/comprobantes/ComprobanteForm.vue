@@ -37,7 +37,7 @@ const cf3j_totalHaber = computed(() => cf3j_props.form.detalles.reduce((cf3j_sum
 const cf3j_diferencia = computed(() => cf3j_totalDebe.value - cf3j_totalHaber.value);
 
 // Letras, números, espacios y signos de escritura, sin ¿ ? (igual que TEXTO_DESCRIPTIVO en PHP)
-const limpiarTexto = (cf3j_texto) => String(cf3j_texto ?? '').replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¡!]/gu, '');
+const limpiarTexto = (cf3j_texto) => String(cf3j_texto ?? '').replace(/[^\p{L}\p{N}\s.,;:\-()"'/&%¡!°]/gu, '');
 
 // Ayuda de la glosa general: cuántos caracteres lleva y cuántos faltan para el mínimo
 const cf3j_ayudaGlosa = computed(() => {
@@ -151,6 +151,7 @@ defineExpose({
                 </div>
 
                 <CampoFormulario etiqueta="Glosa general" :error="form.errors.glosa_general" :ayuda="cf3j_ayudaGlosa">
+                    <!-- Con teclas muertas (´ + a) se filtra al terminar de componer la letra, no a mitad -->
                     <textarea
                         v-model="form.glosa_general"
                         class="textarea w-full"
@@ -160,7 +161,7 @@ defineExpose({
                         :maxlength="maxGlosa"
                         placeholder="Descripción de la operación"
                         required
-                        @input="form.glosa_general = limpiarTexto(form.glosa_general)"
+                        @input="!$event.isComposing && (form.glosa_general = limpiarTexto(form.glosa_general))"
                     ></textarea>
                 </CampoFormulario>
             </div>
