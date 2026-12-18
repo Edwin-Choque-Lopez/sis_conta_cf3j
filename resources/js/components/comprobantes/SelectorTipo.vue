@@ -14,7 +14,7 @@ const cf3j_emitir = defineEmits(['elegir']);
     <div class="card bg-base-100 border border-base-300">
         <div class="card-body">
             <h2 class="card-title text-base">¿Qué tipo de comprobante va a registrar?</h2>
-            <p class="text-sm text-base-content/70">Elíjalo con cuidado: una vez guardado, el tipo y su número no se pueden cambiar.</p>
+            <p class="text-sm text-base-content/70">Elíjalo con cuidado: una vez guardado, el tipo no se puede cambiar.</p>
 
             <div class="grid gap-4 md:grid-cols-3 mt-2">
                 <button

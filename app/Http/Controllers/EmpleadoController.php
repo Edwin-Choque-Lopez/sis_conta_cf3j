@@ -72,7 +72,7 @@ class EmpleadoController extends Controller implements HasMiddleware
     {
         $cf3j_empleadoNuevo = Empleado::create($cf3j_peticion->validated());
 
-        Inertia::flash('success', "Empleado {$cf3j_empleadoNuevo->nombre_completo} registrado correctamente.");
+        Inertia::flash('success', "Personal {$cf3j_empleadoNuevo->nombre_completo} registrado correctamente.");
 
         return to_route('empleados.index');
     }
@@ -119,7 +119,7 @@ class EmpleadoController extends Controller implements HasMiddleware
 
         $empleado->update($cf3j_peticion->validated());
 
-        Inertia::flash('success', "Empleado {$empleado->nombre_completo} actualizado correctamente.");
+        Inertia::flash('success', "Personal {$empleado->nombre_completo} actualizado correctamente.");
 
         return to_route('empleados.index');
     }
@@ -136,14 +136,14 @@ class EmpleadoController extends Controller implements HasMiddleware
 
         // Nadie puede desactivarse a sí mismo y quedarse fuera del sistema
         if ($empleado->estado && $cf3j_peticion->user()->empleado_id === $empleado->id) {
-            Inertia::flash('error', 'No puede desactivar su propio registro de empleado.');
+            Inertia::flash('error', 'No puede desactivar su propio registro de personal.');
 
             return back();
         }
 
         // Nadie bloquea ni devuelve el acceso a un usuario con más permisos que él
         if (! $this->puedeModificar($cf3j_peticion->user(), $empleado)) {
-            Inertia::flash('error', 'No puede cambiar el estado de este empleado: su usuario tiene más permisos que usted.');
+            Inertia::flash('error', 'No puede cambiar el estado de esta persona: su usuario tiene más permisos que usted.');
 
             return back();
         }
@@ -151,8 +151,8 @@ class EmpleadoController extends Controller implements HasMiddleware
         $empleado->update(['estado' => ! $empleado->estado]);
 
         Inertia::flash('success', $empleado->estado
-            ? "Empleado {$empleado->nombre_completo} activado."
-            : "Empleado {$empleado->nombre_completo} desactivado; su usuario ya no podrá iniciar sesión.");
+            ? "Personal {$empleado->nombre_completo} activado."
+            : "Personal {$empleado->nombre_completo} desactivado; su usuario ya no podrá iniciar sesión.");
 
         return back();
     }
@@ -166,7 +166,7 @@ class EmpleadoController extends Controller implements HasMiddleware
     // Respuesta cuando se intenta modificar al empleado de un usuario con más permisos que el actual
     private function sinPermisoSobre(): RedirectResponse
     {
-        Inertia::flash('error', 'No puede modificar a este empleado: su usuario tiene más permisos que usted.');
+        Inertia::flash('error', 'No puede modificar a esta persona: su usuario tiene más permisos que usted.');
 
         return to_route('empleados.index');
     }

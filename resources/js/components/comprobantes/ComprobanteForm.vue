@@ -5,7 +5,7 @@ import { Building2, Lock, Pencil, RefreshCw, Trash2, User } from 'lucide-vue-nex
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 import CampoAutocompletar from '@/components/ui/CampoAutocompletar.vue';
 import LineaCaptura from '@/components/comprobantes/LineaCaptura.vue';
-import { ESTILOS_TIPO } from '@/components/comprobantes/tiposComprobante';
+import { DIGITOS_NUMERO, ESTILOS_TIPO, esNumeroCheque, etiquetaDocumento, mesDeFecha } from '@/components/comprobantes/tiposComprobante';
 import { aCentavos, mostrarMonto } from '@/utils/montos';
 
 const cf3j_props = defineProps({
@@ -18,11 +18,15 @@ const cf3j_props = defineProps({
     minGlosa: { type: Number, default: 15 },
     maxGlosa: { type: Number, default: 250 },
     maxCheque: { type: Number, default: 7 },
+    maxDocumento: { type: Number, default: 20 },
+    codigosTipo: { type: Object, required: true },
+    mediosPago: { type: Object, required: true },
     entidades: { type: Array, default: () => [] },
     empleados: { type: Array, default: () => [] },
-    siguientesNumeros: { type: Object, default: () => ({}) },
-    // Solo en edición: el tipo, el número y el destinatario no se cambian
-    numero: { type: String, default: '' },
+    // Solo al registrar: siguiente correlativo de cada tipo por mes ({ INGRESO: { 7: 3 } })
+    siguientesCorrelativos: { type: Object, default: () => ({}) },
+    // Solo en edición: el tipo, el mes del número y el destinatario no se cambian
+    mesFijo: { type: Number, default: null },
     destinatarioFijo: { type: Object, default: null },
 });
 
@@ -30,6 +34,33 @@ const cf3j_emitir = defineEmits(['cambiar-tipo']);
 
 const cf3j_esEdicion = computed(() => cf3j_props.destinatarioFijo !== null);
 const cf3j_estilo = computed(() => ESTILOS_TIPO[cf3j_props.form.tipo_comprobante] ?? {});
+
+// Nro. Doc.: [código del tipo]-[mes de la fecha] fijos y el correlativo que el usuario puede escribir
+const cf3j_mes = computed(() => cf3j_props.mesFijo ?? mesDeFecha(cf3j_props.form.fecha));
+const cf3j_prefijoNumero = computed(() => (cf3j_mes.value ? `${cf3j_props.codigosTipo[cf3j_props.form.tipo_comprobante]}-${String(cf3j_mes.value).padStart(2, '0')}` : '—'));
+const cf3j_sugerido = computed(() => {
+    const cf3j_siguiente = cf3j_props.siguientesCorrelativos[cf3j_props.form.tipo_comprobante]?.[cf3j_mes.value];
+    return cf3j_siguiente ? String(cf3j_siguiente).padStart(DIGITOS_NUMERO, '0') : '';
+});
+const limpiarCorrelativo = () => {
+    cf3j_props.form.numero_correlativo = String(cf3j_props.form.numero_correlativo ?? '').replace(/\D/g, '').slice(0, DIGITOS_NUMERO);
+};
+
+// Número de cheque (solo dígitos), de recibo o de transferencia (letras, números y guiones) según el tipo y el medio de pago
+const cf3j_esEgreso = computed(() => cf3j_props.form.tipo_comprobante === 'EGRESO');
+const cf3j_etiquetaDocumento = computed(() => etiquetaDocumento(cf3j_props.form.tipo_comprobante, cf3j_props.form.medio_pago));
+const cf3j_esCheque = computed(() => esNumeroCheque(cf3j_props.form.tipo_comprobante, cf3j_props.form.medio_pago));
+const cf3j_maxNumeroDocumento = computed(() => (cf3j_esCheque.value ? cf3j_props.maxCheque : cf3j_props.maxDocumento));
+const limpiarDocumento = () => {
+    const cf3j_valor = String(cf3j_props.form.numero_cheque ?? '').toUpperCase();
+    cf3j_props.form.numero_cheque = (cf3j_esCheque.value ? cf3j_valor.replace(/\D/g, '') : cf3j_valor.replace(/[^A-Z0-9-]/g, '')).slice(0, cf3j_maxNumeroDocumento.value);
+};
+
+// Un egreso siempre indica su medio de pago (cheque por defecto); lo escrito se ajusta al tipo elegido
+if (cf3j_esEgreso.value && !cf3j_props.form.medio_pago) {
+    cf3j_props.form.medio_pago = 'CHEQUE';
+}
+limpiarDocumento();
 
 // Totales en centavos (BigInt): el botón Guardar depende de que cuadren
 const cf3j_totalDebe = computed(() => cf3j_props.form.detalles.reduce((cf3j_suma, cf3j_linea) => cf3j_suma + aCentavos(cf3j_linea.debe), 0n));
@@ -108,22 +139,37 @@ defineExpose({
                     <div class="grow">
                         <p class="font-semibold" :class="cf3j_estilo.texto">{{ tipos[form.tipo_comprobante] }}</p>
                         <p class="text-xs text-base-content/70">
-                            {{ cf3j_esEdicion ? 'El tipo y el número no se cambian' : 'El número se confirma al guardar' }}
+                            {{ cf3j_esEdicion ? 'El tipo y el mes del número no se cambian; el correlativo sí' : 'El mes del número sale de la fecha; deje el correlativo vacío para usar el siguiente' }}
                         </p>
                     </div>
-                    <!-- Número de documento: [1 ingreso, 2 egreso, 3 traspaso]-[correlativo] -->
+                    <!-- Número de documento: [1 ingreso, 2 egreso, 3 traspaso]-[mes][correlativo editable] -->
                     <div class="rounded-box border border-base-300 bg-base-100 px-3 py-1 text-right">
-                        <p class="text-xs text-base-content/60">{{ cf3j_esEdicion ? 'Nro. Doc.' : 'Nro. Doc. previsto' }}</p>
-                        <p class="font-mono text-lg font-semibold">{{ cf3j_esEdicion ? numero : (siguientesNumeros[form.tipo_comprobante] ?? '—') }}</p>
+                        <label for="cf3j_correlativo" class="text-xs text-base-content/60">Nro. Doc.</label>
+                        <div class="flex items-center justify-end gap-0.5 font-mono text-lg font-semibold">
+                            <span>{{ cf3j_prefijoNumero }}</span>
+                            <input
+                                id="cf3j_correlativo"
+                                v-model="form.numero_correlativo"
+                                type="text"
+                                inputmode="numeric"
+                                class="input input-sm w-20 font-mono text-lg font-semibold"
+                                :class="{ 'input-error': form.errors.numero_correlativo }"
+                                :maxlength="DIGITOS_NUMERO"
+                                :placeholder="cf3j_sugerido"
+                                :title="cf3j_esEdicion ? 'Correlativo del comprobante' : `Vacío: se usa el siguiente libre (${cf3j_sugerido || '—'})`"
+                                @input="limpiarCorrelativo"
+                            />
+                        </div>
                     </div>
                     <button v-if="!cf3j_esEdicion" type="button" class="btn btn-sm btn-ghost" @click="cf3j_emitir('cambiar-tipo')">
                         <RefreshCw class="size-4" /> Cambiar tipo
                     </button>
                 </div>
                 <p v-if="form.errors.tipo_comprobante" class="text-error text-sm">{{ form.errors.tipo_comprobante }}</p>
+                <p v-if="form.errors.numero_correlativo" class="text-error text-sm">{{ form.errors.numero_correlativo }}</p>
 
                 <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-4">
-                    <CampoFormulario etiqueta="Fecha" :error="form.errors.fecha" ayuda="Del día 1 del mes hasta hoy">
+                    <CampoFormulario etiqueta="Fecha" :error="form.errors.fecha" :ayuda="cf3j_esEdicion ? 'Solo días del mes del comprobante' : 'De la gestión en curso, hasta 2 días después de hoy'">
                         <input v-model="form.fecha" type="date" class="input w-full" :class="{ 'input-error': form.errors.fecha }" :min="fechaMinima" :max="fechaMaxima" required />
                     </CampoFormulario>
 
@@ -137,16 +183,35 @@ defineExpose({
                         <input type="text" class="input w-full" value="" placeholder="—" disabled />
                     </CampoFormulario>
 
-                    <CampoFormulario etiqueta="N° de cheque" :error="form.errors.numero_cheque" :ayuda="`Solo números, hasta ${maxCheque} dígitos`" opcional>
-                        <input
-                            v-model="form.numero_cheque"
-                            type="text"
-                            inputmode="numeric"
-                            class="input w-full font-mono"
-                            :class="{ 'input-error': form.errors.numero_cheque }"
-                            :maxlength="maxCheque"
-                            @input="form.numero_cheque = form.numero_cheque.replace(/\D/g, '').slice(0, maxCheque)"
-                        />
+                    <CampoFormulario
+                        :etiqueta="cf3j_etiquetaDocumento"
+                        :error="form.errors.numero_cheque || form.errors.medio_pago"
+                        :ayuda="cf3j_esCheque ? `Solo números, hasta ${maxCheque} dígitos` : `Letras, números y guiones, hasta ${maxDocumento}`"
+                        opcional
+                    >
+                        <div :class="{ join: cf3j_esEgreso }" class="w-full">
+                            <!-- Egreso: se paga con cheque o con transferencia -->
+                            <select
+                                v-if="cf3j_esEgreso"
+                                v-model="form.medio_pago"
+                                class="select join-item w-auto"
+                                :class="{ 'select-error': form.errors.medio_pago }"
+                                aria-label="Medio de pago"
+                                @change="limpiarDocumento"
+                            >
+                                <option v-for="(cf3j_etiqueta, cf3j_valor) in mediosPago" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
+                            </select>
+                            <input
+                                v-model="form.numero_cheque"
+                                type="text"
+                                :inputmode="cf3j_esCheque ? 'numeric' : 'text'"
+                                class="input w-full font-mono"
+                                :class="{ 'input-error': form.errors.numero_cheque, 'join-item': cf3j_esEgreso }"
+                                :maxlength="cf3j_maxNumeroDocumento"
+                                :aria-label="cf3j_etiquetaDocumento"
+                                @input="limpiarDocumento"
+                            />
+                        </div>
                     </CampoFormulario>
                 </div>
 
@@ -167,10 +232,10 @@ defineExpose({
             </div>
         </div>
 
-        <!-- Destinatario: una entidad o un empleado -->
+        <!-- Destinatario: una entidad o una persona del personal -->
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
-                <h2 class="card-title text-base">¿Para quién es el comprobante?</h2>
+                <h2 class="card-title text-base">Razón social</h2>
 
                 <div v-if="cf3j_esEdicion" class="flex items-center gap-3 rounded-box bg-base-200 p-3">
                     <Lock class="size-4 opacity-60" />
@@ -186,7 +251,7 @@ defineExpose({
                             <Building2 class="size-4" /> Entidad
                         </button>
                         <button type="button" class="btn join-item" :class="form.destinatario_tipo === 'empleado' ? 'btn-primary' : 'btn-outline'" @click="elegirDestinatario('empleado')">
-                            <User class="size-4" /> Empleado
+                            <User class="size-4" /> Personal
                         </button>
                     </div>
 
@@ -201,14 +266,14 @@ defineExpose({
                         />
                     </CampoFormulario>
 
-                    <CampoFormulario v-else etiqueta="Empleado" :error="form.errors.empleado_id || form.errors.destinatario_tipo">
+                    <CampoFormulario v-else etiqueta="Personal" :error="form.errors.empleado_id || form.errors.destinatario_tipo">
                         <CampoAutocompletar
                             v-model="form.empleado_id"
                             :opciones="empleados"
                             :buscar-en="(cf3j_empleado) => `${cf3j_empleado.ci} ${cf3j_empleado.nombre} ${cf3j_empleado.cargo ?? ''}`"
                             :mostrar="(cf3j_empleado) => `${cf3j_empleado.nombre} (${cf3j_empleado.ci})`"
                             :error="!!form.errors.empleado_id"
-                            placeholder="CI o nombre del empleado"
+                            placeholder="CI o nombre del personal"
                         />
                     </CampoFormulario>
                     <p class="text-xs text-base-content/60">Solo se listan los activos. Una vez guardado, el destinatario no se puede cambiar.</p>

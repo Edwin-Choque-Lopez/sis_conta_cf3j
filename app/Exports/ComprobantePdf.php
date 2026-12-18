@@ -38,6 +38,7 @@ class ComprobantePdf
             'cf3j_comprobante' => $cf3j_comprobante,
             'cf3j_titulo' => mb_strtoupper(Comprobante::TIPOS[$cf3j_comprobante->tipo_comprobante]),
             'cf3j_destinatario' => $cf3j_comprobante->destinatario(),
+            'cf3j_etiquetaDocumento' => Comprobante::etiquetaDocumento($cf3j_comprobante->tipo_comprobante, $cf3j_comprobante->medio_pago),
             'cf3j_lineas' => $cf3j_lineas,
             'cf3j_totalDebe' => Montos::mostrar($cf3j_totalDebe),
             'cf3j_totalHaber' => Montos::mostrar($cf3j_totalHaber),
@@ -57,7 +58,7 @@ class ComprobantePdf
         return $cf3j_pdf->stream($this->nombreArchivo($cf3j_comprobante));
     }
 
-    // Nombre del archivo: comprobante-ingreso-2026-1-0000001.pdf
+    // Nombre del archivo: comprobante-ingreso-2026-1-070001.pdf
     public function nombreArchivo(Comprobante $cf3j_comprobante): string
     {
         return 'comprobante-'.mb_strtolower($cf3j_comprobante->tipo_comprobante).'-'.$cf3j_comprobante->gestion.'-'.$cf3j_comprobante->numeroFormateado().'.pdf';

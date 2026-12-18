@@ -20,11 +20,11 @@ const guardar = () => cf3j_form.put(route('empleados.update', cf3j_props.emplead
 </script>
 
 <template>
-    <AppLayout :titulo="`Editar empleado: ${empleado.nombres} ${empleado.apellidos}`">
+    <AppLayout :titulo="`Editar personal: ${empleado.nombres} ${empleado.apellidos}`">
         <form class="card bg-base-100 border border-base-300 max-w-3xl" @submit.prevent="guardar">
             <div class="card-body">
                 <div v-if="!empleado.estado" role="alert" class="alert alert-warning alert-soft">
-                    Este empleado está desactivado: su usuario no puede iniciar sesión.
+                    Esta persona está desactivada: su usuario no puede iniciar sesión.
                 </div>
 
                 <EmpleadoForm :form="cf3j_form" />

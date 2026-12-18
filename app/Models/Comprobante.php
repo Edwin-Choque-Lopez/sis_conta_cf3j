@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 // Comprobante contable (cabecera); sus líneas de debe y haber están en detalle_comprobantes. No se borra: se anula
 #[Table('comprobantes', timestamps: false)]
-#[Fillable(['tipo_comprobante', 'fecha', 'gestion', 'numero_correlativo', 'entidad_id', 'empleado_id', 'usuario_id',
-    'moneda', 'tipo_cambio', 'glosa_general', 'numero_cheque', 'estado', 'motivo_anulacion', 'anulado_por', 'anulado_en'])]
+#[Fillable(['tipo_comprobante', 'fecha', 'gestion', 'mes', 'numero_correlativo', 'entidad_id', 'empleado_id', 'usuario_id',
+    'moneda', 'tipo_cambio', 'glosa_general', 'numero_cheque', 'medio_pago', 'estado', 'motivo_anulacion', 'anulado_por', 'anulado_en'])]
 class Comprobante extends Model
 {
     // Tipos de comprobante: valor guardado => etiqueta (1 ingreso, 2 egreso, 3 traspaso)
@@ -47,19 +47,39 @@ class Comprobante extends Model
     // Número de cheque: hasta 7 dígitos
     public const MAX_CHEQUE = 7;
 
+    // Número de recibo o de transferencia: hasta 20 letras, números o guiones
+    public const MAX_DOCUMENTO = 20;
+
+    // Medio de pago de los egresos: valor guardado => etiqueta
+    public const MEDIOS_PAGO = [
+        'CHEQUE' => 'Cheque',
+        'TRANSFERENCIA' => 'Transferencia',
+    ];
+
+    // Días después de hoy que se aceptan en la fecha (el 3 se registra hasta el 5)
+    public const DIAS_MARGEN = 2;
+
     // Nombres de los meses (filtro del índice y mensajes), sin depender del idioma de Carbon
     public const MESES = [1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril', 5 => 'Mayo', 6 => 'Junio',
         7 => 'Julio', 8 => 'Agosto', 9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'];
 
-    // Código de cada tipo en el número de documento (1-0000001 es el ingreso 1)
+    // Código de cada tipo en el número de documento (1-070001 es el ingreso 1 de julio)
     public const CODIGOS_TIPO = [
         'INGRESO' => 1,
         'EGRESO' => 2,
         'TRASPASO' => 3,
     ];
 
-    // Dígitos con que se muestra el correlativo dentro del número de documento (0000001)
-    public const DIGITOS_NUMERO = 7;
+    // Dígitos con que se muestra el correlativo dentro del número de documento (0001)
+    public const DIGITOS_NUMERO = 4;
+
+    // Correlativo más alto de un tipo en un mes
+    public const MAX_CORRELATIVO = 9999;
+
+    // Errores de la numeración
+    public const ERROR_NUMERO_OCUPADO = 'Ese número ya lo tiene otro comprobante del mismo tipo y mes (vigente o anulado). Escriba otro o deje el campo vacío.';
+
+    public const ERROR_SIN_NUMEROS = 'Ya no quedan números libres para este tipo en el mes: escriba uno libre.';
 
     // Conversión de tipos de las columnas
     protected function casts(): array
@@ -67,6 +87,7 @@ class Comprobante extends Model
         return [
             'fecha' => 'date',
             'gestion' => 'integer',
+            'mes' => 'integer',
             'numero_correlativo' => 'integer',
             'tipo_cambio' => 'decimal:4',
             'anulado_en' => 'datetime',
@@ -103,40 +124,84 @@ class Comprobante extends Model
         return $this->belongsTo(Usuario::class, 'anulado_por');
     }
 
-    // Siguiente número libre del tipo en la gestión (cada año y cada tipo empiezan en 1)
-    public static function siguienteNumero(string $cf3j_tipo, int $cf3j_gestion): int
+    // Primera fecha aceptada: el 1 de enero de la gestión en curso
+    public static function fechaMinima(): string
+    {
+        return now()->startOfYear()->toDateString();
+    }
+
+    // Última fecha aceptada: hoy más el margen, sin pasar a la gestión siguiente
+    public static function fechaMaxima(): string
+    {
+        return now()->addDays(self::DIAS_MARGEN)->min(now()->endOfYear())->toDateString();
+    }
+
+    // Siguiente correlativo del tipo en el mes de la gestión (cada tipo y cada mes empiezan en 1)
+    public static function siguienteNumero(string $cf3j_tipo, int $cf3j_gestion, int $cf3j_mes): int
     {
         return (int) static::query()
             ->where('tipo_comprobante', $cf3j_tipo)
             ->where('gestion', $cf3j_gestion)
+            ->where('mes', $cf3j_mes)
             ->max('numero_correlativo') + 1;
     }
 
-    // Número de documento [código del tipo]-[correlativo]: el ingreso 1 es 1-0000001
-    public static function formatearNumero(string $cf3j_tipo, int $cf3j_correlativo): string
+    // ¿Otro comprobante del tipo y mes ya tiene ese correlativo? (anulados incluidos; $cf3j_ignorar: el que se edita)
+    public static function numeroOcupado(string $cf3j_tipo, int $cf3j_gestion, int $cf3j_mes, int $cf3j_correlativo, ?int $cf3j_ignorar = null): bool
     {
-        return self::CODIGOS_TIPO[$cf3j_tipo].'-'.str_pad((string) $cf3j_correlativo, self::DIGITOS_NUMERO, '0', STR_PAD_LEFT);
+        return static::query()
+            ->where('tipo_comprobante', $cf3j_tipo)
+            ->where('gestion', $cf3j_gestion)
+            ->where('mes', $cf3j_mes)
+            ->where('numero_correlativo', $cf3j_correlativo)
+            ->when($cf3j_ignorar, fn ($cf3j_consulta) => $cf3j_consulta->whereKeyNot($cf3j_ignorar))
+            ->exists();
     }
 
-    // Lee un número de documento escrito ("2-15" o "2-0000015") como tipo y correlativo; null si no lo es
+    // Número de documento [código del tipo]-[mes][correlativo]: el ingreso 1 de julio es 1-070001
+    public static function formatearNumero(string $cf3j_tipo, int $cf3j_mes, int $cf3j_correlativo): string
+    {
+        return self::CODIGOS_TIPO[$cf3j_tipo].'-'.str_pad((string) $cf3j_mes, 2, '0', STR_PAD_LEFT)
+            .str_pad((string) $cf3j_correlativo, self::DIGITOS_NUMERO, '0', STR_PAD_LEFT);
+    }
+
+    // Lee un número de documento escrito ("1-0715" o "1-070015") como tipo, mes y correlativo; null si no lo es
     public static function leerNumero(string $cf3j_texto): ?array
     {
-        if (! preg_match('/^([1-9])-(\d{1,9})$/', $cf3j_texto, $cf3j_partes)) {
+        if (! preg_match('/^([1-9])-(\d{2})(\d{1,'.self::DIGITOS_NUMERO.'})$/', $cf3j_texto, $cf3j_partes)) {
             return null;
         }
 
         $cf3j_tipo = array_search((int) $cf3j_partes[1], self::CODIGOS_TIPO, true);
+        $cf3j_mes = (int) $cf3j_partes[2];
 
-        return $cf3j_tipo === false ? null : ['tipo_comprobante' => $cf3j_tipo, 'numero_correlativo' => (int) $cf3j_partes[2]];
+        return $cf3j_tipo === false || ! array_key_exists($cf3j_mes, self::MESES) ? null
+            : ['tipo_comprobante' => $cf3j_tipo, 'mes' => $cf3j_mes, 'numero_correlativo' => (int) $cf3j_partes[3]];
     }
 
-    // Número de documento de este comprobante: 1-0000001
+    // Número de documento de este comprobante: 1-070001
     public function numeroFormateado(): string
     {
-        return self::formatearNumero($this->tipo_comprobante, $this->numero_correlativo);
+        return self::formatearNumero($this->tipo_comprobante, $this->mes, $this->numero_correlativo);
     }
 
-    // Etiqueta del tipo y número: "Comprobante de ingreso N° 1-0000001"
+    // Nombre del número que acompaña al comprobante: recibo en ingresos, cheque en traspasos, cheque o transferencia en egresos
+    public static function etiquetaDocumento(string $cf3j_tipo, ?string $cf3j_medioPago = null): string
+    {
+        return match (true) {
+            $cf3j_tipo === 'INGRESO' => 'N° de documento',
+            $cf3j_tipo === 'EGRESO' && $cf3j_medioPago === 'TRANSFERENCIA' => 'N° de transferencia',
+            default => 'N° de cheque',
+        };
+    }
+
+    // ¿El número es de cheque (solo dígitos)? Los recibos y las transferencias admiten letras
+    public static function esNumeroCheque(string $cf3j_tipo, ?string $cf3j_medioPago = null): bool
+    {
+        return self::etiquetaDocumento($cf3j_tipo, $cf3j_medioPago) === 'N° de cheque';
+    }
+
+    // Etiqueta del tipo y número: "Comprobante de ingreso N° 1-070001"
     public function titulo(): string
     {
         return self::TIPOS[$this->tipo_comprobante].' N° '.$this->numeroFormateado();
@@ -153,10 +218,10 @@ class Comprobante extends Model
         return $this->gestion === now()->year;
     }
 
-    // Se edita o se anula solo si está vigente y el sistema sigue en el mes de su fecha
+    // Se edita o se anula solo si está vigente y es de la gestión en curso (también los de meses anteriores)
     public function esModificable(): bool
     {
-        return ! $this->esAnulado() && $this->fecha->isSameMonth(now());
+        return ! $this->esAnulado() && $this->esDeGestionActual();
     }
 
     // Motivo por el que no se puede editar ni anular (null si se puede)
@@ -164,7 +229,7 @@ class Comprobante extends Model
     {
         return match (true) {
             $this->esAnulado() => 'El comprobante está anulado: no se puede modificar.',
-            ! $this->fecha->isSameMonth(now()) => 'Solo se puede modificar dentro del mes de su fecha ('.mb_strtolower(self::MESES[$this->fecha->month]).' de '.$this->fecha->year.').',
+            ! $this->esDeGestionActual() => 'Solo se modifican los comprobantes de la gestión en curso ('.now()->year.').',
             default => null,
         };
     }
@@ -184,7 +249,7 @@ class Comprobante extends Model
                 'id' => $this->empleado_id,
                 'nombre' => $this->empleado?->nombre_completo,
                 'documento' => $this->empleado?->ci,
-                'detalle' => 'Empleado'.($this->empleado?->cargo ? ' · '.$this->empleado->cargo : ''),
+                'detalle' => 'Personal'.($this->empleado?->cargo ? ' · '.$this->empleado->cargo : ''),
             ];
         }
 

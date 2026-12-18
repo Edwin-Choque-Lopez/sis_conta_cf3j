@@ -21,7 +21,7 @@ const { confirmar } = useConfirmacion();
 const cambiarEstado = async () => {
     const cf3j_desactivar = cf3j_props.empleado.estado;
     const cf3j_confirmado = await confirmar({
-        titulo: cf3j_desactivar ? 'Desactivar empleado' : 'Activar empleado',
+        titulo: cf3j_desactivar ? 'Desactivar personal' : 'Activar personal',
         mensaje: cf3j_desactivar
             ? `${cf3j_props.empleado.nombre_completo} quedará inactivo${cf3j_props.usuario ? ' y su usuario no podrá iniciar sesión' : ''}.`
             : `${cf3j_props.empleado.nombre_completo} volverá a estar activo.`,
@@ -62,7 +62,7 @@ const cambiarEstado = async () => {
                         <div class="rounded-box bg-primary/10 text-primary p-3">
                             <IdCard class="size-6" />
                         </div>
-                        <h2 class="card-title flex-1">Datos del empleado</h2>
+                        <h2 class="card-title flex-1">Datos del personal</h2>
                         <span class="badge badge-sm" :class="empleado.estado ? 'badge-success badge-soft' : 'badge-ghost'">
                             {{ empleado.estado ? 'Activo' : 'Inactivo' }}
                         </span>
@@ -88,7 +88,7 @@ const cambiarEstado = async () => {
                     </dl>
 
                     <p v-if="protegido" class="mt-4 text-sm text-base-content/60">
-                        Es el empleado del SUPER ADMINISTRADOR: no se puede desactivar.
+                        Es el personal del SUPER ADMINISTRADOR: no se puede desactivar.
                     </p>
                     <p v-if="!administrable" class="mt-4 text-sm text-base-content/60">
                         Su usuario tiene más permisos que usted: puede ver sus datos, pero no modificarlos.
@@ -122,14 +122,14 @@ const cambiarEstado = async () => {
                                 </dd>
                             </div>
                         </dl>
-                        <p v-if="!empleado.estado" class="mt-3 text-sm text-warning">El empleado está inactivo: su usuario no puede iniciar sesión.</p>
+                        <p v-if="!empleado.estado" class="mt-3 text-sm text-warning">Esta persona está inactiva: su usuario no puede iniciar sesión.</p>
                         <div v-if="can('usuarios.ver')" class="card-actions mt-4">
                             <Link :href="route('usuarios.show', usuario.id)" class="btn btn-outline btn-sm">Ver usuario</Link>
                         </div>
                     </template>
 
                     <template v-else>
-                        <p class="mt-4 text-base-content/60">Este empleado todavía no tiene una cuenta para ingresar al sistema.</p>
+                        <p class="mt-4 text-base-content/60">Esta persona todavía no tiene una cuenta para ingresar al sistema.</p>
                         <div v-if="empleado.estado && can('usuarios.crear')" class="card-actions mt-4">
                             <Link :href="route('usuarios.create', { empleado: empleado.id })" class="btn btn-outline btn-sm">
                                 <UserPlus class="size-4" /> Crear usuario

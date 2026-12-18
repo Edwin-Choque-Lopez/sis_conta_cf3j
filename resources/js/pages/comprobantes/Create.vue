@@ -6,6 +6,7 @@ import { Save } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ComprobanteForm from '@/components/comprobantes/ComprobanteForm.vue';
 import SelectorTipo from '@/components/comprobantes/SelectorTipo.vue';
+import { formatearNumero, mesDeFecha } from '@/components/comprobantes/tiposComprobante';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
 const cf3j_props = defineProps({
@@ -17,9 +18,14 @@ const cf3j_props = defineProps({
     minGlosa: { type: Number, required: true },
     maxGlosa: { type: Number, required: true },
     maxCheque: { type: Number, required: true },
+    maxDocumento: { type: Number, required: true },
+    maxCorrelativo: { type: Number, required: true },
+    codigosTipo: { type: Object, required: true },
+    mediosPago: { type: Object, required: true },
+    hoy: { type: String, required: true },
     entidades: { type: Array, required: true },
     empleados: { type: Array, required: true },
-    siguientesNumeros: { type: Object, required: true },
+    siguientesCorrelativos: { type: Object, required: true },
 });
 
 const { confirmar } = useConfirmacion();
@@ -29,14 +35,24 @@ const cf3j_formulario = ref(null);
 // Sin tipo elegido: solo se muestran las tarjetas de SelectorTipo
 const cf3j_form = useForm({
     tipo_comprobante: '',
-    fecha: cf3j_props.fechaMaxima,
+    fecha: cf3j_props.hoy,
+    numero_correlativo: '',
     moneda: 'BOB',
+    medio_pago: '',
     numero_cheque: '',
     glosa_general: '',
     destinatario_tipo: 'entidad',
     entidad_id: null,
     empleado_id: null,
     detalles: [],
+});
+
+// Nro. Doc. que tomaría cada tipo con la fecha del formulario (el definitivo se asigna al guardar)
+const cf3j_numerosPrevistos = computed(() => {
+    const cf3j_mes = mesDeFecha(cf3j_form.fecha);
+    return Object.fromEntries(
+        Object.keys(cf3j_props.tipos).map((cf3j_tipo) => [cf3j_tipo, formatearNumero(cf3j_props.codigosTipo[cf3j_tipo], cf3j_mes, cf3j_props.siguientesCorrelativos[cf3j_tipo]?.[cf3j_mes])]),
+    );
 });
 
 const cf3j_titulo = computed(() => (cf3j_form.tipo_comprobante ? `Nuevo ${cf3j_props.tipos[cf3j_form.tipo_comprobante].toLowerCase()}` : 'Nuevo comprobante'));
@@ -67,7 +83,7 @@ const guardar = () => cf3j_form.post(route('comprobantes.store'));
 
 <template>
     <AppLayout :titulo="cf3j_titulo" subtitulo="Ingreso, egreso o traspaso de la gestión en curso">
-        <SelectorTipo v-if="!cf3j_form.tipo_comprobante" :tipos="tipos" :siguientes-numeros="siguientesNumeros" @elegir="cf3j_form.tipo_comprobante = $event" />
+        <SelectorTipo v-if="!cf3j_form.tipo_comprobante" :tipos="tipos" :siguientes-numeros="cf3j_numerosPrevistos" @elegir="cf3j_form.tipo_comprobante = $event" />
 
         <form v-else @submit.prevent="guardar">
             <ComprobanteForm
@@ -81,9 +97,12 @@ const guardar = () => cf3j_form.post(route('comprobantes.store'));
                 :min-glosa="minGlosa"
                 :max-glosa="maxGlosa"
                 :max-cheque="maxCheque"
+                :max-documento="maxDocumento"
+                :codigos-tipo="codigosTipo"
+                :medios-pago="mediosPago"
                 :entidades="entidades"
                 :empleados="empleados"
-                :siguientes-numeros="siguientesNumeros"
+                :siguientes-correlativos="siguientesCorrelativos"
                 @cambiar-tipo="cambiarTipo"
             />
 

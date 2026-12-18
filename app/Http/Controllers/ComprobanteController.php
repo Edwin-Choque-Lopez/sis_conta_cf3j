@@ -20,11 +20,12 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 
-// Comprobantes contables de la gestión en curso: registrar, editar (solo en su mes), anular e imprimir
+// Comprobantes contables de la gestión en curso: registrar, editar, anular e imprimir (numeración por tipo y mes)
 class ComprobanteController extends Controller implements HasMiddleware
 {
     // Mensaje para los comprobantes de otro año
@@ -68,10 +69,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                     ->orWhere('ci', 'like', "%{$cf3j_buscar}%"))))
             ->when(array_key_exists($cf3j_filtros['tipo'], Comprobante::TIPOS), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_comprobante', $cf3j_filtros['tipo']))
             ->when(in_array($cf3j_filtros['estado'], [Comprobante::ESTADO_VIGENTE, Comprobante::ESTADO_ANULADO], true), fn ($cf3j_consulta) => $cf3j_consulta->where('estado', $cf3j_filtros['estado']))
-            ->when(array_key_exists((int) $cf3j_filtros['mes'], Comprobante::MESES), fn ($cf3j_consulta) => $cf3j_consulta->whereBetween('fecha', [
-                Carbon::create(now()->year, (int) $cf3j_filtros['mes'])->startOfMonth()->toDateString(),
-                Carbon::create(now()->year, (int) $cf3j_filtros['mes'])->endOfMonth()->toDateString(),
-            ]))
+            ->when(array_key_exists((int) $cf3j_filtros['mes'], Comprobante::MESES), fn ($cf3j_consulta) => $cf3j_consulta->where('mes', (int) $cf3j_filtros['mes']))
             ->orderByDesc('fecha')
             ->orderByDesc('id')
             ->paginate(15)
@@ -94,7 +92,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             'filtros' => $cf3j_filtros,
             'gestion' => now()->year,
             'tipos' => Comprobante::TIPOS,
-            'meses' => array_slice(Comprobante::MESES, 0, now()->month, true),
+            'meses' => array_slice(Comprobante::MESES, 0, Carbon::parse(Comprobante::fechaMaxima())->month, true),
         ]);
     }
 
@@ -103,6 +101,7 @@ class ComprobanteController extends Controller implements HasMiddleware
     {
         return Inertia::render('comprobantes/Create', [
             ...$this->datosFormulario(),
+            'hoy' => now()->toDateString(),
             'entidades' => Entidad::query()->where('estado', true)->orderBy('razon_social')->get(['id', 'nit_ci', 'razon_social', 'tipo_entidad']),
             'empleados' => Empleado::query()->where('estado', true)->orderBy('apellidos')->orderBy('nombres')->get()
                 ->map(fn (Empleado $cf3j_empleado) => [
@@ -111,32 +110,42 @@ class ComprobanteController extends Controller implements HasMiddleware
                     'nombre' => $cf3j_empleado->nombre_completo,
                     'cargo' => $cf3j_empleado->cargo,
                 ]),
-            // Número que tomaría cada tipo ahora (el definitivo se asigna al guardar)
-            'siguientesNumeros' => collect(Comprobante::TIPOS)->map(fn ($cf3j_etiqueta, string $cf3j_tipo) => Comprobante::formatearNumero(
-                $cf3j_tipo, Comprobante::siguienteNumero($cf3j_tipo, now()->year))),
+            // Siguiente correlativo de cada tipo en cada mes que admite la fecha (el definitivo se asigna al guardar)
+            'siguientesCorrelativos' => collect(Comprobante::TIPOS)->map(fn ($cf3j_etiqueta, string $cf3j_tipo) => collect(
+                range(1, Carbon::parse(Comprobante::fechaMaxima())->month))->mapWithKeys(fn (int $cf3j_mes) => [
+                    $cf3j_mes => Comprobante::siguienteNumero($cf3j_tipo, now()->year, $cf3j_mes),
+                ])),
         ]);
     }
 
-    // Registra la cabecera y sus líneas en una transacción; el número se asigna dentro del bloqueo
+    // Registra la cabecera y sus líneas en una transacción; el número (escrito o el siguiente libre) se asigna dentro del bloqueo
     public function store(StoreComprobanteRequest $cf3j_peticion): RedirectResponse
     {
         $cf3j_datos = $cf3j_peticion->validated();
+        $cf3j_escrito = $cf3j_datos['numero_correlativo'] ?? null;
 
-        // Si dos personas guardan a la vez y chocan con el índice único, se reintenta con el número siguiente
-        $cf3j_comprobante = retry(3, fn () => DB::transaction(function () use ($cf3j_datos, $cf3j_peticion) {
-            $cf3j_gestion = Carbon::parse($cf3j_datos['fecha'])->year;
+        // Si dos personas guardan a la vez y chocan con el índice único, se reintenta con el número siguiente;
+        // si el usuario escribió el número, no se cambia: se le avisa
+        $cf3j_comprobante = $this->conNumeroLibre($cf3j_escrito !== null, fn () => DB::transaction(function () use ($cf3j_datos, $cf3j_escrito, $cf3j_peticion) {
+            $cf3j_fecha = Carbon::parse($cf3j_datos['fecha']);
 
-            $cf3j_ultimo = Comprobante::query()
+            $cf3j_correlativo = $cf3j_escrito !== null ? (int) $cf3j_escrito : (int) Comprobante::query()
                 ->where('tipo_comprobante', $cf3j_datos['tipo_comprobante'])
-                ->where('gestion', $cf3j_gestion)
+                ->where('gestion', $cf3j_fecha->year)
+                ->where('mes', $cf3j_fecha->month)
                 ->lockForUpdate()
-                ->max('numero_correlativo');
+                ->max('numero_correlativo') + 1;
+
+            if ($cf3j_correlativo > Comprobante::MAX_CORRELATIVO) {
+                throw ValidationException::withMessages(['numero_correlativo' => Comprobante::ERROR_SIN_NUMEROS]);
+            }
 
             $cf3j_comprobante = Comprobante::create([
                 'tipo_comprobante' => $cf3j_datos['tipo_comprobante'],
                 'fecha' => $cf3j_datos['fecha'],
-                'gestion' => $cf3j_gestion,
-                'numero_correlativo' => (int) $cf3j_ultimo + 1,
+                'gestion' => $cf3j_fecha->year,
+                'mes' => $cf3j_fecha->month,
+                'numero_correlativo' => $cf3j_correlativo,
                 'entidad_id' => $cf3j_datos['destinatario_tipo'] === 'entidad' ? $cf3j_datos['entidad_id'] : null,
                 'empleado_id' => $cf3j_datos['destinatario_tipo'] === 'empleado' ? $cf3j_datos['empleado_id'] : null,
                 'usuario_id' => $cf3j_peticion->user()->id,
@@ -144,13 +153,14 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'tipo_cambio' => null,
                 'glosa_general' => $cf3j_datos['glosa_general'],
                 'numero_cheque' => $cf3j_datos['numero_cheque'] ?? null,
+                'medio_pago' => $cf3j_datos['medio_pago'] ?? null,
                 'estado' => Comprobante::ESTADO_VIGENTE,
             ]);
 
             $this->guardarLineas($cf3j_comprobante, $cf3j_datos['detalles']);
 
             return $cf3j_comprobante;
-        }), 0, fn ($cf3j_error) => $cf3j_error instanceof UniqueConstraintViolationException);
+        }));
 
         Inertia::flash('success', $cf3j_comprobante->titulo().' registrado. Imprímalo para su firma.');
 
@@ -179,6 +189,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'tipo_cambio' => $comprobante->tipo_cambio,
                 'glosa_general' => $comprobante->glosa_general,
                 'numero_cheque' => $comprobante->numero_cheque,
+                'etiqueta_documento' => Comprobante::etiquetaDocumento($comprobante->tipo_comprobante, $comprobante->medio_pago),
                 'estado' => $comprobante->estado,
                 'destinatario' => $comprobante->destinatario(),
                 'registrado_por' => $this->nombreUsuario($comprobante->usuario),
@@ -207,7 +218,7 @@ class ComprobanteController extends Controller implements HasMiddleware
         ]);
     }
 
-    // Formulario de edición (solo dentro del mes de su fecha y si está vigente)
+    // Formulario de edición (vigente y de la gestión en curso; la fecha no sale de su mes)
     public function edit(Comprobante $comprobante): Response|RedirectResponse
     {
         if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
@@ -215,17 +226,23 @@ class ComprobanteController extends Controller implements HasMiddleware
         }
 
         $comprobante->load(['entidad', 'empleado', 'detalles.cuenta']);
+        [$cf3j_fechaMinima, $cf3j_fechaMaxima] = UpdateComprobanteRequest::rangoFechaEdicion($comprobante);
 
         return Inertia::render('comprobantes/Edit', [
             ...$this->datosFormulario($comprobante->detalles->pluck('cuenta_id')->all()),
+            'fechaMinima' => $cf3j_fechaMinima,
+            'fechaMaxima' => $cf3j_fechaMaxima,
             'comprobante' => [
                 'id' => $comprobante->id,
                 'tipo_comprobante' => $comprobante->tipo_comprobante,
                 'numero' => $comprobante->numeroFormateado(),
+                'mes' => $comprobante->mes,
+                'numero_correlativo' => str_pad((string) $comprobante->numero_correlativo, Comprobante::DIGITOS_NUMERO, '0', STR_PAD_LEFT),
                 'fecha' => $comprobante->fecha->toDateString(),
                 'moneda' => $comprobante->moneda,
                 'glosa_general' => $comprobante->glosa_general,
                 'numero_cheque' => $comprobante->numero_cheque,
+                'medio_pago' => $comprobante->medio_pago,
                 'destinatario' => $comprobante->destinatario(),
                 'detalles' => $comprobante->detalles->map(fn (DetalleComprobante $cf3j_detalle) => [
                     'cuenta_id' => $cf3j_detalle->cuenta_id,
@@ -237,7 +254,7 @@ class ComprobanteController extends Controller implements HasMiddleware
         ]);
     }
 
-    // Actualiza la cabecera (nunca el tipo, el número ni el destinatario) y reemplaza las líneas
+    // Actualiza la cabecera (nunca el tipo, el mes del número ni el destinatario) y reemplaza las líneas
     public function update(UpdateComprobanteRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
     {
         if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
@@ -246,7 +263,9 @@ class ComprobanteController extends Controller implements HasMiddleware
 
         $cf3j_datos = $cf3j_peticion->validated();
 
-        $cf3j_resultado = DB::transaction(function () use ($comprobante, $cf3j_datos) {
+        $cf3j_escrito = $cf3j_datos['numero_correlativo'] ?? null;
+
+        $cf3j_resultado = $this->conNumeroLibre(true, fn () => DB::transaction(function () use ($comprobante, $cf3j_datos, $cf3j_escrito) {
             // Vuelve a revisar con la fila bloqueada: otra persona pudo anularlo mientras se editaba
             $cf3j_actual = Comprobante::query()->lockForUpdate()->findOrFail($comprobante->id);
 
@@ -254,18 +273,21 @@ class ComprobanteController extends Controller implements HasMiddleware
                 return $cf3j_actual->motivoNoModificable();
             }
 
+            // El correlativo puede corregirse (vacío: se conserva); el mes queda fijo porque la fecha no sale de él
             $cf3j_actual->update([
                 'fecha' => $cf3j_datos['fecha'],
+                'numero_correlativo' => $cf3j_escrito !== null ? (int) $cf3j_escrito : $cf3j_actual->numero_correlativo,
                 'moneda' => $cf3j_datos['moneda'],
                 'glosa_general' => $cf3j_datos['glosa_general'],
                 'numero_cheque' => $cf3j_datos['numero_cheque'] ?? null,
+                'medio_pago' => $cf3j_datos['medio_pago'] ?? null,
             ]);
 
             $cf3j_actual->detalles()->delete();
             $this->guardarLineas($cf3j_actual, $cf3j_datos['detalles']);
 
             return null;
-        });
+        }));
 
         if ($cf3j_resultado !== null) {
             Inertia::flash('error', $cf3j_resultado);
@@ -273,7 +295,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             return to_route('comprobantes.show', $comprobante);
         }
 
-        Inertia::flash('success', $comprobante->titulo().' actualizado. Vuelva a imprimirlo para su firma.');
+        Inertia::flash('success', $comprobante->refresh()->titulo().' actualizado. Vuelva a imprimirlo para su firma.');
 
         return to_route('comprobantes.show', [$comprobante, 'imprimir' => 1]);
     }
@@ -325,6 +347,16 @@ class ComprobanteController extends Controller implements HasMiddleware
         return null;
     }
 
+    // Ejecuta el guardado; si el número choca con el índice único: con número escrito avisa al usuario, si no reintenta con el siguiente
+    private function conNumeroLibre(bool $cf3j_numeroEscrito, callable $cf3j_guardar): mixed
+    {
+        try {
+            return retry($cf3j_numeroEscrito ? 1 : 3, $cf3j_guardar, 0, fn ($cf3j_error) => $cf3j_error instanceof UniqueConstraintViolationException);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['numero_correlativo' => Comprobante::ERROR_NUMERO_OCUPADO]);
+        }
+    }
+
     // Inserta las líneas en orden, con los montos normalizados desde centavos (sin float)
     private function guardarLineas(Comprobante $cf3j_comprobante, array $cf3j_lineas): void
     {
@@ -343,8 +375,12 @@ class ComprobanteController extends Controller implements HasMiddleware
         return [
             'tipos' => Comprobante::TIPOS,
             'monedas' => Comprobante::MONEDAS,
-            'fechaMinima' => now()->startOfMonth()->toDateString(),
-            'fechaMaxima' => now()->toDateString(),
+            'fechaMinima' => Comprobante::fechaMinima(),
+            'fechaMaxima' => Comprobante::fechaMaxima(),
+            'codigosTipo' => Comprobante::CODIGOS_TIPO,
+            'mediosPago' => Comprobante::MEDIOS_PAGO,
+            'maxCorrelativo' => Comprobante::MAX_CORRELATIVO,
+            'maxDocumento' => Comprobante::MAX_DOCUMENTO,
             'cuentas' => $this->cuentasDeMovimiento($cf3j_cuentasUsadas),
             'maxGlosa' => Comprobante::MAX_GLOSA,
             'minGlosa' => Comprobante::MIN_GLOSA,

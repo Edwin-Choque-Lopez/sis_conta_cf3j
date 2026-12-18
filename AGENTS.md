@@ -15,7 +15,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Inicio (dashboard) | En construcción | `dashboard` | `DashboardController` | — |
 | Plan de cuentas | Listo | `plan_cuentas.*` | `CuentaController` | `plan_cuentas.ver/crear/editar/desactivar/eliminar/exportar` |
 | Entidades | Listo (sin documentos) | `entidades.*` | `EntidadController` | `entidades.ver/crear/editar/desactivar` |
-| Empleados | Listo (con ficha `empleados.show`) | `empleados.*` | `EmpleadoController` | `empleados.ver/crear/editar/desactivar` |
+| Empleados (en pantalla, «Personal») | Listo (con ficha `empleados.show`) | `empleados.*` | `EmpleadoController` | `empleados.ver/crear/editar/desactivar` |
 | Usuarios | Listo (con ficha `usuarios.show`) | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
 | Roles | Listo | `roles.*` | `RolController` | Ninguno: solo el SUPER ADMINISTRADOR (middleware `role:`) |
 | Comprobantes | Listo (sin subir escaneado) | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/editar/anular/imprimir` |
@@ -75,22 +75,33 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - **Dinero sin float:** `debe`/`haber` son `decimal(15,2)` con cast `decimal:2` (texto). Toda suma o comparación usa
   centavos enteros: `App\Support\Montos` en PHP (`aCentavos`, `desdeCentavos`, `mostrar`, `literal`) y
   `resources/js/utils/montos.js` en Vue (BigInt). Se muestran con **coma de miles y punto decimal** (`1,500.00`); al escribir, solo el punto es decimal y la coma se descarta (`filtrarMonto`).
-- Número: correlativo **por tipo y gestión** (cada año empieza en 1). Se muestra como **Nro. Doc.**
-  `[código del tipo]-[correlativo de 7 dígitos]` (`Comprobante::CODIGOS_TIPO`: 1 ingreso, 2 egreso, 3 traspaso; el ingreso 1
-  es `1-0000001`) con `numeroFormateado()` / `formatearNumero()`; el índice también lo busca así (`leerNumero()`).
-  El formulario de registro muestra el Nro. Doc. previsto en la franja del tipo.
-  Lo asigna `store` dentro de la transacción; el índice único (`tipo_comprobante`, `gestion`, `numero_correlativo`) y
-  `retry` evitan duplicados si dos personas guardan a la vez. Un anulado conserva su número.
-- Fecha: del día 1 del mes en curso hasta hoy (nada futuro). Editar y anular solo mientras el sistema siga en el mes de
-  la fecha (`esModificable()`); después queda de solo lectura. La zona horaria (`APP_TIMEZONE`, por defecto
-  `America/La_Paz`) define qué es "hoy".
+- Número: correlativo **por tipo y mes** de la gestión (cada mes empieza en 1; columna `mes` = mes de `fecha`). Se muestra
+  como **Nro. Doc.** `[código del tipo]-[mes de 2 dígitos][correlativo de 4 dígitos]` (`Comprobante::CODIGOS_TIPO`: 1 ingreso,
+  2 egreso, 3 traspaso; el ingreso 1 de julio es `1-070001`) con `numeroFormateado()` / `formatearNumero()`; el índice
+  también lo busca así (`leerNumero()`, acepta `1-0715`). El **mes no se toca** (sale de la fecha); el **correlativo sí**:
+  el usuario puede escribirlo (1 a `MAX_CORRELATIVO` = 9999) al registrar y corregirlo al editar. Vacío, `store` asigna el
+  siguiente al más alto del mes dentro de la transacción (con `retry`); escrito, `StoreComprobanteRequest` rechaza uno usado
+  (`Comprobante::numeroOcupado()`, anulados incluidos, `ERROR_NUMERO_OCUPADO`) y si choca al guardar a la vez se avisa
+  en lugar de cambiarlo. Índice único `comprobantes_numero_mensual_unique` (`tipo_comprobante`, `gestion`, `mes`,
+  `numero_correlativo`). En Vue, la franja del tipo muestra `[tipo]-[mes]` fijo y el campo del correlativo con el siguiente
+  como sugerencia (`siguientesCorrelativos` por tipo y mes; `formatearNumero` en `tiposComprobante.js`). Un anulado conserva su número.
+- Fecha: de la gestión en curso, desde el 1 de enero hasta **hoy + 2 días** (`Comprobante::DIAS_MARGEN`, `fechaMinima()` /
+  `fechaMaxima()`, sin pasar al año siguiente), para registrar comprobantes de meses anteriores. Editar y anular se permite
+  en **toda la gestión en curso** (`esModificable()`), pero al editar la fecha no sale del mes del comprobante
+  (`UpdateComprobanteRequest::rangoFechaEdicion()`), porque el mes forma parte del número. La zona horaria
+  (`APP_TIMEZONE`, por defecto `America/La_Paz`) define qué es "hoy".
 - Al registrar, **primero se elige el tipo** (`SelectorTipo`: tres tarjetas; el formulario no aparece hasta elegirlo). El
   formulario muestra el tipo en una franja de color (`components/comprobantes/tiposComprobante.js`) y permite «Cambiar
   tipo» (con confirmación) hasta guardar.
-- N° de cheque opcional, pero solo dígitos, de 1 a 7 (`StoreComprobanteRequest::NUMERO_CHEQUE`, `Comprobante::MAX_CHEQUE`);
-  la columna sigue siendo `varchar(50)`.
-- El destinatario es **una entidad o un empleado activo** (`entidad_id` o `empleado_id`, nunca ambos). Al editar no se
-  cambian el tipo, el número ni el destinatario (`UpdateComprobanteRequest::CAMPOS_FIJOS` los quita de las reglas).
+- Número de documento opcional en `numero_cheque` (`varchar(50)`); su nombre depende del tipo (`Comprobante::etiquetaDocumento()`
+  y su copia en `tiposComprobante.js`): traspaso «N° de cheque»; ingreso «N° de documento» (recibo); egreso con
+  `medio_pago` (`Comprobante::MEDIOS_PAGO`: `CHEQUE` / `TRANSFERENCIA`, obligatorio solo si hay número; nulo en los
+  demás) «N° de cheque» o «N° de transferencia». Cheques: solo dígitos, de 1 a 7 (`NUMERO_CHEQUE`, `MAX_CHEQUE`); recibos y
+  transferencias: letras, números y guiones, de 1 a 20 en mayúsculas (`NUMERO_DOCUMENTO`, `MAX_DOCUMENTO`). El PDF usa la
+  misma etiqueta.
+- El destinatario (sección «Razón social» del formulario) es **una entidad o una persona del personal activa**
+  (`entidad_id` o `empleado_id`, nunca ambos; en pantalla se dice «Personal»). Al editar no se cambian el tipo, el mes del
+  número ni el destinatario (`UpdateComprobanteRequest::CAMPOS_FIJOS` quita el tipo y el destinatario de las reglas).
 - Líneas: mínimo 2, máximo 100; cada una con un solo monto > 0 (debe **o** haber), al menos una al debe y otra al haber,
   y totales iguales (`StoreComprobanteRequest::after()`). Solo cuentas activas con `acepta_movimiento`; la misma cuenta
   puede repetirse. Glosa general obligatoria y glosa de línea opcional; escritas, ambas van de 15 a 250 caracteres
@@ -99,10 +110,10 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   pasa a una tabla de solo lectura debajo; «Editar» la vuelve a cargar en la línea fija y «Quitar» la elimina. Los totales
   están junto a la línea fija. Guardar se deshabilita si no cuadra o si queda una línea escrita sin agregar (`pendiente`).
 - No se eliminan: se **anulan** (`comprobantes.anular`) con motivo obligatorio de 15 a 250 caracteres; se guarda quién y cuándo.
-- Solo se ve la **gestión en curso**: el índice filtra por `gestion = año actual` y la ficha, el PDF, la edición y la
-  anulación de otros años redirigen con `ComprobanteController::ERROR_OTRA_GESTION`.
+- Solo se ve la **gestión en curso**: el índice filtra por `gestion = año actual` (y el mes por la columna `mes`) y la
+  ficha, el PDF, la edición y la anulación de otros años redirigen con `ComprobanteController::ERROR_OTRA_GESTION`.
 - PDF (`App\Exports\ComprobantePdf`, vista `pdf/comprobante`): sigue el diseño de la empresa (`../Comprovante.md`): logo,
-  datos de la empresa, «Página N», Fecha, Nro. Doc., T.C., Razón Social, Cheque N°, Glosa, líneas con Debe/Haber en `Bs.` o
+  datos de la empresa, «Página N», Fecha, Nro. Doc., T.C., Razón Social, N° de cheque, documento o transferencia (según el tipo), Glosa, líneas con Debe/Haber en `Bs.` o
   `$us` (`Comprobante::SIMBOLOS_MONEDA`), totales, «Son:», firmas CONTADOR y GERENTE y Firma/Nombre/C.I. de quien recibe;
   carta vertical y marca de agua ANULADO; se abre en el navegador (`stream`). Al guardar, `store`/`update` redirigen a la ficha con `?imprimir=1` y la
   ficha lo abre en otra pestaña. El botón **Subir escaneado** (permiso `archivos.subir`) está deshabilitado hasta que
@@ -111,6 +122,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   movimiento por código o nombre y muestra su ruta y descripción; `ComprobanteForm` deshabilita Guardar mientras no cuadre.
 
 ### Reglas de empleados, usuarios y roles
+- En la interfaz, el módulo Empleados se llama **Personal** (menú, títulos, botones y mensajes); en el código, las rutas,
+  los permisos, el modelo y la tabla siguen siendo `empleados`.
 - `empleados` (personal) y `usuarios` (cuenta de acceso: `empleado_id` único, `email`, `password_hash`,
   `estado`). El modelo de autenticación es `App\Models\Usuario` (no hay `User` ni tabla `users`); la
   contraseña está en `password_hash` (`$authPasswordName`) y no hay "recordarme" (`$rememberTokenName = ''`).
@@ -222,7 +235,7 @@ bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
 config/auth.php                Proveedor de usuarios → App\Models\Usuario
 routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, unificar_tipo_entidad)
+database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, unificar_tipo_entidad, numeracion_mensual_comprobantes)
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            EmpleadoFactory, UsuarioFactory, EntidadFactory (solo para pruebas)

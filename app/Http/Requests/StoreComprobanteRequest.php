@@ -6,6 +6,7 @@ use App\Http\Requests\Concerns\NormalizaTextos;
 use App\Models\Comprobante;
 use App\Support\Montos;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -16,6 +17,12 @@ class StoreComprobanteRequest extends FormRequest
 
     // Número de cheque: solo dígitos, de 1 a 7 (Comprobante::MAX_CHEQUE)
     public const NUMERO_CHEQUE = '/^\d{1,7}$/';
+
+    // Número de recibo o de transferencia: letras, números y guiones, de 1 a 20 (Comprobante::MAX_DOCUMENTO)
+    public const NUMERO_DOCUMENTO = '/^[A-Z0-9][A-Z0-9-]{0,19}$/';
+
+    // Correlativo escrito por el usuario: de 1 a 4 dígitos (Comprobante::DIGITOS_NUMERO)
+    public const CORRELATIVO = '/^\d{1,4}$/';
 
     // Líneas permitidas por comprobante
     public const MIN_LINEAS = 2;
@@ -28,14 +35,25 @@ class StoreComprobanteRequest extends FormRequest
         return true;
     }
 
-    // Limpia los textos, el número de cheque (sin espacios; vacío → null) y los montos (vacío → 0)
+    // Limpia los textos, el número de documento (sin espacios, en mayúsculas; vacío → null), el correlativo y los montos
     protected function prepareForValidation(): void
     {
         $this->limpiarCampos(['glosa_general']);
 
         if (is_string($this->input('numero_cheque'))) {
-            $cf3j_cheque = preg_replace('/\s+/u', '', $this->input('numero_cheque'));
+            $cf3j_cheque = mb_strtoupper(preg_replace('/\s+/u', '', $this->input('numero_cheque')));
             $this->merge(['numero_cheque' => $cf3j_cheque === '' ? null : $cf3j_cheque]);
+        }
+
+        // Vacío: el sistema asigna el siguiente correlativo libre al guardar
+        if (is_scalar($this->input('numero_correlativo')) || $this->input('numero_correlativo') === null) {
+            $cf3j_correlativo = trim((string) $this->input('numero_correlativo'));
+            $this->merge(['numero_correlativo' => $cf3j_correlativo === '' ? null : $cf3j_correlativo]);
+        }
+
+        // El medio de pago solo existe en los egresos y describe al número: sin número no se guarda
+        if ($this->tipoComprobante() !== 'EGRESO' || $this->input('numero_cheque') === null) {
+            $this->merge(['medio_pago' => null]);
         }
 
         if (is_array($this->input('detalles'))) {
@@ -55,10 +73,12 @@ class StoreComprobanteRequest extends FormRequest
 
         return [
             'tipo_comprobante' => ['required', 'string', Rule::in(array_keys(Comprobante::TIPOS))],
-            // Del día 1 del mes en curso hasta hoy: ni meses anteriores ni fechas futuras
-            'fecha' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.now()->startOfMonth()->toDateString(), 'before_or_equal:'.now()->toDateString()],
+            // De la gestión en curso y hasta Comprobante::DIAS_MARGEN días después de hoy
+            'fecha' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->fechaMinima(), 'before_or_equal:'.$this->fechaMaxima()],
+            'numero_correlativo' => ['nullable', 'string', 'regex:'.self::CORRELATIVO],
             'moneda' => ['required', 'string', Rule::in(array_keys(Comprobante::MONEDAS))],
-            'numero_cheque' => ['nullable', 'string', 'regex:'.self::NUMERO_CHEQUE],
+            'medio_pago' => ['nullable', 'string', Rule::requiredIf($this->tipoComprobante() === 'EGRESO' && $this->input('numero_cheque') !== null), Rule::in(array_keys(Comprobante::MEDIOS_PAGO))],
+            'numero_cheque' => ['nullable', 'string', 'regex:'.($this->esNumeroCheque() ? self::NUMERO_CHEQUE : self::NUMERO_DOCUMENTO)],
             'glosa_general' => ['required', ...$cf3j_glosa],
             'destinatario_tipo' => ['required', Rule::in(['entidad', 'empleado'])],
             'entidad_id' => ['nullable', 'integer', 'required_if:destinatario_tipo,entidad', 'prohibited_unless:destinatario_tipo,entidad',
@@ -84,10 +104,79 @@ class StoreComprobanteRequest extends FormRequest
         ];
     }
 
-    // Partida doble: un solo monto por línea, al menos una línea al debe y otra al haber, y totales iguales
+    // Tipo del comprobante (al editar lo da el comprobante, no la petición)
+    public function tipoComprobante(): ?string
+    {
+        $cf3j_tipo = $this->input('tipo_comprobante');
+
+        return is_string($cf3j_tipo) && array_key_exists($cf3j_tipo, Comprobante::TIPOS) ? $cf3j_tipo : null;
+    }
+
+    // Comprobante que se edita (null al registrar): el correlativo no choca consigo mismo
+    protected function comprobanteActual(): ?Comprobante
+    {
+        return null;
+    }
+
+    // Primera fecha aceptada
+    protected function fechaMinima(): string
+    {
+        return Comprobante::fechaMinima();
+    }
+
+    // Última fecha aceptada
+    protected function fechaMaxima(): string
+    {
+        return Comprobante::fechaMaxima();
+    }
+
+    // Gestión y mes de la fecha enviada (null si la fecha no es válida)
+    public function periodo(): ?array
+    {
+        $cf3j_fecha = $this->input('fecha');
+
+        if (! is_string($cf3j_fecha) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $cf3j_fecha) || ! strtotime($cf3j_fecha)) {
+            return null;
+        }
+
+        $cf3j_dia = Carbon::parse($cf3j_fecha);
+
+        return ['gestion' => $cf3j_dia->year, 'mes' => $cf3j_dia->month];
+    }
+
+    // ¿El número de documento es de cheque (solo dígitos)?
+    protected function esNumeroCheque(): bool
+    {
+        $cf3j_tipo = $this->tipoComprobante();
+        $cf3j_medio = $this->input('medio_pago');
+
+        return $cf3j_tipo === null || Comprobante::esNumeroCheque($cf3j_tipo, is_string($cf3j_medio) ? $cf3j_medio : null);
+    }
+
+    // Correlativo escrito: dentro del rango y libre en el tipo y mes de la fecha
+    private function validarCorrelativo(Validator $cf3j_validador): void
+    {
+        $cf3j_correlativo = $this->input('numero_correlativo');
+        $cf3j_periodo = $this->periodo();
+        $cf3j_tipo = $this->tipoComprobante();
+
+        if ($cf3j_correlativo === null || $cf3j_validador->errors()->hasAny(['numero_correlativo', 'fecha', 'tipo_comprobante'])
+            || $cf3j_periodo === null || $cf3j_tipo === null) {
+            return;
+        }
+
+        if ((int) $cf3j_correlativo < 1 || (int) $cf3j_correlativo > Comprobante::MAX_CORRELATIVO) {
+            $cf3j_validador->errors()->add('numero_correlativo', 'El número debe estar entre 1 y '.Comprobante::MAX_CORRELATIVO.'.');
+        } elseif (Comprobante::numeroOcupado($cf3j_tipo, $cf3j_periodo['gestion'], $cf3j_periodo['mes'], (int) $cf3j_correlativo, $this->comprobanteActual()?->id)) {
+            $cf3j_validador->errors()->add('numero_correlativo', Comprobante::ERROR_NUMERO_OCUPADO);
+        }
+    }
+
+    // Número libre, y partida doble: un solo monto por línea, al menos una línea al debe y otra al haber, y totales iguales
     public function after(): array
     {
         return [
+            fn (Validator $cf3j_validador) => $this->validarCorrelativo($cf3j_validador),
             function (Validator $cf3j_validador) {
                 // Si algún monto tiene mal formato, primero debe corregirse
                 if (collect($cf3j_validador->errors()->keys())->contains(fn (string $cf3j_clave) => str_starts_with($cf3j_clave, 'detalles'))) {
@@ -137,20 +226,25 @@ class StoreComprobanteRequest extends FormRequest
         return [
             'tipo_comprobante.required' => 'Elija el tipo de comprobante.',
             'tipo_comprobante.in' => 'Elija un tipo de comprobante de la lista.',
-            'fecha.after_or_equal' => 'La fecha debe ser del mes en curso (desde el día 1).',
-            'fecha.before_or_equal' => 'No se permiten fechas futuras.',
+            'fecha.after_or_equal' => 'La fecha debe ser de la gestión en curso (desde el '.Carbon::parse($this->fechaMinima())->format('d/m/Y').').',
+            'fecha.before_or_equal' => 'La fecha no puede ser posterior al '.Carbon::parse($this->fechaMaxima())->format('d/m/Y').'.',
+            'numero_correlativo.regex' => 'El número solo admite dígitos (hasta '.Comprobante::DIGITOS_NUMERO.'); déjelo vacío para usar el siguiente.',
             'moneda.in' => 'Elija bolivianos o dólares.',
-            'numero_cheque.regex' => 'El número de cheque solo admite números (hasta '.Comprobante::MAX_CHEQUE.' dígitos).',
+            'medio_pago.required' => 'Indique si el número es de un cheque o de una transferencia.',
+            'medio_pago.in' => 'Elija cheque o transferencia.',
+            'numero_cheque.regex' => $this->esNumeroCheque()
+                ? 'El número de cheque solo admite números (hasta '.Comprobante::MAX_CHEQUE.' dígitos).'
+                : 'El número solo admite letras, números y guiones (hasta '.Comprobante::MAX_DOCUMENTO.' caracteres).',
             'glosa_general.required' => 'Escriba la glosa general.',
             'glosa_general.min' => 'La glosa general debe tener al menos :min caracteres.',
             'glosa_general.regex' => $cf3j_signos,
-            'destinatario_tipo.required' => 'Indique si el comprobante es para una entidad o para un empleado.',
+            'destinatario_tipo.required' => 'Indique si el comprobante es para una entidad o para el personal.',
             'entidad_id.required_if' => 'Elija la entidad.',
             'entidad_id.exists' => 'La entidad elegida no existe o está desactivada.',
-            'entidad_id.prohibited_unless' => 'El comprobante es para un empleado o para una entidad, no para ambos.',
-            'empleado_id.required_if' => 'Elija el empleado.',
-            'empleado_id.exists' => 'El empleado elegido no existe o está desactivado.',
-            'empleado_id.prohibited_unless' => 'El comprobante es para un empleado o para una entidad, no para ambos.',
+            'entidad_id.prohibited_unless' => 'El comprobante es para el personal o para una entidad, no para ambos.',
+            'empleado_id.required_if' => 'Elija a la persona del personal.',
+            'empleado_id.exists' => 'La persona elegida no existe o está desactivada.',
+            'empleado_id.prohibited_unless' => 'El comprobante es para el personal o para una entidad, no para ambos.',
             'detalles.required' => 'Agregue las líneas del comprobante.',
             'detalles.min' => 'El comprobante necesita al menos :min líneas.',
             'detalles.max' => 'El comprobante admite como máximo :max líneas.',
@@ -169,11 +263,13 @@ class StoreComprobanteRequest extends FormRequest
     {
         return [
             'tipo_comprobante' => 'tipo de comprobante',
-            'numero_cheque' => 'número de cheque',
+            'numero_correlativo' => 'número',
+            'medio_pago' => 'medio de pago',
+            'numero_cheque' => mb_strtolower(Comprobante::etiquetaDocumento($this->tipoComprobante() ?? 'TRASPASO', is_string($this->input('medio_pago')) ? $this->input('medio_pago') : null)),
             'glosa_general' => 'glosa general',
             'destinatario_tipo' => 'destinatario',
             'entidad_id' => 'entidad',
-            'empleado_id' => 'empleado',
+            'empleado_id' => 'personal',
             'detalles' => 'líneas',
         ];
     }

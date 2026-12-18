@@ -27,3 +27,24 @@ export const ESTILOS_TIPO = {
         tarjeta: 'border-info/40 hover:border-info hover:bg-info/10 focus-visible:border-info',
     },
 };
+
+// Dígitos del correlativo dentro del Nro. Doc. (Comprobante::DIGITOS_NUMERO)
+export const DIGITOS_NUMERO = 4;
+
+// Nro. Doc. [código del tipo]-[mes][correlativo]: 1-070001 (igual que Comprobante::formatearNumero)
+export const formatearNumero = (codigo, mes, correlativo) =>
+    codigo && mes && correlativo ? `${codigo}-${String(mes).padStart(2, '0')}${String(correlativo).padStart(DIGITOS_NUMERO, '0')}` : '—';
+
+// Mes (1-12) de una fecha "AAAA-MM-DD"; null si está vacía
+export const mesDeFecha = (fecha) => (/^\d{4}-\d{2}-\d{2}$/.test(fecha ?? '') ? Number(fecha.slice(5, 7)) : null);
+
+// Nombre del número que acompaña al comprobante (igual que Comprobante::etiquetaDocumento)
+export const etiquetaDocumento = (tipo, medioPago) => {
+    if (tipo === 'INGRESO') {
+        return 'N° de documento';
+    }
+    return tipo === 'EGRESO' && medioPago === 'TRANSFERENCIA' ? 'N° de transferencia' : 'N° de cheque';
+};
+
+// Los cheques llevan solo dígitos; los recibos y las transferencias, también letras y guiones
+export const esNumeroCheque = (tipo, medioPago) => etiquetaDocumento(tipo, medioPago) === 'N° de cheque';

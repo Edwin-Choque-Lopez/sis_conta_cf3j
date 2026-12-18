@@ -1,6 +1,6 @@
 <?php
 
-// Comprobantes: partida doble en centavos, numeración por tipo y gestión, fechas del mes, edición, anulación y PDF
+// Comprobantes: partida doble en centavos, numeración por tipo y mes, fechas de la gestión, edición, anulación y PDF
 
 use App\Http\Controllers\ComprobanteController;
 use App\Models\Comprobante;
@@ -75,7 +75,8 @@ test('registra un comprobante cuadrado con su usuario, gestión y número 1', fu
     expect($cf3j_comprobante->usuario_id)->toBe($this->contador->id)
         ->and($cf3j_comprobante->gestion)->toBe(2026)
         ->and($cf3j_comprobante->numero_correlativo)->toBe(1)
-        ->and($cf3j_comprobante->numeroFormateado())->toBe('1-0000001')
+        ->and($cf3j_comprobante->mes)->toBe(7)
+        ->and($cf3j_comprobante->numeroFormateado())->toBe('1-070001')
         ->and($cf3j_comprobante->tipo_cambio)->toBeNull()
         ->and($cf3j_comprobante->estado)->toBe(Comprobante::ESTADO_VIGENTE)
         ->and($cf3j_comprobante->detalles->pluck('debe')->all())->toBe(['100.10', '0.00'])
@@ -94,16 +95,58 @@ test('los centavos se suman exactos, sin errores de punto flotante', function ()
     expect(Comprobante::first()->totalCentavos())->toBe(30);
 });
 
-test('la numeración es por tipo y se reinicia cada gestión', function () {
+test('la numeración es por tipo y mes, y se reinicia cada mes y cada gestión', function () {
     expect(registrarComprobante($this)->numero_correlativo)->toBe(1)
-        ->and(registrarComprobante($this)->numero_correlativo)->toBe(2)
-        ->and(registrarComprobante($this, ['tipo_comprobante' => 'EGRESO'])->numero_correlativo)->toBe(1)
-        ->and(registrarComprobante($this, ['tipo_comprobante' => 'TRASPASO'])->numero_correlativo)->toBe(1);
+        ->and(registrarComprobante($this)->numeroFormateado())->toBe('1-070002')
+        ->and(registrarComprobante($this, ['tipo_comprobante' => 'EGRESO'])->numeroFormateado())->toBe('2-070001')
+        ->and(registrarComprobante($this, ['tipo_comprobante' => 'TRASPASO'])->numeroFormateado())->toBe('3-070001');
 
-    $this->travelTo(Carbon::parse('2027-01-05 09:00:00'));
-    $cf3j_nuevo = registrarComprobante($this, ['fecha' => '2027-01-05']);
+    // Un comprobante de un mes anterior toma el mes de su fecha y empieza en 1
+    $cf3j_dejunio = registrarComprobante($this, ['fecha' => '2026-06-15']);
+    expect($cf3j_dejunio->mes)->toBe(6)->and($cf3j_dejunio->numeroFormateado())->toBe('1-060001');
 
-    expect($cf3j_nuevo->numero_correlativo)->toBe(1)->and($cf3j_nuevo->gestion)->toBe(2027);
+    $this->travelTo(Carbon::parse('2026-08-03 09:00:00'));
+    expect(registrarComprobante($this, ['fecha' => '2026-08-03'])->numeroFormateado())->toBe('1-080001');
+
+    $this->travelTo(Carbon::parse('2027-07-05 09:00:00'));
+    $cf3j_nuevo = registrarComprobante($this, ['fecha' => '2027-07-05']);
+
+    expect($cf3j_nuevo->numeroFormateado())->toBe('1-070001')->and($cf3j_nuevo->gestion)->toBe(2027);
+});
+
+test('el correlativo se puede escribir, pero no repetir en el mismo tipo y mes', function () {
+    $cf3j_escrito = registrarComprobante($this, ['numero_correlativo' => '0015']);
+    expect($cf3j_escrito->numeroFormateado())->toBe('1-070015');
+
+    // Vacío: el siguiente después del más alto del mes
+    expect(registrarComprobante($this, ['numero_correlativo' => ''])->numeroFormateado())->toBe('1-070016');
+
+    // Repetido en el mismo tipo y mes (también si está anulado)
+    $cf3j_escrito->update(['estado' => Comprobante::ESTADO_ANULADO]);
+    $this->actingAs($this->admin)
+        ->post(route('comprobantes.store'), datosComprobante($this, ['numero_correlativo' => '15']))
+        ->assertSessionHasErrors(['numero_correlativo' => Comprobante::ERROR_NUMERO_OCUPADO]);
+
+    // El mismo número sí vale en otro tipo o en otro mes
+    expect(registrarComprobante($this, ['tipo_comprobante' => 'EGRESO', 'numero_correlativo' => '15'])->numeroFormateado())->toBe('2-070015')
+        ->and(registrarComprobante($this, ['fecha' => '2026-05-20', 'numero_correlativo' => '15'])->numeroFormateado())->toBe('1-050015');
+
+    // Formato y rango: de 1 a 9999, solo dígitos
+    foreach (['0', '0000', '12345', 'A1', '-3', '1.5'] as $cf3j_numero) {
+        $this->actingAs($this->admin)
+            ->post(route('comprobantes.store'), datosComprobante($this, ['numero_correlativo' => $cf3j_numero]))
+            ->assertSessionHasErrors('numero_correlativo');
+    }
+});
+
+test('sin números libres en el mes, pide escribir uno', function () {
+    registrarComprobante($this, ['numero_correlativo' => '9999']);
+
+    $this->actingAs($this->admin)
+        ->post(route('comprobantes.store'), datosComprobante($this))
+        ->assertSessionHasErrors(['numero_correlativo' => Comprobante::ERROR_SIN_NUMEROS]);
+
+    expect(registrarComprobante($this, ['numero_correlativo' => '1'])->numeroFormateado())->toBe('1-070001');
 });
 
 test('no guarda si el debe y el haber no cuadran', function () {
@@ -157,14 +200,25 @@ test('solo acepta cuentas activas que aceptan movimiento', function () {
         ->assertSessionHasErrors(['detalles.0.cuenta_id', 'detalles.1.cuenta_id']);
 });
 
-test('la fecha va del día 1 del mes en curso hasta hoy', function () {
-    foreach (['2026-06-30', '2026-07-11', '2026-08-01'] as $cf3j_fecha) {
+test('la fecha es de la gestión en curso y hasta dos días después de hoy', function () {
+    foreach (['2025-12-31', '2026-07-13', '2026-08-01', '2026-02-30', '10/07/2026'] as $cf3j_fecha) {
         $this->actingAs($this->admin)
             ->post(route('comprobantes.store'), datosComprobante($this, ['fecha' => $cf3j_fecha]))
             ->assertSessionHasErrors('fecha');
     }
 
-    expect(registrarComprobante($this, ['fecha' => '2026-07-01'])->fecha->toDateString())->toBe('2026-07-01');
+    expect(registrarComprobante($this, ['fecha' => '2026-01-01'])->fecha->toDateString())->toBe('2026-01-01')
+        ->and(registrarComprobante($this, ['fecha' => '2026-07-12'])->fecha->toDateString())->toBe('2026-07-12');
+});
+
+test('el margen de dos días no pasa a la gestión siguiente', function () {
+    $this->travelTo(Carbon::parse('2026-12-30 10:00:00'));
+
+    $this->actingAs($this->admin)
+        ->post(route('comprobantes.store'), datosComprobante($this, ['fecha' => '2027-01-01']))
+        ->assertSessionHasErrors('fecha');
+
+    expect(registrarComprobante($this, ['fecha' => '2026-12-31'])->numeroFormateado())->toBe('1-120001');
 });
 
 test('sin tipo de comprobante no se registra', function () {
@@ -175,16 +229,60 @@ test('sin tipo de comprobante no se registra', function () {
     expect(Comprobante::count())->toBe(0);
 });
 
-test('el número de cheque es opcional, pero solo admite hasta 7 dígitos', function () {
-    foreach (['12345678', '12A45', 'CH-1', '-123'] as $cf3j_cheque) {
-        $this->actingAs($this->admin)
-            ->post(route('comprobantes.store'), datosComprobante($this, ['numero_cheque' => $cf3j_cheque]))
-            ->assertSessionHasErrors(['numero_cheque' => 'El número de cheque solo admite números (hasta 7 dígitos).']);
+test('el cheque de un traspaso o de un egreso es opcional, pero solo admite hasta 7 dígitos', function () {
+    foreach (['TRASPASO' => [], 'EGRESO' => ['medio_pago' => 'CHEQUE']] as $cf3j_tipo => $cf3j_extra) {
+        foreach (['12345678', '12A45', 'CH-1', '-123'] as $cf3j_cheque) {
+            $this->actingAs($this->admin)
+                ->post(route('comprobantes.store'), datosComprobante($this, ['tipo_comprobante' => $cf3j_tipo, 'numero_cheque' => $cf3j_cheque, ...$cf3j_extra]))
+                ->assertSessionHasErrors(['numero_cheque' => 'El número de cheque solo admite números (hasta 7 dígitos).']);
+        }
     }
 
     expect(Comprobante::count())->toBe(0)
-        ->and(registrarComprobante($this, ['numero_cheque' => ' 001 2345 '])->numero_cheque)->toBe('0012345')
-        ->and(registrarComprobante($this, ['numero_cheque' => ''])->numero_cheque)->toBeNull();
+        ->and(registrarComprobante($this, ['tipo_comprobante' => 'TRASPASO', 'numero_cheque' => ' 001 2345 '])->numero_cheque)->toBe('0012345')
+        ->and(registrarComprobante($this, ['tipo_comprobante' => 'TRASPASO', 'numero_cheque' => ''])->numero_cheque)->toBeNull();
+});
+
+test('el ingreso lleva un número de documento con letras, números y guiones', function () {
+    $cf3j_ingreso = registrarComprobante($this, ['numero_cheque' => ' rec-00 15 ', 'medio_pago' => 'CHEQUE']);
+
+    expect($cf3j_ingreso->numero_cheque)->toBe('REC-0015')
+        ->and($cf3j_ingreso->medio_pago)->toBeNull()
+        ->and(Comprobante::etiquetaDocumento('INGRESO'))->toBe('N° de documento');
+
+    foreach (['REC 15/2', '-15', str_repeat('9', 21), 'Ñ15'] as $cf3j_documento) {
+        $this->actingAs($this->admin)
+            ->post(route('comprobantes.store'), datosComprobante($this, ['numero_cheque' => $cf3j_documento]))
+            ->assertSessionHasErrors('numero_cheque');
+    }
+});
+
+test('el egreso indica si el número es de un cheque o de una transferencia', function () {
+    $cf3j_egreso = ['tipo_comprobante' => 'EGRESO'];
+
+    // Con número, el medio de pago es obligatorio y de la lista
+    $this->actingAs($this->admin)
+        ->post(route('comprobantes.store'), datosComprobante($this, [...$cf3j_egreso, 'numero_cheque' => '123']))
+        ->assertSessionHasErrors('medio_pago');
+    $this->actingAs($this->admin)
+        ->post(route('comprobantes.store'), datosComprobante($this, [...$cf3j_egreso, 'numero_cheque' => '123', 'medio_pago' => 'EFECTIVO']))
+        ->assertSessionHasErrors('medio_pago');
+
+    $cf3j_transferencia = registrarComprobante($this, [...$cf3j_egreso, 'numero_cheque' => 'TR-998877665544', 'medio_pago' => 'TRANSFERENCIA']);
+    $cf3j_cheque = registrarComprobante($this, [...$cf3j_egreso, 'numero_cheque' => '4567', 'medio_pago' => 'CHEQUE']);
+    $cf3j_sinNumero = registrarComprobante($this, [...$cf3j_egreso, 'numero_cheque' => '', 'medio_pago' => 'CHEQUE']);
+
+    expect($cf3j_transferencia->medio_pago)->toBe('TRANSFERENCIA')
+        ->and($cf3j_cheque->medio_pago)->toBe('CHEQUE')
+        ->and($cf3j_sinNumero->medio_pago)->toBeNull()
+        ->and(Comprobante::etiquetaDocumento('EGRESO', 'TRANSFERENCIA'))->toBe('N° de transferencia')
+        ->and(Comprobante::etiquetaDocumento('EGRESO', 'CHEQUE'))->toBe('N° de cheque')
+        ->and(Comprobante::etiquetaDocumento('TRASPASO'))->toBe('N° de cheque');
+
+    $this->actingAs($this->admin)->get(route('comprobantes.show', $cf3j_transferencia))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.etiqueta_documento', 'N° de transferencia'));
+
+    $this->actingAs($this->admin)->get(route('comprobantes.pdf', $cf3j_transferencia))->assertOk();
 });
 
 test('la glosa general es obligatoria y las glosas escritas tienen al menos 15 caracteres', function () {
@@ -262,13 +360,17 @@ test('el destinatario es una entidad activa o un empleado activo, nunca ambos ni
         ->and($cf3j_paraEmpleado->entidad_id)->toBeNull();
 });
 
-test('editar cambia las líneas pero nunca el tipo, el número ni el destinatario', function () {
+test('editar cambia las líneas y el correlativo, pero nunca el tipo, el mes ni el destinatario', function () {
     $cf3j_comprobante = registrarComprobante($this);
     $cf3j_otraEntidad = Entidad::factory()->create();
 
     $this->actingAs($this->admin)->get(route('comprobantes.edit', $cf3j_comprobante))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('comprobantes/Edit')
-            ->where('comprobante.numero', '1-0000001')
+            ->where('comprobante.numero', '1-070001')
+            ->where('comprobante.mes', 7)
+            ->where('comprobante.numero_correlativo', '0001')
+            ->where('fechaMinima', '2026-07-01')
+            ->where('fechaMaxima', '2026-07-12')
             ->has('comprobante.detalles', 2));
 
     $this->actingAs($this->admin)
@@ -290,7 +392,7 @@ test('editar cambia las líneas pero nunca el tipo, el número ni el destinatari
     $cf3j_comprobante->refresh()->load('detalles');
 
     expect($cf3j_comprobante->tipo_comprobante)->toBe('INGRESO')
-        ->and($cf3j_comprobante->numero_correlativo)->toBe(1)
+        ->and($cf3j_comprobante->numeroFormateado())->toBe('1-070099')
         ->and($cf3j_comprobante->entidad_id)->toBe($this->entidad->id)
         ->and($cf3j_comprobante->empleado_id)->toBeNull()
         ->and($cf3j_comprobante->glosa_general)->toBe('Glosa corregida')
@@ -298,23 +400,62 @@ test('editar cambia las líneas pero nunca el tipo, el número ni el destinatari
         ->and($cf3j_comprobante->totalCentavos())->toBe(5000);
 });
 
-test('pasado su mes, el comprobante ya no se edita ni se anula', function () {
-    $cf3j_comprobante = registrarComprobante($this);
-    $this->travelTo(Carbon::parse('2026-08-01 08:00:00'));
-
-    $this->actingAs($this->admin)->get(route('comprobantes.edit', $cf3j_comprobante))
-        ->assertRedirect(route('comprobantes.show', $cf3j_comprobante))
-        ->assertSessionHas('inertia.flash_data.error');
+test('al editar no se repite el correlativo y vacío se conserva', function () {
+    $cf3j_primero = registrarComprobante($this);
+    registrarComprobante($this);
 
     $this->actingAs($this->admin)
-        ->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['fecha' => '2026-08-01', 'glosa_general' => 'Otra glosa para el mes siguiente']))
-        ->assertSessionHas('inertia.flash_data.error');
+        ->put(route('comprobantes.update', $cf3j_primero), datosComprobante($this, ['numero_correlativo' => '2']))
+        ->assertSessionHasErrors(['numero_correlativo' => Comprobante::ERROR_NUMERO_OCUPADO]);
+
+    // Su propio número no choca consigo mismo, y vacío lo deja igual
+    foreach (['0001', ''] as $cf3j_numero) {
+        $this->actingAs($this->admin)
+            ->put(route('comprobantes.update', $cf3j_primero), datosComprobante($this, ['numero_correlativo' => $cf3j_numero, 'glosa_general' => 'Glosa revisada del cobro']))
+            ->assertSessionHasNoErrors();
+    }
+
+    expect($cf3j_primero->refresh()->numero_correlativo)->toBe(1);
+});
+
+test('un comprobante de un mes anterior se edita y se anula, pero su fecha no sale de su mes', function () {
+    $cf3j_comprobante = registrarComprobante($this);
+    $this->travelTo(Carbon::parse('2026-09-15 08:00:00'));
+
+    $this->actingAs($this->admin)->get(route('comprobantes.edit', $cf3j_comprobante))
+        ->assertOk()
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('fechaMinima', '2026-07-01')->where('fechaMaxima', '2026-07-31'));
+
+    // El mes forma parte del número: no se mueve a otro mes
+    foreach (['2026-06-30', '2026-08-01'] as $cf3j_fecha) {
+        $this->actingAs($this->admin)
+            ->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['fecha' => $cf3j_fecha]))
+            ->assertSessionHasErrors('fecha');
+    }
+
+    $this->actingAs($this->admin)
+        ->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['fecha' => '2026-07-31', 'glosa_general' => 'Corrección de un mes anterior']))
+        ->assertSessionHasNoErrors();
+
+    expect($cf3j_comprobante->refresh()->fecha->toDateString())->toBe('2026-07-31')
+        ->and($cf3j_comprobante->numeroFormateado())->toBe('1-070001');
 
     $this->actingAs($this->admin)->patch(route('comprobantes.anular', $cf3j_comprobante), ['motivo' => 'Error en el monto registrado'])
-        ->assertSessionHas('inertia.flash_data.error');
+        ->assertSessionHasNoErrors();
 
-    expect($cf3j_comprobante->refresh()->glosa_general)->toBe('Cobro de alquiler de stands')
-        ->and($cf3j_comprobante->estado)->toBe(Comprobante::ESTADO_VIGENTE);
+    expect($cf3j_comprobante->refresh()->estado)->toBe(Comprobante::ESTADO_ANULADO);
+});
+
+test('al editar en el mes en curso, la fecha llega hasta dos días después de hoy', function () {
+    $cf3j_comprobante = registrarComprobante($this);
+
+    $this->actingAs($this->admin)
+        ->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['fecha' => '2026-07-13']))
+        ->assertSessionHasErrors('fecha');
+
+    $this->actingAs($this->admin)
+        ->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, ['fecha' => '2026-07-12']))
+        ->assertSessionHasNoErrors();
 });
 
 test('anular exige motivo, conserva el número y no se reutiliza', function () {
@@ -367,12 +508,21 @@ test('el índice filtra por número, tipo y estado', function () {
     $this->actingAs($this->admin)->get(route('comprobantes.index', ['buscar' => 'luz']))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('comprobantes.data', 1));
 
-    // Por número de documento [tipo]-[correlativo]: 2-0000001 es el egreso 1, no el ingreso 1
-    $this->actingAs($this->admin)->get(route('comprobantes.index', ['buscar' => '2-0000001']))
-        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('comprobantes.data', 1)->where('comprobantes.data.0.numero', '2-0000001'));
+    // Por número de documento [tipo]-[mes][correlativo]: 2-070001 (o 2-071) es el egreso 1 de julio, no el ingreso 1
+    foreach (['2-070001', '2-071'] as $cf3j_numero) {
+        $this->actingAs($this->admin)->get(route('comprobantes.index', ['buscar' => $cf3j_numero]))
+            ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('comprobantes.data', 1)->where('comprobantes.data.0.numero', '2-070001'));
+    }
 
-    $this->actingAs($this->admin)->get(route('comprobantes.index', ['buscar' => '3-1']))
-        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('comprobantes.data', 0));
+    foreach (['3-1', '2-060001', '2-130001'] as $cf3j_numero) {
+        $this->actingAs($this->admin)->get(route('comprobantes.index', ['buscar' => $cf3j_numero]))
+            ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('comprobantes.data', 0));
+    }
+
+    // Filtro por mes (columna mes)
+    registrarComprobante($this, ['fecha' => '2026-06-05']);
+    $this->actingAs($this->admin)->get(route('comprobantes.index', ['mes' => 6]))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('comprobantes.data', 1)->where('comprobantes.data.0.numero', '1-060001'));
 
     $this->actingAs($this->admin)->get(route('comprobantes.index', ['estado' => 'ANULADO']))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->has('comprobantes.data', 0));
@@ -426,14 +576,32 @@ test('el formulario ofrece solo cuentas de movimiento activas con su ruta, y ent
 
     $this->actingAs($this->admin)->get(route('comprobantes.create'))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('comprobantes/Create')
-            ->where('fechaMinima', '2026-07-01')
-            ->where('fechaMaxima', '2026-07-10')
+            ->where('fechaMinima', '2026-01-01')
+            ->where('fechaMaxima', '2026-07-12')
+            ->where('hoy', '2026-07-10')
             ->has('cuentas', 2)
             ->where('cuentas.0.codigo', '101')
             ->where('cuentas.0.ruta', 'ACTIVO')
             ->where('cuentas.0.descripcion', 'Efectivo')
             ->has('entidades', 1)
-            ->where('siguientesNumeros.INGRESO', '1-0000001')
-            ->where('siguientesNumeros.EGRESO', '2-0000001')
-            ->where('siguientesNumeros.TRASPASO', '3-0000001'));
+            ->where('siguientesCorrelativos.INGRESO.7', 1)
+            ->where('siguientesCorrelativos.EGRESO.1', 1)
+            ->has('siguientesCorrelativos.TRASPASO', 7)
+            ->where('codigosTipo.EGRESO', 2));
+
+    registrarComprobante($this, ['fecha' => '2026-03-02', 'numero_correlativo' => '40']);
+
+    $this->actingAs($this->admin)->get(route('comprobantes.create'))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('siguientesCorrelativos.INGRESO.3', 41)->where('siguientesCorrelativos.INGRESO.7', 1));
+});
+
+test('la migración asigna el mes de su fecha a los comprobantes ya registrados', function () {
+    $cf3j_comprobante = registrarComprobante($this, ['fecha' => '2026-04-09']);
+    $cf3j_comprobante->update(['mes' => 1]);
+
+    $cf3j_migracion = require database_path('migrations/2026_12_18_100000_numeracion_mensual_comprobantes.php');
+    $cf3j_migracion->down();
+    $cf3j_migracion->up();
+
+    expect($cf3j_comprobante->refresh()->mes)->toBe(4);
 });

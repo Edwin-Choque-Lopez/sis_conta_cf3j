@@ -65,8 +65,8 @@
     <table class="datos">
         <tr>
             <td style="width: 15%;"></td>
-            <td style="width: 60%;"></td>
-            <td style="width: 12%;"><strong>Fecha:</strong></td>
+            <td style="width: 52%;"></td>
+            <td style="width: 20%;"><strong>Fecha:</strong></td>
             <td style="width: 13%;">{{ $cf3j_comprobante->fecha->format('d/m/Y') }}</td>
         </tr>
         <tr>
@@ -78,7 +78,7 @@
         <tr>
             <td><strong>Razón Social:</strong></td>
             <td>{{ $cf3j_destinatario['nombre'] }}</td>
-            <td><strong>Cheque N°:</strong></td>
+            <td><strong>{{ $cf3j_etiquetaDocumento }}:</strong></td>
             <td>{{ $cf3j_comprobante->numero_cheque }}</td>
         </tr>
         <tr>

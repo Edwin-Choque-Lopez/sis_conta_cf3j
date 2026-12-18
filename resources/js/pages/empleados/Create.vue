@@ -16,7 +16,7 @@ const guardar = () => cf3j_form.post(route('empleados.store'));
 </script>
 
 <template>
-    <AppLayout titulo="Nuevo empleado" subtitulo="Todos los campos son obligatorios">
+    <AppLayout titulo="Registrar personal" subtitulo="Todos los campos son obligatorios">
         <form class="card bg-base-100 border border-base-300 max-w-3xl" @submit.prevent="guardar">
             <div class="card-body">
                 <EmpleadoForm :form="cf3j_form" />

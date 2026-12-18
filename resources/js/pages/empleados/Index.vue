@@ -32,7 +32,7 @@ const filtrar = () => {
 const cambiarEstado = async (cf3j_empleado) => {
     const cf3j_desactivar = cf3j_empleado.estado;
     const cf3j_confirmado = await confirmar({
-        titulo: cf3j_desactivar ? 'Desactivar empleado' : 'Activar empleado',
+        titulo: cf3j_desactivar ? 'Desactivar personal' : 'Activar personal',
         mensaje: cf3j_desactivar
             ? `${cf3j_empleado.nombres} ${cf3j_empleado.apellidos} quedará inactivo${cf3j_empleado.tiene_usuario ? ' y su usuario no podrá iniciar sesión' : ''}.`
             : `${cf3j_empleado.nombres} ${cf3j_empleado.apellidos} volverá a estar activo.`,
@@ -47,10 +47,10 @@ const cambiarEstado = async (cf3j_empleado) => {
 </script>
 
 <template>
-    <AppLayout titulo="Empleados" subtitulo="Personal registrado del Campo Ferial">
+    <AppLayout titulo="Personal" subtitulo="Personal registrado del Campo Ferial">
         <template #acciones>
             <Link v-if="can('empleados.crear')" :href="route('empleados.create')" class="btn btn-primary">
-                <Plus class="size-4" /> Nuevo empleado
+                <Plus class="size-4" /> Registrar personal
             </Link>
         </template>
 
@@ -95,7 +95,7 @@ const cambiarEstado = async (cf3j_empleado) => {
                                         v-else-if="cf3j_empleado.estado && can('usuarios.crear')"
                                         :href="route('usuarios.create', { empleado: cf3j_empleado.id })"
                                         class="btn btn-ghost btn-xs"
-                                        title="Crear usuario para este empleado"
+                                        title="Crear usuario para esta persona"
                                     >
                                         <UserPlus class="size-3" /> Crear
                                     </Link>
@@ -134,7 +134,7 @@ const cambiarEstado = async (cf3j_empleado) => {
                                 </td>
                             </tr>
                             <tr v-if="empleados.data.length === 0">
-                                <td colspan="6" class="text-center text-base-content/60 py-8">No se encontraron empleados.</td>
+                                <td colspan="6" class="text-center text-base-content/60 py-8">No se encontró personal.</td>
                             </tr>
                         </tbody>
                     </table>

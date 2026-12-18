@@ -1,5 +1,5 @@
 <script setup>
-// Editar un comprobante (ComprobanteController@edit / @update): solo en el mes de su fecha; tipo, número y destinatario fijos
+// Editar un comprobante (ComprobanteController@edit / @update): de la gestión en curso; tipo, mes del número y destinatario fijos
 import { computed, ref } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import { Save } from 'lucide-vue-next';
@@ -16,6 +16,10 @@ const cf3j_props = defineProps({
     minGlosa: { type: Number, required: true },
     maxGlosa: { type: Number, required: true },
     maxCheque: { type: Number, required: true },
+    maxDocumento: { type: Number, required: true },
+    maxCorrelativo: { type: Number, required: true },
+    codigosTipo: { type: Object, required: true },
+    mediosPago: { type: Object, required: true },
 });
 
 const cf3j_formulario = ref(null);
@@ -23,7 +27,9 @@ const cf3j_formulario = ref(null);
 const cf3j_form = useForm({
     tipo_comprobante: cf3j_props.comprobante.tipo_comprobante,
     fecha: cf3j_props.comprobante.fecha,
+    numero_correlativo: cf3j_props.comprobante.numero_correlativo,
     moneda: cf3j_props.comprobante.moneda,
+    medio_pago: cf3j_props.comprobante.medio_pago ?? '',
     numero_cheque: cf3j_props.comprobante.numero_cheque ?? '',
     glosa_general: cf3j_props.comprobante.glosa_general,
     detalles: cf3j_props.comprobante.detalles.map((cf3j_linea, cf3j_indice) => ({ clave: cf3j_indice + 1, ...cf3j_linea })),
@@ -42,7 +48,7 @@ const guardar = () => cf3j_form.transform(({ tipo_comprobante: cf3j_tipo, ...cf3
 </script>
 
 <template>
-    <AppLayout :titulo="`Editar ${tipos[comprobante.tipo_comprobante].toLowerCase()} N° ${comprobante.numero}`" subtitulo="Solo se puede editar dentro del mes de su fecha">
+    <AppLayout :titulo="`Editar ${tipos[comprobante.tipo_comprobante].toLowerCase()} N° ${comprobante.numero}`" subtitulo="La fecha se corrige solo dentro del mes del comprobante">
         <form @submit.prevent="guardar">
             <ComprobanteForm
                 ref="cf3j_formulario"
@@ -55,7 +61,10 @@ const guardar = () => cf3j_form.transform(({ tipo_comprobante: cf3j_tipo, ...cf3
                 :min-glosa="minGlosa"
                 :max-glosa="maxGlosa"
                 :max-cheque="maxCheque"
-                :numero="comprobante.numero"
+                :max-documento="maxDocumento"
+                :codigos-tipo="codigosTipo"
+                :medios-pago="mediosPago"
+                :mes-fijo="comprobante.mes"
                 :destinatario-fijo="comprobante.destinatario"
             />
 

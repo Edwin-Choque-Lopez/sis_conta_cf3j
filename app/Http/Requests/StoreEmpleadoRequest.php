@@ -43,7 +43,7 @@ class StoreEmpleadoRequest extends FormRequest
     {
         return [
             'ci.regex' => 'El CI debe tener de 5 a 10 dígitos y, si corresponde, un complemento (ej.: 1234567-1B).',
-            'ci.unique' => 'Ya existe un empleado registrado con este CI.',
+            'ci.unique' => 'Ya existe una persona del personal registrada con este CI.',
             'nombres.regex' => 'Los nombres solo pueden contener letras y espacios.',
             'apellidos.regex' => 'Los apellidos solo pueden contener letras y espacios.',
             'cargo.regex' => 'El cargo solo puede contener letras y espacios.',

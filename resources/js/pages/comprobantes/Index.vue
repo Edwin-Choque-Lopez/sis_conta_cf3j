@@ -54,7 +54,7 @@ const anular = (cf3j_comprobante) => {
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
                 <div class="flex flex-col lg:flex-row gap-3 lg:items-center">
-                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Nro. Doc. (1-0000001), glosa, NIT/CI o nombre" @buscar="filtrar" />
+                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Nro. Doc. (1-070001), glosa, NIT/CI o nombre" @buscar="filtrar" />
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 lg:ms-auto">
                         <select v-model="cf3j_filtros.tipo" class="select" @change="filtrar">
