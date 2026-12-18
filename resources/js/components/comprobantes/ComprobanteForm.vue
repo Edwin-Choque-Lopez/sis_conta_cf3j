@@ -22,7 +22,7 @@ const cf3j_props = defineProps({
     codigosTipo: { type: Object, required: true },
     mediosPago: { type: Object, required: true },
     entidades: { type: Array, default: () => [] },
-    empleados: { type: Array, default: () => [] },
+    personal: { type: Array, default: () => [] },
     // Solo al registrar: siguiente correlativo de cada tipo por mes ({ INGRESO: { 7: 3 } })
     siguientesCorrelativos: { type: Object, default: () => ({}) },
     // Solo en edición: el tipo, el mes del número y el destinatario no se cambian
@@ -116,7 +116,7 @@ const quitarLinea = (cf3j_indice) => {
 const elegirDestinatario = (cf3j_tipo) => {
     cf3j_props.form.destinatario_tipo = cf3j_tipo;
     cf3j_props.form.entidad_id = null;
-    cf3j_props.form.empleado_id = null;
+    cf3j_props.form.personal_id = null;
 };
 
 const cf3j_errorLinea = (cf3j_indice) =>
@@ -250,7 +250,7 @@ defineExpose({
                         <button type="button" class="btn join-item" :class="form.destinatario_tipo === 'entidad' ? 'btn-primary' : 'btn-outline'" @click="elegirDestinatario('entidad')">
                             <Building2 class="size-4" /> Entidad
                         </button>
-                        <button type="button" class="btn join-item" :class="form.destinatario_tipo === 'empleado' ? 'btn-primary' : 'btn-outline'" @click="elegirDestinatario('empleado')">
+                        <button type="button" class="btn join-item" :class="form.destinatario_tipo === 'personal' ? 'btn-primary' : 'btn-outline'" @click="elegirDestinatario('personal')">
                             <User class="size-4" /> Personal
                         </button>
                     </div>
@@ -266,13 +266,13 @@ defineExpose({
                         />
                     </CampoFormulario>
 
-                    <CampoFormulario v-else etiqueta="Personal" :error="form.errors.empleado_id || form.errors.destinatario_tipo">
+                    <CampoFormulario v-else etiqueta="Personal" :error="form.errors.personal_id || form.errors.destinatario_tipo">
                         <CampoAutocompletar
-                            v-model="form.empleado_id"
-                            :opciones="empleados"
-                            :buscar-en="(cf3j_empleado) => `${cf3j_empleado.ci} ${cf3j_empleado.nombre} ${cf3j_empleado.cargo ?? ''}`"
-                            :mostrar="(cf3j_empleado) => `${cf3j_empleado.nombre} (${cf3j_empleado.ci})`"
-                            :error="!!form.errors.empleado_id"
+                            v-model="form.personal_id"
+                            :opciones="personal"
+                            :buscar-en="(cf3j_personal) => `${cf3j_personal.ci} ${cf3j_personal.nombre} ${cf3j_personal.cargo ?? ''}`"
+                            :mostrar="(cf3j_personal) => `${cf3j_personal.nombre} (${cf3j_personal.ci})`"
+                            :error="!!form.errors.personal_id"
                             placeholder="CI o nombre del personal"
                         />
                     </CampoFormulario>

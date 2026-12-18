@@ -14,23 +14,22 @@ class RolesPermisosSeeder extends Seeder
     // Permisos por módulo: el nombre final es "modulo.accion"
     private const PERMISOS = [
         'activos_fijos' => ['ver', 'crear', 'editar', 'dar_baja'],
-        'archivos' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
+        'comprobantes_escaneados' => ['ver', 'subir', 'reemplazar'],
         'auditoria' => ['ver', 'exportar'],
         'comprobantes' => ['ver', 'crear', 'editar', 'anular', 'imprimir'],
         'cotizaciones' => ['ver', 'crear', 'editar'],
         'depreciacion_activos' => ['ver', 'calcular', 'generar_comprobante'],
-        'documentos_entidad' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
+        'documentos_identidad' => ['ver', 'subir', 'reemplazar', 'descargar'],
         'documentos_generales' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
-        'empleados' => ['ver', 'crear', 'editar', 'desactivar'],
+        'personal' => ['ver', 'crear', 'editar', 'desactivar'],
         'entidades' => ['ver', 'crear', 'editar', 'desactivar'],
         'plan_cuentas' => ['ver', 'crear', 'editar', 'desactivar', 'eliminar', 'exportar'],
         'reportes' => ['libro_diario', 'libro_mayor', 'balance_comprobacion', 'exportar'],
-        'tipos_documento' => ['ver', 'crear', 'editar', 'desactivar'],
         'usuarios' => ['ver', 'crear', 'editar', 'desactivar', 'asignar_roles', 'restablecer_password'],
     ];
 
     // Módulos de administración que el CONTADOR no maneja (el módulo Roles no tiene permisos: es solo del SUPER ADMINISTRADOR)
-    private const MODULOS_SOLO_ADMINISTRADOR = ['auditoria', 'empleados', 'usuarios'];
+    private const MODULOS_SOLO_ADMINISTRADOR = ['auditoria', 'personal', 'usuarios'];
 
     // Permisos sueltos que el CONTADOR tampoco tiene
     private const PERMISOS_SOLO_ADMINISTRADOR = ['plan_cuentas.eliminar'];

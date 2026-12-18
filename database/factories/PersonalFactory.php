@@ -2,13 +2,13 @@
 
 namespace Database\Factories;
 
-use App\Models\Empleado;
+use App\Models\Personal;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-// Empleados de prueba con datos válidos (solo letras en nombres, CI numérico)
-class EmpleadoFactory extends Factory
+// Personal de prueba con datos válidos (solo letras en nombres, CI numérico)
+class PersonalFactory extends Factory
 {
-    protected $model = Empleado::class;
+    protected $model = Personal::class;
 
     // Valores por defecto
     public function definition(): array
@@ -22,7 +22,7 @@ class EmpleadoFactory extends Factory
         ];
     }
 
-    // Empleado desactivado
+    // Personal desactivado
     public function inactivo(): static
     {
         return $this->state(fn () => ['estado' => false]);

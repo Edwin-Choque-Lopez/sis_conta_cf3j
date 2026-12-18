@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Archivo;
+use App\Models\ComprobanteEscaneado;
 use Illuminate\Foundation\Http\FormRequest;
 
 // Validación del comprobante escaneado al subirlo o reemplazarlo: un PDF de hasta 10 MB
@@ -18,7 +18,7 @@ class SubirEscaneadoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'archivo' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:'.Archivo::MAX_KB],
+            'archivo' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:'.ComprobanteEscaneado::MAX_KB],
         ];
     }
 
@@ -31,7 +31,7 @@ class SubirEscaneadoRequest extends FormRequest
             'archivo.uploaded' => 'No se pudo subir el archivo: puede superar el tamaño que acepta el servidor.',
             'archivo.mimes' => 'El escaneado debe ser un archivo PDF.',
             'archivo.mimetypes' => 'El escaneado debe ser un archivo PDF.',
-            'archivo.max' => 'El PDF no puede pesar más de '.(Archivo::MAX_KB / 1024).' MB.',
+            'archivo.max' => 'El PDF no puede pesar más de '.(ComprobanteEscaneado::MAX_KB / 1024).' MB.',
         ];
     }
 }

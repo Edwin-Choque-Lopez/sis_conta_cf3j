@@ -6,8 +6,8 @@ use App\Http\Requests\Concerns\NormalizaTextos;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-// Validación al registrar un empleado (UpdateEmpleadoRequest reutiliza estas reglas)
-class StoreEmpleadoRequest extends FormRequest
+// Validación al registrar un personal (UpdatePersonalRequest reutiliza estas reglas)
+class StorePersonalRequest extends FormRequest
 {
     use NormalizaTextos;
 
@@ -27,11 +27,11 @@ class StoreEmpleadoRequest extends FormRequest
         }
     }
 
-    // Reglas de cada campo (al editar, el CI único ignora al propio empleado)
+    // Reglas de cada campo (al editar, el CI único ignora al propio personal)
     public function rules(): array
     {
         return [
-            'ci' => ['required', 'string', 'max:30', 'regex:'.self::CI, Rule::unique('empleados', 'ci')->ignore($this->route('empleado'))],
+            'ci' => ['required', 'string', 'max:30', 'regex:'.self::CI, Rule::unique('personal', 'ci')->ignore($this->route('personal'))],
             'nombres' => ['required', 'string', 'max:35', 'regex:'.self::SOLO_LETRAS],
             'apellidos' => ['required', 'string', 'max:35', 'regex:'.self::SOLO_LETRAS],
             'cargo' => ['required', 'string', 'max:40', 'regex:'.self::SOLO_LETRAS],

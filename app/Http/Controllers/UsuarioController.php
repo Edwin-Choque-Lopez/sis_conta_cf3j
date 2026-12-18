@@ -5,8 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\RestablecerPasswordRequest;
 use App\Http\Requests\StoreUsuarioRequest;
 use App\Http\Requests\UpdateUsuarioRequest;
-use App\Models\Empleado;
+use App\Models\Personal;
 use App\Models\Usuario;
+use App\Support\EtiquetasPermisos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -17,7 +18,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\Models\Role;
 
-// Cuentas de acceso de los empleados registrados (no se eliminan: se desactivan)
+// Cuentas de acceso de los personal registrados (no se eliminan: se desactivan)
 class UsuarioController extends Controller implements HasMiddleware
 {
     // Error al elegir un rol que da más permisos de los que tiene quien lo asigna
@@ -35,7 +36,7 @@ class UsuarioController extends Controller implements HasMiddleware
         ];
     }
 
-    // Listado con búsqueda por correo, CI o nombre del empleado, filtro por estado y paginación
+    // Listado con búsqueda por correo, CI o nombre del personal, filtro por estado y paginación
     public function index(Request $cf3j_peticion): Response
     {
         $cf3j_buscar = $cf3j_peticion->string('buscar')->trim()->value();
@@ -43,10 +44,10 @@ class UsuarioController extends Controller implements HasMiddleware
         $cf3j_usuarioActual = $cf3j_peticion->user();
 
         $cf3j_usuarios = Usuario::query()
-            ->with(['empleado', 'roles.permissions', 'permissions'])
+            ->with(['personal', 'roles.permissions', 'permissions'])
             ->when($cf3j_buscar, fn ($cf3j_consulta) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
                 ->where('email', 'like', "%{$cf3j_buscar}%")
-                ->orWhereHas('empleado', fn ($cf3j_consultaEmpleado) => $cf3j_consultaEmpleado
+                ->orWhereHas('personal', fn ($cf3j_consultaPersonal) => $cf3j_consultaPersonal
                     ->where('ci', 'like', "%{$cf3j_buscar}%")
                     ->orWhere('nombres', 'like', "%{$cf3j_buscar}%")
                     ->orWhere('apellidos', 'like', "%{$cf3j_buscar}%"))))
@@ -64,11 +65,11 @@ class UsuarioController extends Controller implements HasMiddleware
                 'administrable' => $cf3j_usuarioActual->puedeAdministrar($cf3j_usuarioFila),
                 // true: es la cuenta del súper administrador y no se desactiva
                 'protegido' => $cf3j_usuarioFila->esSuperAdministrador(),
-                'empleado' => [
-                    'ci' => $cf3j_usuarioFila->empleado->ci,
-                    'nombre' => $cf3j_usuarioFila->empleado->nombre_completo,
-                    'cargo' => $cf3j_usuarioFila->empleado->cargo,
-                    'estado' => $cf3j_usuarioFila->empleado->estado,
+                'personal' => [
+                    'ci' => $cf3j_usuarioFila->personal->ci,
+                    'nombre' => $cf3j_usuarioFila->personal->nombre_completo,
+                    'cargo' => $cf3j_usuarioFila->personal->cargo,
+                    'estado' => $cf3j_usuarioFila->personal->estado,
                 ],
             ]);
 
@@ -78,28 +79,28 @@ class UsuarioController extends Controller implements HasMiddleware
         ]);
     }
 
-    // Formulario: solo empleados activos que todavía no tienen usuario (?empleado= lo preselecciona)
+    // Formulario: solo personal activos que todavía no tienen usuario (?personal= lo preselecciona)
     public function create(Request $cf3j_peticion): Response
     {
-        $cf3j_empleados = Empleado::query()
+        $cf3j_listaPersonal = Personal::query()
             ->where('estado', true)
             ->whereDoesntHave('usuario')
             ->orderBy('apellidos')
             ->orderBy('nombres')
             ->get()
-            ->map(fn (Empleado $cf3j_empleado) => [
-                'id' => $cf3j_empleado->id,
-                'ci' => $cf3j_empleado->ci,
-                'nombre' => $cf3j_empleado->nombre_completo,
-                'cargo' => $cf3j_empleado->cargo,
+            ->map(fn (Personal $cf3j_personal) => [
+                'id' => $cf3j_personal->id,
+                'ci' => $cf3j_personal->ci,
+                'nombre' => $cf3j_personal->nombre_completo,
+                'cargo' => $cf3j_personal->cargo,
             ]);
 
-        $cf3j_preseleccionado = $cf3j_peticion->integer('empleado');
+        $cf3j_preseleccionado = $cf3j_peticion->integer('personal');
 
         return Inertia::render('usuarios/Create', [
-            'empleados' => $cf3j_empleados,
+            'personal' => $cf3j_listaPersonal,
             'roles' => $this->rolesAsignables($cf3j_peticion->user()),
-            'empleadoId' => $cf3j_empleados->contains('id', $cf3j_preseleccionado) ? $cf3j_preseleccionado : null,
+            'personalId' => $cf3j_listaPersonal->contains('id', $cf3j_preseleccionado) ? $cf3j_preseleccionado : null,
         ]);
     }
 
@@ -115,7 +116,7 @@ class UsuarioController extends Controller implements HasMiddleware
 
         $cf3j_usuarioNuevo = DB::transaction(function () use ($cf3j_peticion) {
             $cf3j_usuarioNuevo = Usuario::create([
-                'empleado_id' => $cf3j_peticion->validated('empleado_id'),
+                'personal_id' => $cf3j_peticion->validated('personal_id'),
                 'email' => $cf3j_peticion->validated('email'),
                 'password_hash' => $cf3j_peticion->validated('password'), // el cast "hashed" la cifra
                 'estado' => true,
@@ -132,10 +133,10 @@ class UsuarioController extends Controller implements HasMiddleware
         return to_route('usuarios.index');
     }
 
-    // Ficha de solo lectura: cuenta, empleado, rol y permisos que recibe por ese rol
+    // Ficha de solo lectura: cuenta, personal, rol y permisos que recibe por ese rol
     public function show(Request $cf3j_peticion, Usuario $usuario): Response
     {
-        $usuario->load('empleado', 'roles:id,name');
+        $usuario->load('personal', 'roles:id,name');
         $cf3j_esSuperAdministrador = $usuario->esSuperAdministrador();
 
         return Inertia::render('usuarios/Show', [
@@ -147,12 +148,13 @@ class UsuarioController extends Controller implements HasMiddleware
                 'esSuperAdministrador' => $cf3j_esSuperAdministrador,
                 // El súper administrador tiene acceso total (Gate::before): no se listan sus permisos
                 'permisos' => $cf3j_esSuperAdministrador ? [] : $usuario->getAllPermissions()->pluck('name')->sort()->values(),
-                'empleado' => [
-                    'id' => $usuario->empleado->id,
-                    'ci' => $usuario->empleado->ci,
-                    'nombre' => $usuario->empleado->nombre_completo,
-                    'cargo' => $usuario->empleado->cargo,
-                    'estado' => $usuario->empleado->estado,
+                'modulos' => $cf3j_esSuperAdministrador ? [] : EtiquetasPermisos::agrupar($usuario->getAllPermissions()->pluck('name')),
+                'personal' => [
+                    'id' => $usuario->personal->id,
+                    'ci' => $usuario->personal->ci,
+                    'nombre' => $usuario->personal->nombre_completo,
+                    'cargo' => $usuario->personal->cargo,
+                    'estado' => $usuario->personal->estado,
                 ],
             ],
             'administrable' => $cf3j_peticion->user()->puedeAdministrar($usuario),
@@ -166,7 +168,7 @@ class UsuarioController extends Controller implements HasMiddleware
             return $this->sinPermisoSobre();
         }
 
-        $usuario->load('empleado', 'roles:id,name');
+        $usuario->load('personal', 'roles:id,name');
 
         return Inertia::render('usuarios/Edit', [
             'usuario' => [
@@ -174,10 +176,10 @@ class UsuarioController extends Controller implements HasMiddleware
                 'email' => $usuario->email,
                 'estado' => $usuario->estado,
                 'rol' => $usuario->roles->first()?->name,
-                'empleado' => [
-                    'ci' => $usuario->empleado->ci,
-                    'nombre' => $usuario->empleado->nombre_completo,
-                    'cargo' => $usuario->empleado->cargo,
+                'personal' => [
+                    'ci' => $usuario->personal->ci,
+                    'nombre' => $usuario->personal->nombre_completo,
+                    'cargo' => $usuario->personal->cargo,
                 ],
             ],
             'roles' => $this->rolesAsignables($cf3j_peticion->user()),
@@ -247,9 +249,9 @@ class UsuarioController extends Controller implements HasMiddleware
 
         $usuario->update(['estado' => ! $usuario->estado]);
 
-        // Aviso si se activa la cuenta pero el empleado sigue inactivo
-        $cf3j_aviso = $usuario->estado && ! $usuario->empleado->estado
-            ? ' Su empleado está desactivado, así que todavía no podrá iniciar sesión.'
+        // Aviso si se activa la cuenta pero el personal sigue inactivo
+        $cf3j_aviso = $usuario->estado && ! $usuario->personal->estado
+            ? ' Su personal está desactivado, así que todavía no podrá iniciar sesión.'
             : '';
 
         Inertia::flash('success', ($usuario->estado ? "Usuario {$usuario->email} activado." : "Usuario {$usuario->email} desactivado.").$cf3j_aviso);

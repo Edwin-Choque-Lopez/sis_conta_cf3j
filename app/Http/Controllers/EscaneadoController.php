@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SubirEscaneadoRequest;
-use App\Models\Archivo;
 use App\Models\Comprobante;
+use App\Models\ComprobanteEscaneado;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 
-// Comprobante escaneado y firmado (tabla archivos): subir, ver y reemplazar; uno por comprobante, vigente o anulado
+// Comprobante escaneado y firmado (tabla comprobantes_escaneados): subir, ver y reemplazar; uno por comprobante, vigente o anulado
 class EscaneadoController extends Controller implements HasMiddleware
 {
     // Mensajes de error
@@ -30,9 +30,9 @@ class EscaneadoController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:archivos.subir', only: ['subir']),
-            new Middleware('permission:archivos.editar', only: ['reemplazar']),
-            new Middleware('permission:archivos.ver', only: ['ver']),
+            new Middleware('permission:comprobantes_escaneados.subir', only: ['subir']),
+            new Middleware('permission:comprobantes_escaneados.reemplazar', only: ['reemplazar']),
+            new Middleware('permission:comprobantes_escaneados.ver', only: ['ver']),
         ];
     }
 
@@ -43,7 +43,7 @@ class EscaneadoController extends Controller implements HasMiddleware
             return $cf3j_bloqueo;
         }
 
-        if ($comprobante->archivo()->exists()) {
+        if ($comprobante->escaneado()->exists()) {
             Inertia::flash('error', self::ERROR_YA_TIENE);
 
             return back();
@@ -53,9 +53,9 @@ class EscaneadoController extends Controller implements HasMiddleware
 
         // Si otra persona lo subió a la vez, el índice único lo impide: se borra el archivo que sobra
         try {
-            Archivo::create(['comprobante_id' => $comprobante->id, 'usuario_id' => $cf3j_peticion->user()->id, 'ruta_archivo' => $cf3j_ruta]);
+            ComprobanteEscaneado::create(['comprobante_id' => $comprobante->id, 'usuario_id' => $cf3j_peticion->user()->id, 'ruta_archivo' => $cf3j_ruta]);
         } catch (UniqueConstraintViolationException) {
-            Storage::disk(Archivo::DISCO)->delete($cf3j_ruta);
+            Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_ruta);
             Inertia::flash('error', self::ERROR_YA_TIENE);
 
             return back();
@@ -73,7 +73,7 @@ class EscaneadoController extends Controller implements HasMiddleware
             return $cf3j_bloqueo;
         }
 
-        if (! $comprobante->archivo()->exists()) {
+        if (! $comprobante->escaneado()->exists()) {
             Inertia::flash('error', self::ERROR_SIN_ESCANEADO);
 
             return back();
@@ -83,20 +83,20 @@ class EscaneadoController extends Controller implements HasMiddleware
 
         try {
             $cf3j_anterior = DB::transaction(function () use ($comprobante, $cf3j_ruta, $cf3j_peticion) {
-                $cf3j_archivo = Archivo::query()->where('comprobante_id', $comprobante->id)->lockForUpdate()->firstOrFail();
+                $cf3j_archivo = ComprobanteEscaneado::query()->where('comprobante_id', $comprobante->id)->lockForUpdate()->firstOrFail();
                 $cf3j_rutaAnterior = $cf3j_archivo->ruta_archivo;
                 $cf3j_archivo->update(['ruta_archivo' => $cf3j_ruta, 'usuario_id' => $cf3j_peticion->user()->id]);
 
                 return $cf3j_rutaAnterior;
             });
         } catch (\Throwable $cf3j_error) {
-            Storage::disk(Archivo::DISCO)->delete($cf3j_ruta);
+            Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_ruta);
 
             throw $cf3j_error;
         }
 
         // El archivo anterior se borra solo cuando la base de datos ya apunta al nuevo
-        Storage::disk(Archivo::DISCO)->delete($cf3j_anterior);
+        Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_anterior);
 
         Inertia::flash('success', 'Escaneado de '.mb_strtolower($comprobante->titulo()).' reemplazado.');
 
@@ -110,15 +110,15 @@ class EscaneadoController extends Controller implements HasMiddleware
             return $cf3j_bloqueo;
         }
 
-        $cf3j_archivo = $comprobante->archivo;
+        $cf3j_archivo = $comprobante->escaneado;
 
-        if (! $cf3j_archivo || ! Storage::disk(Archivo::DISCO)->exists($cf3j_archivo->ruta_archivo)) {
+        if (! $cf3j_archivo || ! Storage::disk(ComprobanteEscaneado::DISCO)->exists($cf3j_archivo->ruta_archivo)) {
             Inertia::flash('error', $cf3j_archivo ? self::ERROR_ARCHIVO_PERDIDO : self::ERROR_SIN_ESCANEADO);
 
             return to_route('comprobantes.show', $comprobante);
         }
 
-        return Storage::disk(Archivo::DISCO)->response($cf3j_archivo->ruta_archivo, 'escaneado-'.$comprobante->numeroFormateado().'.pdf', [
+        return Storage::disk(ComprobanteEscaneado::DISCO)->response($cf3j_archivo->ruta_archivo, 'escaneado-'.$comprobante->numeroFormateado().'.pdf', [
             'Content-Type' => 'application/pdf',
         ], 'inline');
     }
@@ -128,7 +128,7 @@ class EscaneadoController extends Controller implements HasMiddleware
     {
         $cf3j_nombre = $cf3j_comprobante->numeroFormateado().'-'.Str::lower(Str::random(10)).'.pdf';
 
-        return $cf3j_archivo->storeAs(Archivo::CARPETA.'/'.$cf3j_comprobante->gestion, $cf3j_nombre, Archivo::DISCO);
+        return $cf3j_archivo->storeAs(ComprobanteEscaneado::CARPETA.'/'.$cf3j_comprobante->gestion, $cf3j_nombre, ComprobanteEscaneado::DISCO);
     }
 
     // Los comprobantes de otra gestión no se consultan desde el sistema

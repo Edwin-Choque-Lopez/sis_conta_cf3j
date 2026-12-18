@@ -105,7 +105,7 @@ const anular = (cf3j_comprobante) => {
                                 <td class="whitespace-nowrap">{{ cf3j_comprobante.fecha }}</td>
                                 <td>
                                     <span class="flex items-center gap-2">
-                                        <User v-if="cf3j_comprobante.destinatario.tipo === 'empleado'" class="size-4 shrink-0 opacity-60" title="Empleado" />
+                                        <User v-if="cf3j_comprobante.destinatario.tipo === 'personal'" class="size-4 shrink-0 opacity-60" title="Personal" />
                                         <Building2 v-else class="size-4 shrink-0 opacity-60" title="Entidad" />
                                         {{ cf3j_comprobante.destinatario.nombre }}
                                     </span>
@@ -132,7 +132,7 @@ const anular = (cf3j_comprobante) => {
                                         </Link>
                                         <!-- Escaneado firmado: verlo si ya se subió, o subirlo -->
                                         <a
-                                            v-if="cf3j_comprobante.tiene_escaneado && can('archivos.ver')"
+                                            v-if="cf3j_comprobante.tiene_escaneado && can('comprobantes_escaneados.ver')"
                                             :href="route('comprobantes.escaneado.ver', cf3j_comprobante.id)"
                                             target="_blank"
                                             class="btn btn-ghost btn-sm btn-square"
@@ -141,7 +141,7 @@ const anular = (cf3j_comprobante) => {
                                             <FileText class="size-4" />
                                         </a>
                                         <button
-                                            v-else-if="!cf3j_comprobante.tiene_escaneado && can('archivos.subir')"
+                                            v-else-if="!cf3j_comprobante.tiene_escaneado && can('comprobantes_escaneados.subir')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
                                             title="Subir escaneado"

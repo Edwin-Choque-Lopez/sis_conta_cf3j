@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 // Comprobante contable (cabecera); sus líneas de debe y haber están en detalle_comprobantes. No se borra: se anula
 #[Table('comprobantes', timestamps: false)]
-#[Fillable(['tipo_comprobante', 'fecha', 'gestion', 'mes', 'numero_correlativo', 'entidad_id', 'empleado_id', 'usuario_id',
+#[Fillable(['tipo_comprobante', 'fecha', 'gestion', 'mes', 'numero_correlativo', 'entidad_id', 'personal_id', 'usuario_id',
     'moneda', 'tipo_cambio', 'glosa_general', 'numero_cheque', 'medio_pago', 'estado', 'motivo_anulacion', 'anulado_por', 'anulado_en'])]
 class Comprobante extends Model
 {
@@ -102,9 +102,9 @@ class Comprobante extends Model
     }
 
     // Comprobante escaneado y firmado (null si aún no se subió)
-    public function archivo(): HasOne
+    public function escaneado(): HasOne
     {
-        return $this->hasOne(Archivo::class);
+        return $this->hasOne(ComprobanteEscaneado::class);
     }
 
     // Destinatario cuando es una entidad
@@ -113,10 +113,10 @@ class Comprobante extends Model
         return $this->belongsTo(Entidad::class);
     }
 
-    // Destinatario cuando es un empleado de la empresa
-    public function empleado(): BelongsTo
+    // Destinatario cuando es un personal de la empresa
+    public function personal(): BelongsTo
     {
-        return $this->belongsTo(Empleado::class);
+        return $this->belongsTo(Personal::class);
     }
 
     // Usuario que lo registró
@@ -241,22 +241,22 @@ class Comprobante extends Model
         };
     }
 
-    // Tipo de destinatario: 'entidad' o 'empleado'
+    // Tipo de destinatario: 'entidad' o 'personal'
     public function tipoDestinatario(): string
     {
-        return $this->empleado_id ? 'empleado' : 'entidad';
+        return $this->personal_id ? 'personal' : 'entidad';
     }
 
-    // Nombre y documento del destinatario (entidad o empleado)
+    // Nombre y documento del destinatario (entidad o personal)
     public function destinatario(): array
     {
-        if ($this->empleado_id) {
+        if ($this->personal_id) {
             return [
-                'tipo' => 'empleado',
-                'id' => $this->empleado_id,
-                'nombre' => $this->empleado?->nombre_completo,
-                'documento' => $this->empleado?->ci,
-                'detalle' => 'Personal'.($this->empleado?->cargo ? ' · '.$this->empleado->cargo : ''),
+                'tipo' => 'personal',
+                'id' => $this->personal_id,
+                'nombre' => $this->personal?->nombre_completo,
+                'documento' => $this->personal?->ci,
+                'detalle' => 'Personal'.($this->personal?->cargo ? ' · '.$this->personal->cargo : ''),
             ];
         }
 

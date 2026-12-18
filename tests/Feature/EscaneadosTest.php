@@ -1,11 +1,11 @@
 <?php
 
-// Comprobantes escaneados (tabla archivos): un PDF por comprobante, subir, ver, reemplazar, permisos y tabla del Dashboard
+// Comprobantes escaneados (tabla comprobantes_escaneados): un PDF por comprobante, subir, ver, reemplazar, permisos y tabla del Dashboard
 
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\EscaneadoController;
-use App\Models\Archivo;
 use App\Models\Comprobante;
+use App\Models\ComprobanteEscaneado;
 use App\Models\Entidad;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
@@ -26,7 +26,7 @@ beforeEach(function () {
     $this->contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
     $this->entidad = Entidad::factory()->create();
 
-    Storage::fake(Archivo::DISCO);
+    Storage::fake(ComprobanteEscaneado::DISCO);
     $this->travelTo(Carbon::parse('2026-07-10 10:00:00'));
 });
 
@@ -63,14 +63,14 @@ test('sube el escaneado en PDF al disco privado con el usuario que lo subió', f
         ->assertSessionHasNoErrors()
         ->assertSessionHas('inertia.flash_data.success');
 
-    $cf3j_archivo = Archivo::first();
+    $cf3j_archivo = ComprobanteEscaneado::first();
 
     expect($cf3j_archivo->comprobante_id)->toBe($cf3j_comprobante->id)
         ->and($cf3j_archivo->usuario_id)->toBe($this->contador->id)
         ->and($cf3j_archivo->ruta_archivo)->toStartWith('comprobantes/2026/1-070001-')
         ->and($cf3j_archivo->ruta_archivo)->toEndWith('.pdf');
 
-    Storage::disk(Archivo::DISCO)->assertExists($cf3j_archivo->ruta_archivo);
+    Storage::disk(ComprobanteEscaneado::DISCO)->assertExists($cf3j_archivo->ruta_archivo);
 });
 
 test('solo acepta PDF de hasta 10 MB y exige el archivo', function () {
@@ -83,13 +83,13 @@ test('solo acepta PDF de hasta 10 MB y exige el archivo', function () {
         ->assertSessionHasErrors(['archivo' => 'El escaneado debe ser un archivo PDF.']);
     $this->actingAs($this->admin)->post($cf3j_ruta, ['archivo' => UploadedFile::fake()->create('falso.pdf', 10, 'text/plain')])
         ->assertSessionHasErrors('archivo');
-    $this->actingAs($this->admin)->post($cf3j_ruta, ['archivo' => pdfFalso(Archivo::MAX_KB + 1)])
+    $this->actingAs($this->admin)->post($cf3j_ruta, ['archivo' => pdfFalso(ComprobanteEscaneado::MAX_KB + 1)])
         ->assertSessionHasErrors(['archivo' => 'El PDF no puede pesar más de 10 MB.']);
 
     // Justo en el límite sí pasa
-    $this->actingAs($this->admin)->post($cf3j_ruta, ['archivo' => pdfFalso(Archivo::MAX_KB)])->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)->post($cf3j_ruta, ['archivo' => pdfFalso(ComprobanteEscaneado::MAX_KB)])->assertSessionHasNoErrors();
 
-    expect(Archivo::count())->toBe(1);
+    expect(ComprobanteEscaneado::count())->toBe(1);
 });
 
 test('un comprobante tiene un solo escaneado: el segundo se rechaza y no deja archivos sueltos', function () {
@@ -99,35 +99,35 @@ test('un comprobante tiene un solo escaneado: el segundo se rechaza y no deja ar
     $this->actingAs($this->admin)->post(route('comprobantes.escaneado.subir', $cf3j_comprobante), ['archivo' => pdfFalso()])
         ->assertSessionHas('inertia.flash_data.error', EscaneadoController::ERROR_YA_TIENE);
 
-    expect(Archivo::count())->toBe(1)
-        ->and(Storage::disk(Archivo::DISCO)->allFiles())->toHaveCount(1);
+    expect(ComprobanteEscaneado::count())->toBe(1)
+        ->and(Storage::disk(ComprobanteEscaneado::DISCO)->allFiles())->toHaveCount(1);
 });
 
 test('reemplazar cambia el archivo y el usuario, y borra el anterior del servidor', function () {
     $cf3j_comprobante = comprobanteEscaneado($this);
     $this->actingAs($this->admin)->post(route('comprobantes.escaneado.subir', $cf3j_comprobante), ['archivo' => pdfFalso()]);
-    $cf3j_anterior = Archivo::first()->ruta_archivo;
+    $cf3j_anterior = ComprobanteEscaneado::first()->ruta_archivo;
 
     $this->actingAs($this->contador)
         ->post(route('comprobantes.escaneado.reemplazar', $cf3j_comprobante), ['archivo' => pdfFalso(300)])
         ->assertSessionHasNoErrors()
         ->assertSessionHas('inertia.flash_data.success');
 
-    $cf3j_archivo = Archivo::first();
+    $cf3j_archivo = ComprobanteEscaneado::first();
 
-    expect(Archivo::count())->toBe(1)
+    expect(ComprobanteEscaneado::count())->toBe(1)
         ->and($cf3j_archivo->ruta_archivo)->not->toBe($cf3j_anterior)
         ->and($cf3j_archivo->usuario_id)->toBe($this->contador->id);
 
-    Storage::disk(Archivo::DISCO)->assertMissing($cf3j_anterior);
-    Storage::disk(Archivo::DISCO)->assertExists($cf3j_archivo->ruta_archivo);
+    Storage::disk(ComprobanteEscaneado::DISCO)->assertMissing($cf3j_anterior);
+    Storage::disk(ComprobanteEscaneado::DISCO)->assertExists($cf3j_archivo->ruta_archivo);
 
     // Un reemplazo inválido no toca el escaneado actual
     $this->actingAs($this->admin)
         ->post(route('comprobantes.escaneado.reemplazar', $cf3j_comprobante), ['archivo' => UploadedFile::fake()->image('foto.png')])
         ->assertSessionHasErrors('archivo');
 
-    expect(Archivo::first()->ruta_archivo)->toBe($cf3j_archivo->ruta_archivo);
+    expect(ComprobanteEscaneado::first()->ruta_archivo)->toBe($cf3j_archivo->ruta_archivo);
 });
 
 test('no se reemplaza lo que todavía no se subió', function () {
@@ -137,8 +137,8 @@ test('no se reemplaza lo que todavía no se subió', function () {
         ->post(route('comprobantes.escaneado.reemplazar', $cf3j_comprobante), ['archivo' => pdfFalso()])
         ->assertSessionHas('inertia.flash_data.error', EscaneadoController::ERROR_SIN_ESCANEADO);
 
-    expect(Archivo::count())->toBe(0)
-        ->and(Storage::disk(Archivo::DISCO)->allFiles())->toBeEmpty();
+    expect(ComprobanteEscaneado::count())->toBe(0)
+        ->and(Storage::disk(ComprobanteEscaneado::DISCO)->allFiles())->toBeEmpty();
 });
 
 test('ver muestra el PDF en el navegador, y avisa si no existe', function () {
@@ -156,7 +156,7 @@ test('ver muestra el PDF en el navegador, y avisa si no existe', function () {
         ->assertHeader('content-disposition', 'inline; filename=escaneado-1-070001.pdf');
 
     // El registro existe pero el archivo se perdió del disco
-    Storage::disk(Archivo::DISCO)->delete(Archivo::first()->ruta_archivo);
+    Storage::disk(ComprobanteEscaneado::DISCO)->delete(ComprobanteEscaneado::first()->ruta_archivo);
 
     $this->actingAs($this->admin)->get(route('comprobantes.escaneado.ver', $cf3j_comprobante))
         ->assertSessionHas('inertia.flash_data.error', EscaneadoController::ERROR_ARCHIVO_PERDIDO);
@@ -167,7 +167,7 @@ test('los anulados también reciben su escaneado; los de otra gestión no', func
 
     $this->actingAs($this->admin)->post(route('comprobantes.escaneado.subir', $cf3j_anulado), ['archivo' => pdfFalso()])
         ->assertSessionHasNoErrors();
-    expect($cf3j_anulado->archivo()->exists())->toBeTrue();
+    expect($cf3j_anulado->escaneado()->exists())->toBeTrue();
 
     $cf3j_de2025 = comprobanteEscaneado($this, ['fecha' => '2025-12-20']);
 
@@ -180,13 +180,13 @@ test('los anulados también reciben su escaneado; los de otra gestión no', func
     $this->actingAs($this->admin)->get(route('comprobantes.escaneado.ver', $cf3j_de2025))
         ->assertRedirect(route('comprobantes.index'));
 
-    expect($cf3j_de2025->archivo()->exists())->toBeFalse();
+    expect($cf3j_de2025->escaneado()->exists())->toBeFalse();
 });
 
 test('los permisos protegen subir, reemplazar y ver', function () {
     $cf3j_comprobante = comprobanteEscaneado($this);
     $cf3j_rol = Role::create(['name' => 'SOLO SUBIR']);
-    $cf3j_rol->syncPermissions(['comprobantes.ver', 'archivos.subir']);
+    $cf3j_rol->syncPermissions(['comprobantes.ver', 'comprobantes_escaneados.subir']);
     $cf3j_soloSubir = Usuario::factory()->create()->assignRole($cf3j_rol);
     $cf3j_sinPermiso = Usuario::factory()->create();
 
@@ -208,7 +208,7 @@ test('la ficha y el índice indican si el comprobante tiene escaneado', function
     $this->actingAs($this->admin)->post(route('comprobantes.escaneado.subir', $cf3j_con), ['archivo' => pdfFalso()]);
 
     $this->actingAs($this->admin)->get(route('comprobantes.show', $cf3j_con))
-        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.escaneado.subido_por', $this->admin->empleado->nombre_completo));
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.escaneado.subido_por', $this->admin->personal->nombre_completo));
     $this->actingAs($this->admin)->get(route('comprobantes.show', $cf3j_sin))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.escaneado', null));
 

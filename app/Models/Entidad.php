@@ -49,4 +49,10 @@ class Entidad extends Model
     {
         return $this->hasMany(Comprobante::class);
     }
+
+    // Documentos de identidad escaneados (CI o NIT), varios por entidad
+    public function documentosIdentidad(): HasMany
+    {
+        return $this->hasMany(DocumentoIdentidad::class);
+    }
 }

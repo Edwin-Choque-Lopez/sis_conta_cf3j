@@ -10,7 +10,7 @@ return new class extends Migration
     // Crea la tabla
     public function up(): void
     {
-        Schema::create('archivos', function (Blueprint $cf3j_tabla) {
+        Schema::create('comprobantes_escaneados', function (Blueprint $cf3j_tabla) {
             $cf3j_tabla->id();
             $cf3j_tabla->foreignId('comprobante_id')->unique()->constrained('comprobantes')->restrictOnDelete()->comment('Comprobante al que pertenece (uno por comprobante)');
             $cf3j_tabla->foreignId('usuario_id')->constrained('usuarios')->restrictOnDelete()->comment('Usuario que lo subió o reemplazó');
@@ -21,6 +21,6 @@ return new class extends Migration
     // Elimina la tabla
     public function down(): void
     {
-        Schema::dropIfExists('archivos');
+        Schema::dropIfExists('comprobantes_escaneados');
     }
 };

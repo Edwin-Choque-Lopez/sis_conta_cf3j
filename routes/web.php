@@ -4,9 +4,10 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\EmpleadoController;
+use App\Http\Controllers\DocumentoIdentidadController;
 use App\Http\Controllers\EntidadController;
 use App\Http\Controllers\EscaneadoController;
+use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\UsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -20,7 +21,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login'); // límite en AppServiceProvider
 });
 
-// Rutas protegidas: requieren sesión iniciada con usuario y empleado activos
+// Rutas protegidas: requieren sesión iniciada con usuario y personal activos
 Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
@@ -57,12 +58,22 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::patch('/entidades/{entidad}/estado', [EntidadController::class, 'cambiarEstado'])
         ->name('entidades.estado');
 
-    // Empleados (no se eliminan, se desactivan)
-    Route::resource('empleados', EmpleadoController::class)->except(['destroy']);
-    Route::patch('/empleados/{empleado}/estado', [EmpleadoController::class, 'cambiarEstado'])
-        ->name('empleados.estado');
+    // Documentos de identidad escaneados de la entidad (CI o NIT; varios, no se eliminan)
+    Route::post('/entidades/{entidad}/documentos', [DocumentoIdentidadController::class, 'subir'])
+        ->name('entidades.documentos.subir');
+    Route::get('/entidades/{entidad}/documentos/{documento}', [DocumentoIdentidadController::class, 'ver'])
+        ->name('entidades.documentos.ver');
+    Route::get('/entidades/{entidad}/documentos/{documento}/descargar', [DocumentoIdentidadController::class, 'descargar'])
+        ->name('entidades.documentos.descargar');
+    Route::post('/entidades/{entidad}/documentos/{documento}/reemplazar', [DocumentoIdentidadController::class, 'reemplazar'])
+        ->name('entidades.documentos.reemplazar');
 
-    // Usuarios de los empleados (no se eliminan, se desactivan)
+    // Personal (no se eliminan, se desactivan)
+    Route::resource('personal', PersonalController::class)->except(['destroy']);
+    Route::patch('/personal/{personal}/estado', [PersonalController::class, 'cambiarEstado'])
+        ->name('personal.estado');
+
+    // Usuarios de los personal (no se eliminan, se desactivan)
     Route::resource('usuarios', UsuarioController::class)->except(['destroy']);
     Route::patch('/usuarios/{usuario}/estado', [UsuarioController::class, 'cambiarEstado'])
         ->name('usuarios.estado');

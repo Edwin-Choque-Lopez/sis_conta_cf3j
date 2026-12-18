@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\StoreEmpleadoRequest;
-use App\Http\Requests\UpdateEmpleadoRequest;
-use App\Models\Empleado;
+use App\Http\Requests\StorePersonalRequest;
+use App\Http\Requests\UpdatePersonalRequest;
+use App\Models\Personal;
 use App\Models\Usuario;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,16 +14,16 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 // Registro del personal del Campo Ferial (no se eliminan: se desactivan)
-class EmpleadoController extends Controller implements HasMiddleware
+class PersonalController extends Controller implements HasMiddleware
 {
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:empleados.ver', only: ['index', 'show']),
-            new Middleware('permission:empleados.crear', only: ['create', 'store']),
-            new Middleware('permission:empleados.editar', only: ['edit', 'update']),
-            new Middleware('permission:empleados.desactivar', only: ['cambiarEstado']),
+            new Middleware('permission:personal.ver', only: ['index', 'show']),
+            new Middleware('permission:personal.crear', only: ['create', 'store']),
+            new Middleware('permission:personal.editar', only: ['edit', 'update']),
+            new Middleware('permission:personal.desactivar', only: ['cambiarEstado']),
         ];
     }
 
@@ -35,7 +35,7 @@ class EmpleadoController extends Controller implements HasMiddleware
 
         $cf3j_usuarioActual = $cf3j_peticion->user();
 
-        $cf3j_empleados = Empleado::query()
+        $cf3j_listaPersonal = Personal::query()
             ->with(['usuario.roles.permissions', 'usuario.permissions'])
             ->when($cf3j_buscar, fn ($cf3j_consulta) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
                 ->where('ci', 'like', "%{$cf3j_buscar}%")
@@ -48,126 +48,126 @@ class EmpleadoController extends Controller implements HasMiddleware
             ->orderBy('nombres')
             ->paginate(15)
             ->withQueryString()
-            ->through(fn (Empleado $cf3j_empleadoFila) => [
-                ...$cf3j_empleadoFila->only('id', 'ci', 'nombres', 'apellidos', 'cargo', 'estado'),
-                'tiene_usuario' => $cf3j_empleadoFila->usuario !== null,
+            ->through(fn (Personal $cf3j_personalFila) => [
+                ...$cf3j_personalFila->only('id', 'ci', 'nombres', 'apellidos', 'cargo', 'estado'),
+                'tiene_usuario' => $cf3j_personalFila->usuario !== null,
                 // false: su usuario tiene más permisos que el usuario actual, así que no lo puede modificar
-                'administrable' => $this->puedeModificar($cf3j_usuarioActual, $cf3j_empleadoFila),
-                // true: es el empleado del súper administrador y no se desactiva
-                'protegido' => (bool) $cf3j_empleadoFila->usuario?->esSuperAdministrador(),
+                'administrable' => $this->puedeModificar($cf3j_usuarioActual, $cf3j_personalFila),
+                // true: es el personal del súper administrador y no se desactiva
+                'protegido' => (bool) $cf3j_personalFila->usuario?->esSuperAdministrador(),
             ]);
 
-        return Inertia::render('empleados/Index', [
-            'empleados' => $cf3j_empleados,
+        return Inertia::render('personal/Index', [
+            'personal' => $cf3j_listaPersonal,
             'filtros' => ['buscar' => $cf3j_buscar, 'estado' => $cf3j_estado],
         ]);
     }
 
     public function create(): Response
     {
-        return Inertia::render('empleados/Create');
+        return Inertia::render('personal/Create');
     }
 
-    public function store(StoreEmpleadoRequest $cf3j_peticion): RedirectResponse
+    public function store(StorePersonalRequest $cf3j_peticion): RedirectResponse
     {
-        $cf3j_empleadoNuevo = Empleado::create($cf3j_peticion->validated());
+        $cf3j_personalNuevo = Personal::create($cf3j_peticion->validated());
 
-        Inertia::flash('success', "Personal {$cf3j_empleadoNuevo->nombre_completo} registrado correctamente.");
+        Inertia::flash('success', "Personal {$cf3j_personalNuevo->nombre_completo} registrado correctamente.");
 
-        return to_route('empleados.index');
+        return to_route('personal.index');
     }
 
-    // Ficha de solo lectura del empleado y de su usuario, si tiene
-    public function show(Request $cf3j_peticion, Empleado $empleado): Response
+    // Ficha de solo lectura del personal y de su usuario, si tiene
+    public function show(Request $cf3j_peticion, Personal $personal): Response
     {
-        $empleado->load('usuario.roles:id,name');
+        $personal->load('usuario.roles:id,name');
 
-        return Inertia::render('empleados/Show', [
-            'empleado' => [
-                ...$empleado->only('id', 'ci', 'nombres', 'apellidos', 'cargo', 'estado'),
-                'nombre_completo' => $empleado->nombre_completo,
+        return Inertia::render('personal/Show', [
+            'personal' => [
+                ...$personal->only('id', 'ci', 'nombres', 'apellidos', 'cargo', 'estado'),
+                'nombre_completo' => $personal->nombre_completo,
             ],
-            'usuario' => $empleado->usuario ? [
-                'id' => $empleado->usuario->id,
-                'email' => $empleado->usuario->email,
-                'estado' => $empleado->usuario->estado,
-                'rol' => $empleado->usuario->roles->first()?->name,
+            'usuario' => $personal->usuario ? [
+                'id' => $personal->usuario->id,
+                'email' => $personal->usuario->email,
+                'estado' => $personal->usuario->estado,
+                'rol' => $personal->usuario->roles->first()?->name,
             ] : null,
-            'administrable' => $this->puedeModificar($cf3j_peticion->user(), $empleado),
-            'esPropio' => $cf3j_peticion->user()->empleado_id === $empleado->id,
-            'protegido' => (bool) $empleado->usuario?->esSuperAdministrador(),
+            'administrable' => $this->puedeModificar($cf3j_peticion->user(), $personal),
+            'esPropio' => $cf3j_peticion->user()->personal_id === $personal->id,
+            'protegido' => (bool) $personal->usuario?->esSuperAdministrador(),
         ]);
     }
 
-    public function edit(Request $cf3j_peticion, Empleado $empleado): Response|RedirectResponse
+    public function edit(Request $cf3j_peticion, Personal $personal): Response|RedirectResponse
     {
-        if (! $this->puedeModificar($cf3j_peticion->user(), $empleado)) {
+        if (! $this->puedeModificar($cf3j_peticion->user(), $personal)) {
             return $this->sinPermisoSobre();
         }
 
-        return Inertia::render('empleados/Edit', [
-            'empleado' => $empleado->only('id', 'ci', 'nombres', 'apellidos', 'cargo', 'estado'),
+        return Inertia::render('personal/Edit', [
+            'personal' => $personal->only('id', 'ci', 'nombres', 'apellidos', 'cargo', 'estado'),
         ]);
     }
 
-    public function update(UpdateEmpleadoRequest $cf3j_peticion, Empleado $empleado): RedirectResponse
+    public function update(UpdatePersonalRequest $cf3j_peticion, Personal $personal): RedirectResponse
     {
         // Nadie cambia los datos de la persona detrás de un usuario con más permisos que él
-        if (! $this->puedeModificar($cf3j_peticion->user(), $empleado)) {
+        if (! $this->puedeModificar($cf3j_peticion->user(), $personal)) {
             return $this->sinPermisoSobre();
         }
 
-        $empleado->update($cf3j_peticion->validated());
+        $personal->update($cf3j_peticion->validated());
 
-        Inertia::flash('success', "Personal {$empleado->nombre_completo} actualizado correctamente.");
+        Inertia::flash('success', "Personal {$personal->nombre_completo} actualizado correctamente.");
 
-        return to_route('empleados.index');
+        return to_route('personal.index');
     }
 
-    // Activa o desactiva al empleado; si está inactivo, su usuario no puede iniciar sesión
-    public function cambiarEstado(Request $cf3j_peticion, Empleado $empleado): RedirectResponse
+    // Activa o desactiva al personal; si está inactivo, su usuario no puede iniciar sesión
+    public function cambiarEstado(Request $cf3j_peticion, Personal $personal): RedirectResponse
     {
-        // El empleado del súper administrador nunca se desactiva
-        if ($empleado->estado && $empleado->usuario?->esSuperAdministrador()) {
+        // El personal del súper administrador nunca se desactiva
+        if ($personal->estado && $personal->usuario?->esSuperAdministrador()) {
             Inertia::flash('error', Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO);
 
             return back();
         }
 
         // Nadie puede desactivarse a sí mismo y quedarse fuera del sistema
-        if ($empleado->estado && $cf3j_peticion->user()->empleado_id === $empleado->id) {
+        if ($personal->estado && $cf3j_peticion->user()->personal_id === $personal->id) {
             Inertia::flash('error', 'No puede desactivar su propio registro de personal.');
 
             return back();
         }
 
         // Nadie bloquea ni devuelve el acceso a un usuario con más permisos que él
-        if (! $this->puedeModificar($cf3j_peticion->user(), $empleado)) {
+        if (! $this->puedeModificar($cf3j_peticion->user(), $personal)) {
             Inertia::flash('error', 'No puede cambiar el estado de esta persona: su usuario tiene más permisos que usted.');
 
             return back();
         }
 
-        $empleado->update(['estado' => ! $empleado->estado]);
+        $personal->update(['estado' => ! $personal->estado]);
 
-        Inertia::flash('success', $empleado->estado
-            ? "Personal {$empleado->nombre_completo} activado."
-            : "Personal {$empleado->nombre_completo} desactivado; su usuario ya no podrá iniciar sesión.");
+        Inertia::flash('success', $personal->estado
+            ? "Personal {$personal->nombre_completo} activado."
+            : "Personal {$personal->nombre_completo} desactivado; su usuario ya no podrá iniciar sesión.");
 
         return back();
     }
 
-    // ¿Puede editar o cambiar el estado de este empleado? No si su usuario tiene más permisos que quien actúa
-    private function puedeModificar(Usuario $cf3j_usuarioActual, Empleado $cf3j_empleado): bool
+    // ¿Puede editar o cambiar el estado de este personal? No si su usuario tiene más permisos que quien actúa
+    private function puedeModificar(Usuario $cf3j_usuarioActual, Personal $cf3j_personal): bool
     {
-        return ! $cf3j_empleado->usuario || $cf3j_usuarioActual->puedeAdministrar($cf3j_empleado->usuario);
+        return ! $cf3j_personal->usuario || $cf3j_usuarioActual->puedeAdministrar($cf3j_personal->usuario);
     }
 
-    // Respuesta cuando se intenta modificar al empleado de un usuario con más permisos que el actual
+    // Respuesta cuando se intenta modificar al personal de un usuario con más permisos que el actual
     private function sinPermisoSobre(): RedirectResponse
     {
         Inertia::flash('error', 'No puede modificar a esta persona: su usuario tiene más permisos que usted.');
 
-        return to_route('empleados.index');
+        return to_route('personal.index');
     }
 }

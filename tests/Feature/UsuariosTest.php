@@ -1,8 +1,8 @@
 <?php
 
-// Módulo de usuarios: cuenta de acceso para empleados registrados, contraseña confirmada y un rol
+// Módulo de usuarios: cuenta de acceso para personal registrados, contraseña confirmada y un rol
 
-use App\Models\Empleado;
+use App\Models\Personal;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
 use Database\Seeders\UsuariosSeeder;
@@ -17,14 +17,14 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     $this->seed([RolesPermisosSeeder::class, UsuariosSeeder::class]);
     $this->admin = Usuario::where('email', 'admin@campoferial3dejulio.com')->first();
-    $this->empleado = Empleado::factory()->create();
+    $this->personal = Personal::factory()->create();
 });
 
-// Datos válidos de un usuario nuevo para $cf3j_empleado
-function datosUsuario(Empleado $cf3j_empleado, array $cf3j_cambios = []): array
+// Datos válidos de un usuario nuevo para $cf3j_personal
+function datosUsuario(Personal $cf3j_personal, array $cf3j_cambios = []): array
 {
     return [...[
-        'empleado_id' => $cf3j_empleado->id,
+        'personal_id' => $cf3j_personal->id,
         'email' => 'nuevo@campoferial3dejulio.com',
         'password' => 'clave2026',
         'password_confirmation' => 'clave2026',
@@ -32,13 +32,13 @@ function datosUsuario(Empleado $cf3j_empleado, array $cf3j_cambios = []): array
     ], ...$cf3j_cambios];
 }
 
-test('se crea el usuario de un empleado con un rol y puede iniciar sesión', function () {
+test('se crea el usuario de un personal con un rol y puede iniciar sesión', function () {
     $this->actingAs($this->admin)
-        ->post(route('usuarios.store'), datosUsuario($this->empleado, ['email' => ' Nuevo@CampoFerial3deJulio.com ']))
+        ->post(route('usuarios.store'), datosUsuario($this->personal, ['email' => ' Nuevo@CampoFerial3deJulio.com ']))
         ->assertRedirect(route('usuarios.index'));
 
     $cf3j_usuario = Usuario::where('email', 'nuevo@campoferial3dejulio.com')->first();
-    expect($cf3j_usuario->empleado_id)->toBe($this->empleado->id)
+    expect($cf3j_usuario->personal_id)->toBe($this->personal->id)
         ->and($cf3j_usuario->getRoleNames()->all())->toBe([Usuario::ROL_CONTADOR])
         ->and(Hash::check('clave2026', $cf3j_usuario->password_hash))->toBeTrue();
 
@@ -48,7 +48,7 @@ test('se crea el usuario de un empleado con un rol y puede iniciar sesión', fun
 
 test('las contraseñas deben coincidir y tener letras y números', function (array $cf3j_cambios) {
     $this->actingAs($this->admin)
-        ->post(route('usuarios.store'), datosUsuario($this->empleado, $cf3j_cambios))
+        ->post(route('usuarios.store'), datosUsuario($this->personal, $cf3j_cambios))
         ->assertSessionHasErrors('password');
 })->with([
     'no coinciden' => [['password_confirmation' => 'otraclave1']],
@@ -56,35 +56,35 @@ test('las contraseñas deben coincidir y tener letras y números', function (arr
     'sin números' => [['password' => 'soloLetras', 'password_confirmation' => 'soloLetras']],
 ]);
 
-test('un empleado no puede tener dos usuarios ni usarse uno inactivo', function () {
-    $cf3j_conUsuario = Usuario::where('email', 'contador@campoferial3dejulio.com')->first()->empleado;
-    $cf3j_inactivo = Empleado::factory()->inactivo()->create();
+test('un personal no puede tener dos usuarios ni usarse uno inactivo', function () {
+    $cf3j_conUsuario = Usuario::where('email', 'contador@campoferial3dejulio.com')->first()->personal;
+    $cf3j_inactivo = Personal::factory()->inactivo()->create();
 
-    $this->actingAs($this->admin)->post(route('usuarios.store'), datosUsuario($cf3j_conUsuario))->assertSessionHasErrors('empleado_id');
-    $this->actingAs($this->admin)->post(route('usuarios.store'), datosUsuario($cf3j_inactivo))->assertSessionHasErrors('empleado_id');
+    $this->actingAs($this->admin)->post(route('usuarios.store'), datosUsuario($cf3j_conUsuario))->assertSessionHasErrors('personal_id');
+    $this->actingAs($this->admin)->post(route('usuarios.store'), datosUsuario($cf3j_inactivo))->assertSessionHasErrors('personal_id');
 });
 
 test('el correo es único y el rol debe existir', function () {
     $this->actingAs($this->admin)
-        ->post(route('usuarios.store'), datosUsuario($this->empleado, ['email' => 'contador@campoferial3dejulio.com', 'rol' => 'NO EXISTE']))
+        ->post(route('usuarios.store'), datosUsuario($this->personal, ['email' => 'contador@campoferial3dejulio.com', 'rol' => 'NO EXISTE']))
         ->assertSessionHasErrors(['email', 'rol']);
 });
 
-test('el formulario solo ofrece empleados activos sin usuario', function () {
-    Empleado::factory()->inactivo()->create();
+test('el formulario solo ofrece personal activos sin usuario', function () {
+    Personal::factory()->inactivo()->create();
 
     $this->actingAs($this->admin)
-        ->get(route('usuarios.create', ['empleado' => $this->empleado->id]))
+        ->get(route('usuarios.create', ['personal' => $this->personal->id]))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
             ->component('usuarios/Create')
-            ->has('empleados', 1)
-            ->where('empleados.0.id', $this->empleado->id)
-            ->where('empleadoId', $this->empleado->id));
+            ->has('personal', 1)
+            ->where('personal.0.id', $this->personal->id)
+            ->where('personalId', $this->personal->id));
 });
 
 test('editar cambia el correo y el único rol', function () {
     Role::create(['name' => 'AUXILIAR CONTABLE'])->syncPermissions(['plan_cuentas.ver']);
-    $cf3j_usuario = Usuario::factory()->create(['empleado_id' => $this->empleado->id]);
+    $cf3j_usuario = Usuario::factory()->create(['personal_id' => $this->personal->id]);
     $cf3j_usuario->assignRole(Usuario::ROL_CONTADOR);
 
     $this->actingAs($this->admin)
@@ -98,7 +98,7 @@ test('editar cambia el correo y el único rol', function () {
 
 test('el rol SUPER ADMINISTRADOR es único: el súper administrador no lo asigna al crear ni al editar', function () {
     $this->actingAs($this->admin)
-        ->post(route('usuarios.store'), datosUsuario($this->empleado, ['rol' => Usuario::ROL_SUPER_ADMINISTRADOR]))
+        ->post(route('usuarios.store'), datosUsuario($this->personal, ['rol' => Usuario::ROL_SUPER_ADMINISTRADOR]))
         ->assertSessionHasErrors(['rol' => Usuario::ERROR_ROL_UNICO]);
     expect(Usuario::where('email', 'nuevo@campoferial3dejulio.com')->exists())->toBeFalse();
 
@@ -140,17 +140,17 @@ test('nadie puede desactivarse ni cambiarse el rol a sí mismo', function () {
         ->and($this->admin->esSuperAdministrador())->toBeTrue();
 });
 
-test('la cuenta y el empleado del súper administrador nunca se desactivan', function () {
+test('la cuenta y el personal del súper administrador nunca se desactivan', function () {
     // Duplicado creado antes de que el rol fuera único (la aplicación ya no lo permite)
     $cf3j_otroAdmin = Usuario::factory()->create()->assignRole(Usuario::ROL_SUPER_ADMINISTRADOR);
 
     $this->actingAs($cf3j_otroAdmin)->patch(route('usuarios.estado', $this->admin))
         ->assertSessionHas('inertia.flash_data.error', Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO);
-    $this->actingAs($cf3j_otroAdmin)->patch(route('empleados.estado', $this->admin->empleado))
+    $this->actingAs($cf3j_otroAdmin)->patch(route('personal.estado', $this->admin->personal))
         ->assertSessionHas('inertia.flash_data.error', Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO);
 
     expect($this->admin->refresh()->estado)->toBeTrue()
-        ->and($this->admin->empleado->refresh()->estado)->toBeTrue();
+        ->and($this->admin->personal->refresh()->estado)->toBeTrue();
 
     // Si quedó inactivo desde la base de datos, sí se puede volver a activar
     $this->admin->update(['estado' => false]);
@@ -165,12 +165,12 @@ test('los listados y las fichas marcan como protegidos los datos del súper admi
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('protegido', true));
     $this->actingAs($this->admin)->get(route('usuarios.show', $cf3j_contador))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('protegido', false));
-    $this->actingAs($this->admin)->get(route('empleados.show', $this->admin->empleado))
+    $this->actingAs($this->admin)->get(route('personal.show', $this->admin->personal))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('protegido', true));
     $this->actingAs($this->admin)->get(route('usuarios.index', ['buscar' => $this->admin->email]))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('usuarios.data.0.protegido', true));
-    $this->actingAs($this->admin)->get(route('empleados.index', ['buscar' => $this->admin->empleado->ci]))
-        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('empleados.data.0.protegido', true));
+    $this->actingAs($this->admin)->get(route('personal.index', ['buscar' => $this->admin->personal->ci]))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('personal.data.0.protegido', true));
 });
 
 test('restablecer la contraseña exige escribirla dos veces', function () {
@@ -191,7 +191,7 @@ test('el contador no tiene acceso al módulo de usuarios', function () {
     $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
 
     $this->actingAs($cf3j_contador)->get(route('usuarios.index'))->assertForbidden();
-    $this->actingAs($cf3j_contador)->post(route('usuarios.store'), datosUsuario($this->empleado))->assertForbidden();
+    $this->actingAs($cf3j_contador)->post(route('usuarios.store'), datosUsuario($this->personal))->assertForbidden();
 });
 
 // Usuario con un rol que administra usuarios sin ser súper administrador
@@ -209,14 +209,14 @@ test('quien no es súper administrador solo asigna roles con permisos que él ti
 
     foreach ([Usuario::ROL_SUPER_ADMINISTRADOR, Usuario::ROL_CONTADOR] as $cf3j_rol) {
         $this->actingAs($cf3j_rrhh)
-            ->post(route('usuarios.store'), datosUsuario($this->empleado, ['rol' => $cf3j_rol]))
+            ->post(route('usuarios.store'), datosUsuario($this->personal, ['rol' => $cf3j_rol]))
             ->assertSessionHasErrors('rol');
     }
     expect(Usuario::where('email', 'nuevo@campoferial3dejulio.com')->exists())->toBeFalse();
 
     // Su propio rol sí lo puede asignar, y el formulario solo ofrece ese
     $this->actingAs($cf3j_rrhh)
-        ->post(route('usuarios.store'), datosUsuario($this->empleado, ['rol' => 'RECURSOS HUMANOS']))
+        ->post(route('usuarios.store'), datosUsuario($this->personal, ['rol' => 'RECURSOS HUMANOS']))
         ->assertSessionHasNoErrors();
     $this->actingAs($cf3j_rrhh)->get(route('usuarios.create'))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('roles', ['RECURSOS HUMANOS']));
@@ -258,7 +258,7 @@ test('restablecer la contraseña cierra las sesiones abiertas de ese usuario', f
     expect(DB::table('sessions')->pluck('id')->all())->not->toContain('sesion-contador')->toContain('sesion-admin');
 });
 
-test('la ficha del usuario muestra su cuenta, su empleado y los permisos de su rol', function () {
+test('la ficha del usuario muestra su cuenta, su personal y los permisos de su rol', function () {
     $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
 
     $this->actingAs($this->admin)->get(route('usuarios.show', $cf3j_contador))
@@ -267,8 +267,8 @@ test('la ficha del usuario muestra su cuenta, su empleado y los permisos de su r
             ->where('usuario.email', 'contador@campoferial3dejulio.com')
             ->where('usuario.rol', Usuario::ROL_CONTADOR)
             ->where('usuario.esSuperAdministrador', false)
-            ->where('usuario.empleado.id', $cf3j_contador->empleado_id)
-            ->has('usuario.permisos', 47)
+            ->where('usuario.personal.id', $cf3j_contador->personal_id)
+            ->has('usuario.permisos', 40)
             ->where('administrable', true));
 
     $this->actingAs($this->admin)->get(route('usuarios.show', $this->admin))

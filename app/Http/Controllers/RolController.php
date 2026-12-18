@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreRolRequest;
 use App\Http\Requests\UpdateRolRequest;
 use App\Models\Usuario;
+use App\Support\EtiquetasPermisos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -123,20 +124,7 @@ class RolController extends Controller implements HasMiddleware
     // Permisos agrupados por módulo (la parte del nombre antes del punto)
     private function permisosPorModulo(): array
     {
-        return Permission::query()
-            ->orderBy('name')
-            ->pluck('name')
-            ->groupBy(fn (string $cf3j_permiso) => str($cf3j_permiso)->before('.')->value())
-            ->map(fn ($cf3j_permisos, string $cf3j_modulo) => [
-                'modulo' => $cf3j_modulo,
-                'titulo' => str($cf3j_modulo)->replace('_', ' ')->ucfirst()->value(),
-                'permisos' => $cf3j_permisos->map(fn (string $cf3j_permiso) => [
-                    'nombre' => $cf3j_permiso,
-                    'accion' => str($cf3j_permiso)->after('.')->replace('_', ' ')->ucfirst()->value(),
-                ])->values(),
-            ])
-            ->values()
-            ->all();
+        return EtiquetasPermisos::agrupar(Permission::query()->pluck('name'));
     }
 
     // El SUPER ADMINISTRADOR siempre tiene acceso total (Gate::before)

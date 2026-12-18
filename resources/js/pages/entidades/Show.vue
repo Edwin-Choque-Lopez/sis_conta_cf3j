@@ -1,9 +1,10 @@
 <script setup>
-// Ficha de una entidad (EntidadController@show); la sección de documentos llegará con su módulo
+// Ficha de una entidad (EntidadController@show) con sus documentos de identidad escaneados (CI o NIT)
+import { ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Pencil, Power, PowerOff } from 'lucide-vue-next';
+import { ArrowLeft, Download, Eye, FileUp, IdCard, Pencil, Power, PowerOff, RefreshCw } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
-import EnConstruccion from '@/components/ui/EnConstruccion.vue';
+import ModalDocumentoIdentidad from '@/components/entidades/ModalDocumentoIdentidad.vue';
 import { ICONOS_TIPO } from '@/components/entidades/tiposEntidad';
 import { usePermission } from '@/composables/usePermission';
 import { useConfirmacion } from '@/composables/useConfirmacion';
@@ -12,10 +13,16 @@ const cf3j_props = defineProps({
     entidad: { type: Object, required: true },
     tiposEntidad: { type: Object, required: true },
     tiposDocumento: { type: Object, required: true },
+    documentos: { type: Array, default: null }, // null: sin permiso para verlos
+    tiposDocumentoIdentidad: { type: Object, required: true },
+    maxMb: { type: Number, default: 10 },
 });
 
 const { can } = usePermission();
 const { confirmar } = useConfirmacion();
+
+// Documento del modal: { nuevo: true } al subir, el documento al reemplazar, null cerrado
+const cf3j_documentoModal = ref(null);
 
 const cambiarEstado = async () => {
     const cf3j_desactivar = cf3j_props.entidad.estado;
@@ -84,11 +91,75 @@ const cambiarEstado = async () => {
             </div>
 
             <div class="lg:col-span-2">
-                <EnConstruccion
-                    titulo="Documentos de la entidad"
-                    mensaje="Próximamente: aquí se guardarán el CI del dueño, el NIT, licencias y otros documentos de esta entidad."
-                />
+                <div v-if="documentos !== null" class="card bg-base-100 shadow-sm">
+                    <div class="card-body">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <div class="rounded-box bg-primary/10 text-primary p-3">
+                                <IdCard class="size-6" />
+                            </div>
+                            <div class="flex-1">
+                                <h2 class="card-title">Documentos de identidad</h2>
+                                <p class="text-sm text-base-content/60">CI o NIT escaneado de la entidad (PDF)</p>
+                            </div>
+                            <button v-if="can('documentos_identidad.subir')" type="button" class="btn btn-primary btn-sm" @click="cf3j_documentoModal = { nuevo: true }">
+                                <FileUp class="size-4" /> Subir documento
+                            </button>
+                        </div>
+
+                        <p v-if="documentos.length === 0" class="mt-4 text-base-content/60">Esta entidad todavía no tiene documentos escaneados.</p>
+                        <div v-else class="overflow-x-auto mt-4">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Documento</th>
+                                        <th>Subido por</th>
+                                        <th class="text-right">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="cf3j_documento in documentos" :key="cf3j_documento.id">
+                                        <td>
+                                            <span class="badge badge-primary badge-soft">{{ cf3j_documento.tipo }}</span>
+                                            <span class="ms-2 text-sm text-base-content/70">{{ tiposDocumentoIdentidad[cf3j_documento.tipo] }}</span>
+                                        </td>
+                                        <td>{{ cf3j_documento.subido_por }}</td>
+                                        <td class="text-right whitespace-nowrap">
+                                            <a :href="route('entidades.documentos.ver', { entidad: entidad.id, documento: cf3j_documento.id })" target="_blank" class="btn btn-ghost btn-sm" title="Ver">
+                                                <Eye class="size-4" />
+                                            </a>
+                                            <a
+                                                v-if="can('documentos_identidad.descargar')"
+                                                :href="route('entidades.documentos.descargar', { entidad: entidad.id, documento: cf3j_documento.id })"
+                                                class="btn btn-ghost btn-sm"
+                                                title="Descargar"
+                                            >
+                                                <Download class="size-4" />
+                                            </a>
+                                            <button
+                                                v-if="can('documentos_identidad.reemplazar')"
+                                                type="button"
+                                                class="btn btn-ghost btn-sm"
+                                                title="Reemplazar"
+                                                @click="cf3j_documentoModal = cf3j_documento"
+                                            >
+                                                <RefreshCw class="size-4" />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
+
+        <ModalDocumentoIdentidad
+            :entidad-id="entidad.id"
+            :documento="cf3j_documentoModal"
+            :tipos="tiposDocumentoIdentidad"
+            :max-mb="maxMb"
+            @cerrar="cf3j_documentoModal = null"
+        />
     </AppLayout>
 </template>

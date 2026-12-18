@@ -14,7 +14,7 @@ class ComprobantePdf
     // Genera el PDF y lo muestra en el navegador (no se guarda en disco)
     public function mostrar(Comprobante $cf3j_comprobante): Response
     {
-        $cf3j_comprobante->loadMissing(['entidad', 'empleado', 'anuladoPor.empleado', 'detalles.cuenta']);
+        $cf3j_comprobante->loadMissing(['entidad', 'personal', 'anuladoPor.personal', 'detalles.cuenta']);
 
         $cf3j_totalDebe = 0;
         $cf3j_totalHaber = 0;
@@ -47,7 +47,7 @@ class ComprobantePdf
             // Tipo de cambio sin ceros de sobra: 6.9600 → 6.96
             'cf3j_tipoCambio' => $cf3j_comprobante->tipo_cambio === null ? '' : preg_replace('/(\.\d{2}\d*?)0+$/', '$1', $cf3j_comprobante->tipo_cambio),
             'cf3j_simbolo' => Comprobante::SIMBOLOS_MONEDA[$cf3j_comprobante->moneda],
-            'cf3j_anuladoPor' => $cf3j_comprobante->anuladoPor?->empleado?->nombre_completo ?? $cf3j_comprobante->anuladoPor?->email,
+            'cf3j_anuladoPor' => $cf3j_comprobante->anuladoPor?->personal?->nombre_completo ?? $cf3j_comprobante->anuladoPor?->email,
             'cf3j_empresa' => config('empresa'),
             'cf3j_logo' => $this->logoBase64(),
         ])->setPaper('letter', 'portrait');

@@ -12,15 +12,16 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Módulo | Estado | Ruta Ziggy | Controlador | Permisos (`RolesPermisosSeeder`) |
 |---|---|---|---|---|
 | Inicio de sesión | Listo | `login`, `logout` | `Auth\LoginController` | — (limitador `login`: 5 intentos/min por correo e IP y 20 por IP) |
-| Inicio (dashboard) | En construcción (solo la tabla de comprobantes sin escaneado) | `dashboard` | `DashboardController` | — (la tabla, con `archivos.subir`) |
+| Inicio (dashboard) | En construcción (solo la tabla de comprobantes sin escaneado) | `dashboard` | `DashboardController` | — (la tabla, con `comprobantes_escaneados.subir`) |
 | Plan de cuentas | Listo | `plan_cuentas.*` | `CuentaController` | `plan_cuentas.ver/crear/editar/desactivar/eliminar/exportar` |
 | Entidades | Listo (sin documentos) | `entidades.*` | `EntidadController` | `entidades.ver/crear/editar/desactivar` |
-| Empleados (en pantalla, «Personal») | Listo (con ficha `empleados.show`) | `empleados.*` | `EmpleadoController` | `empleados.ver/crear/editar/desactivar` |
+| Personal (tabla `personal`) | Listo (con ficha `personal.show`) | `personal.*` | `PersonalController` | `personal.ver/crear/editar/desactivar` |
 | Usuarios | Listo (con ficha `usuarios.show`) | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
 | Roles | Listo | `roles.*` | `RolController` | Ninguno: solo el SUPER ADMINISTRADOR (middleware `role:`) |
 | Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/editar/anular/imprimir` |
-| Comprobante escaneado (tabla `archivos`) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `archivos.ver/subir/editar` (`eliminar` y `descargar` sin uso) |
-| Reportes, activos fijos, depreciación, cotizaciones, tipos de documento, documentos (de entidad y generales), auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
+| Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/subir/reemplazar` |
+| Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
+| Reportes, activos fijos, depreciación, cotizaciones, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 ### Documentación fuera del repositorio (carpeta padre `../`)
 
@@ -101,7 +102,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   transferencias: letras, números y guiones, de 1 a 20 en mayúsculas (`NUMERO_DOCUMENTO`, `MAX_DOCUMENTO`). El PDF usa la
   misma etiqueta.
 - El destinatario (sección «Razón social» del formulario) es **una entidad o una persona del personal activa**
-  (`entidad_id` o `empleado_id`, nunca ambos; en pantalla se dice «Personal»). Al editar no se cambian el tipo, el mes del
+  (`entidad_id` o `personal_id`, nunca ambos; en pantalla se dice «Personal»). Al editar no se cambian el tipo, el mes del
   número ni el destinatario (`UpdateComprobanteRequest::CAMPOS_FIJOS` quita el tipo y el destinatario de las reglas).
 - Líneas: mínimo 2, máximo 100; cada una con un solo monto > 0 (debe **o** haber), al menos una al debe y otra al haber,
   y totales iguales (`StoreComprobanteRequest::after()`). Solo cuentas activas con `acepta_movimiento`; la misma cuenta
@@ -118,41 +119,41 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   `$us` (`Comprobante::SIMBOLOS_MONEDA`), totales, «Son:», firmas CONTADOR y GERENTE y Firma/Nombre/C.I. de quien recibe;
   carta vertical y marca de agua ANULADO; se abre en el navegador (`stream`). Al guardar, `store`/`update` redirigen a la ficha con `?imprimir=1` y la
   ficha lo abre en otra pestaña.
-- **Escaneado firmado** (tabla `archivos`, modelo `Archivo`, `EscaneadoController`): **un PDF por comprobante**
-  (`comprobante_id` único), hasta 10 MB (`Archivo::MAX_KB`, `SubirEscaneadoRequest`: `mimes:pdf` y `mimetypes:application/pdf`).
+- **Escaneado firmado** (tabla `comprobantes_escaneados`, modelo `ComprobanteEscaneado`, `EscaneadoController`): **un PDF por comprobante**
+  (`comprobante_id` único), hasta 10 MB (`ComprobanteEscaneado::MAX_KB`, `SubirEscaneadoRequest`: `mimes:pdf` y `mimetypes:application/pdf`).
   Solo guarda `comprobante_id`, `usuario_id` (quien lo subió o reemplazó) y `ruta_archivo`: **sin** tipo de documento,
   título ni descripción (decisión del usuario, se aparta de `BdD.md`). Se guarda en el disco privado `local`
   (`storage/app/private/comprobantes/{gestión}/{Nro. Doc.}-{aleatorio}.pdf`) y se ve con `comprobantes.escaneado.ver`
-  (`inline`, permiso `archivos.ver`). Subir (`archivos.subir`) rechaza un segundo archivo (`ERROR_YA_TIENE`); «Reemplazar»
-  (`archivos.editar`, ruta POST `.../escaneado/reemplazar` porque los archivos no viajan por PUT) cambia la ruta dentro
+  (`inline`, permiso `comprobantes_escaneados.ver`). Subir (`comprobantes_escaneados.subir`) rechaza un segundo archivo (`ERROR_YA_TIENE`); «Reemplazar»
+  (`comprobantes_escaneados.reemplazar`, ruta POST `.../escaneado/reemplazar` porque los archivos no viajan por PUT) cambia la ruta dentro
   de una transacción y borra el PDF anterior después. Vale para vigentes y anulados de la gestión en curso; los de otra
   gestión redirigen con `ERROR_OTRA_GESTION`. En Vue, `ModalEscaneado` (Show, Index y Dashboard; `forceFormData`, barra
   de progreso). El índice envía `tiene_escaneado` y la ficha `escaneado` (`subido_por`). El Dashboard lista, para quien
-  tiene `archivos.subir`, los **vigentes** de la gestión sin escaneado (más antiguos primero, `paginate(10)` con
+  tiene `comprobantes_escaneados.subir`, los **vigentes** de la gestión sin escaneado (más antiguos primero, `paginate(10)` con
   `?pagina=`). Si el archivo supera `post_max_size` de PHP, `bootstrap/app.php` convierte el 413 en un regreso con aviso;
   `upload_max_filesize` y `post_max_size` deben ser de al menos 11M para aceptar los 10 MB.
 - En Vue, `SelectorCuenta` (con `CampoAutocompletar`, resaltado claro para que se lea la ruta) sugiere cuentas de
   movimiento por código o nombre y muestra su ruta y descripción; `ComprobanteForm` deshabilita Guardar mientras no cuadre.
 
-### Reglas de empleados, usuarios y roles
-- En la interfaz, el módulo Empleados se llama **Personal** (menú, títulos, botones y mensajes); en el código, las rutas,
-  los permisos, el modelo y la tabla siguen siendo `empleados`.
-- `empleados` (personal) y `usuarios` (cuenta de acceso: `empleado_id` único, `email`, `password_hash`,
+### Reglas de personal, usuarios y roles
+- El módulo se llama **Personal** en todo: tabla `personal`, modelo `Personal`, rutas y permisos `personal.*`, columna `personal_id`
+  (en `usuarios` y `comprobantes`), páginas `pages/personal` y `PersonalForm`.
+- `personal` y `usuarios` (cuenta de acceso: `personal_id` único, `email`, `password_hash`,
   `estado`). El modelo de autenticación es `App\Models\Usuario` (no hay `User` ni tabla `users`); la
   contraseña está en `password_hash` (`$authPasswordName`) y no hay "recordarme" (`$rememberTokenName = ''`).
-- Login solo si `usuarios.estado` **y** `empleados.estado` son `true` (`Usuario::puedeIniciarSesion()`,
+- Login solo si `usuarios.estado` **y** `personal.estado` son `true` (`Usuario::puedeIniciarSesion()`,
   `Auth::attemptWhen`), con un mensaje de error genérico. El middleware `activo` (`VerificarUsuarioActivo`)
   cierra la sesión en la siguiente petición si se desactivan.
-- Empleados y usuarios no se eliminan: se desactivan. Un solo rol por usuario (`syncRoles([$rol])`).
+- El personal y los usuarios no se eliminan: se desactivan. Un solo rol por usuario (`syncRoles([$rol])`).
 - Nadie se desactiva ni se cambia el rol a sí mismo; siempre queda un SUPER ADMINISTRADOR activo
-  (`Usuario::esUltimoSuperAdministrador()`). La cuenta y el empleado del SUPER ADMINISTRADOR **nunca se desactivan**,
+  (`Usuario::esUltimoSuperAdministrador()`). La cuenta y el registro de personal del SUPER ADMINISTRADOR **nunca se desactivan**,
   ni siquiera otro súper administrador (`Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO`); si quedaron inactivos desde la
   base de datos, sí se pueden activar. Listados y fichas envían `protegido` para ocultar el botón. El rol SUPER ADMINISTRADOR no se edita ni se elimina; un rol con
   usuarios no se elimina.
 - Nadie otorga ni administra más permisos de los que tiene (evita escalar privilegios; el SUPER ADMINISTRADOR
   pasa siempre): `Usuario::puedeAsignarRol()` al crear un usuario o cambiarle el rol y `Usuario::puedeAdministrar()`
-  para editar, desactivar o restablecer la contraseña de otro usuario y para editar o cambiar el estado de su empleado.
-  Los listados (y las fichas) de usuarios y empleados envían `administrable`.
+  para editar, desactivar o restablecer la contraseña de otro usuario y para editar o cambiar el estado de su registro de personal.
+  Los listados (y las fichas) de usuarios y personal envían `administrable`.
 - El módulo **Roles** es exclusivo del SUPER ADMINISTRADOR: no existen permisos `roles.*` (no se pueden otorgar),
   `RolController` usa `role:SUPER ADMINISTRADOR` y el menú lo muestra con `rol:` en lugar de `permiso:`. El único permiso
   relacionado que se otorga es `usuarios.asignar_roles`. Un rol se elimina solo si **ningún** usuario lo tiene, aunque
@@ -161,7 +162,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   otro súper administrador (`puedeAsignarRol()` lo rechaza siempre y el controlador responde `Usuario::ERROR_ROL_UNICO`).
   **Riesgo asumido** (Auditoría 2, hallazgo 3): si olvida su contraseña nadie puede restablecerla desde el sistema; la
   única salida es la base de datos. No hay comando de recuperación por decisión del usuario.
-- Fichas de solo lectura con el permiso `*.ver`: `empleados/Show` (datos y su usuario) y `usuarios/Show` (cuenta, empleado
+- Fichas de solo lectura con el permiso `*.ver`: `personal/Show` (datos y su usuario) y `usuarios/Show` (cuenta, personal
   y permisos efectivos agrupados por módulo; el súper administrador muestra «Acceso total»).
 - Textos de personas: solo letras y espacios (`NormalizaTextos::SOLO_LETRAS`), nombres y apellidos máx. 35.
   CI: `NormalizaTextos::CI` (5–10 dígitos y complemento opcional `-1B`). Nombres de cuentas y razones
@@ -182,8 +183,11 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Nombre en mayúsculas: persona máx. 35, solo letras y espacios (`SOLO_LETRAS`, «Nombre completo»); empresa u otro, máx. 150 y
   `NOMBRE_GENERAL` («Razón social»).
 - No se eliminan (no hay `destroy`): se desactivan y las inactivas siguen en la lista.
-- Los documentos de la entidad (`documentos_entidad`) están pendientes; la ficha (`entidades/Show`) muestra
-  un `EnConstruccion` en su lugar.
+- **Documentos de identidad** (tabla `documentos_identidad_entidad`, modelo `DocumentoIdentidad`, `DocumentoIdentidadController`):
+  varios PDF por entidad (1:N), cada uno con `tipo` **CI** o **NIT** (`DocumentoIdentidad::TIPOS`, sin tabla de tipos),
+  `usuario_id` y `ruta_archivo` (`storage/app/private/entidades/{id}/`), hasta 10 MB (`SubirDocumentoIdentidadRequest`).
+  No se eliminan; «Reemplazar» cambia el PDF y conserva el tipo. La ficha `entidades/Show` los lista (prop `documentos`,
+  `null` sin `documentos_identidad.ver`) con `ModalDocumentoIdentidad`. Un documento de otra entidad responde 404.
 
 ### Idioma
 - Idioma del dominio, de la interfaz y de los comentarios: **español**. Usa nombres en español para modelos,
@@ -225,7 +229,7 @@ Inertia, nunca Vue Router. `HandleInertiaRequests` comparte en todas las página
 
 | Capa | Archivo | Qué controla |
 |---|---|---|
-| 1. Sesión | `routes/web.php` (grupos `guest` y `['auth', 'activo']`) | Sin sesión → `/login`; cuenta o empleado inactivo → cierra la sesión |
+| 1. Sesión | `routes/web.php` (grupos `guest` y `['auth', 'activo']`) | Sin sesión → `/login`; cuenta o personal inactivo → cierra la sesión |
 | 2. Permiso | `middleware()` de cada controlador (`permission:modulo.accion`) | Sin permiso → 403. **Es la seguridad real** |
 | 3. Súper administrador | `AppServiceProvider` (`Gate::before`) | El rol SUPER ADMINISTRADOR pasa todas las verificaciones |
 | 4. Datos | Form Requests (`app/Http/Requests`) | Formato, obligatorios, únicos; mensajes en español |
@@ -240,7 +244,7 @@ app/Http/Requests/             Form Requests de validación (Store*/Update*; Upd
 app/Http/Requests/Concerns/NormalizaTextos.php  Limpieza de textos y regex comunes (SOLO_LETRAS, CI, NOMBRE_GENERAL)
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
-app/Models/                    Archivo, Comprobante, DetalleComprobante, Cuenta, Empleado, Entidad, Usuario (Spatie aporta Role y Permission)
+app/Models/                    Comprobante, ComprobanteEscaneado, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Personal, Usuario (Spatie aporta Role y Permission)
 app/Support/Montos.php         Dinero en centavos enteros y total en letras
 app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo
@@ -248,10 +252,10 @@ bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
 config/auth.php                Proveedor de usuarios → App\Models\Usuario
 routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, unificar_tipo_entidad, numeracion_mensual_comprobantes, archivos)
+database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, unificar_tipo_entidad, numeracion_mensual_comprobantes, comprobantes_escaneados, documentos_identidad_entidad)
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
-database/factories/            EmpleadoFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
+database/factories/            PersonalFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
 resources/views/app.blade.php  Plantilla raíz de Inertia (única vista Blade de las páginas) + script del tema
 resources/views/pdf/           Vistas Blade solo para generar PDF con DomPDF
 resources/css/app.css          Tailwind + daisyUI + temas "campoferial" (claro) y "campoferial-oscuro" (azul)
@@ -261,7 +265,7 @@ resources/js/pages/            Páginas (lo que renderiza Inertia::render) — s
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
-resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, EmpleadoForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado)
+resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad)
 resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion
 resources/js/utils/montos.js   Montos en centavos (BigInt) para sumar sin float
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
@@ -288,7 +292,7 @@ tests/Feature/                 Pruebas Pest (una por módulo)
       ];
   }
   ```
-- **Desactivar en lugar de eliminar** (empleados, usuarios, entidades, cuentas con historia): método
+- **Desactivar en lugar de eliminar** (personal, usuarios, entidades, cuentas con historia): método
   `cambiarEstado`, ruta `PATCH /{modulo}/{param}/estado` con nombre `{modulo}.estado`, permiso
   `{modulo}.desactivar`, y en Vue confirmación con `useConfirmacion` y fila atenuada (`opacity-60`) con badge.
 - **Listados:** `paginate(15)->withQueryString()`, filtros devueltos en la prop `filtros`, y en Vue
@@ -300,6 +304,8 @@ tests/Feature/                 Pruebas Pest (una por módulo)
 - **Respuestas:** `Inertia::render('modulo/Pagina', [...])` para mostrar; para guardar,
   `Inertia::flash('success'|'error', 'texto')` seguido de `to_route(...)` o `back()`.
   **No** uses `->with('success')`: el layout lee `usePage().flash` (flash nativo de Inertia 3).
+- **Etiquetas de permisos:** `App\Support\EtiquetasPermisos` da el título, la descripción del módulo y el texto de cada acción
+  que muestran `roles` (`RolForm`) y `usuarios/Show`; al crear un permiso, agrega aquí su texto.
 - **Permisos:** nombre `{modulo}.{accion}` (`ver`, `crear`, `editar`, `eliminar`, `desactivar` y otros especiales como
   `activos_fijos.dar_baja`). Todo permiso nuevo va en la constante `PERMISOS` de `RolesPermisosSeeder`; el seeder
   borra los que ya no están en la lista, así que renombrar uno se aplica con
@@ -327,7 +333,7 @@ tests/Feature/                 Pruebas Pest (una por módulo)
   Tipografía del sistema, 14 px de base (definida en `app.css`).
 - Para los formularios usa `useForm()` de `@inertiajs/vue3`; los errores llegan en `form.errors.campo`.
   Los formularios compartidos por Create/Edit van en `components/<modulo>/<Nombre>Form.vue` y reciben `form`.
-- Los campos de texto filtran en vivo los caracteres no permitidos (ver `EmpleadoForm`, `EntidadForm`); es solo
+- Los campos de texto filtran en vivo los caracteres no permitidos (ver `PersonalForm`, `EntidadForm`); es solo
   ayuda: el Form Request vuelve a validar.
 - Las URLs siempre con `route('nombre.ruta', params)` de Ziggy; nunca escribas `/cuentas` a mano.
 - Para la UI usa clases de **daisyUI 5** (`btn`, `card`, `table`, `fieldset`, `input`, `select`, `badge`,
@@ -344,7 +350,7 @@ tests/Feature/                 Pruebas Pest (una por módulo)
   `$cf3j_cuentaPadre`, `$cf3j_peticion`, `cf3j_form`, `cf3j_props`, `(cf3j_cuenta) => ...`, `v-for="cf3j_rol in roles"`.
   Vale para PHP, Vue/JS, pruebas, seeders, migraciones y las vistas Blade del PDF. Nada de nombres cortos (`$q`, `c`, `$i`).
 - **No** llevan el prefijo (cambiarlos rompe el sistema o la API entre capas):
-  - Parámetros de acción enlazados a la ruta por su nombre: `Cuenta $cuenta`, `Empleado $empleado`, `Entidad $entidad`,
+  - Parámetros de acción enlazados a la ruta por su nombre: `Cuenta $cuenta`, `Personal $personal`, `Entidad $entidad`,
     `Usuario $usuario`, `Role $rol` y `string $formato` en los controladores (Laravel busca `{cuenta}` por el nombre).
   - Propiedades y constantes de clase (`$rootView`, `$model`, `static::$password`, `MAX_NOMBRE`), métodos, funciones
     (`const guardar = () => ...`, `can`, `confirmar`) y clases.
@@ -383,11 +389,11 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 ## Pruebas
 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
-  `EntidadesTest`, `EmpleadosTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
-  (usa `travelTo()` para fijar la fecha), `EscaneadosTest` (`Storage::fake()` y `UploadedFile::fake()`); `tests/Unit/MontosTest` prueba los centavos y el literal.
+  `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
+  (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
-- Fábricas: `Usuario::factory()` (crea su empleado; contraseña `password1`), `Empleado::factory()->inactivo()`,
+- Fábricas: `Usuario::factory()` (crea su registro de personal; contraseña `password1`), `Personal::factory()->inactivo()`,
   `Entidad::factory()->persona()->otro()->inactiva()`.
 - Inertia 3 guarda los errores de validación en la sesión como arreglo: usa `assertSessionHasErrors([...])`,
   no `session('errors')->first()`.
@@ -431,10 +437,10 @@ php artisan db:seed --class=RolesPermisosSeeder   # aplicar cambios de permisos 
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 60 permisos, `Gate::before` y el módulo Roles).
-- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (47 permisos: todo menos usuarios,
-  empleados, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
-- Los usuarios iniciales y sus empleados están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 53 permisos, `Gate::before` y el módulo Roles).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (40 permisos: todo menos usuarios,
+  personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
+- Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).
 - Los nombres de los roles están en `Usuario::ROL_SUPER_ADMINISTRADOR` / `Usuario::ROL_CONTADOR`
   (y en `ROL_SUPER_ADMINISTRADOR` de `composables/usePermission.js`).
@@ -443,5 +449,5 @@ Después de `php artisan migrate:fresh --seed`:
 
 - Comprobantes: tipo de cambio desde una API, auditoría de cambios
   (`auditoria_registros`) y el formato final del PDF según el cliente.
-- Documentos de entidad (`documentos_entidad` + `tipos_documento`), contenido del dashboard y el resto de módulos.
+- Documentos generales, contenido del dashboard y el resto de módulos.
 - Observación abierta del diccionario de datos: `vidautil` como texto.

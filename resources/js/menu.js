@@ -26,7 +26,7 @@ export const menu = [
     {
         grupo: 'Administración',
         items: [
-            { label: 'Personal', ruta: 'empleados.index', icono: IdCard, permiso: 'empleados.ver' },
+            { label: 'Personal', ruta: 'personal.index', icono: IdCard, permiso: 'personal.ver' },
             { label: 'Usuarios', ruta: 'usuarios.index', icono: Users, permiso: 'usuarios.ver' },
             { label: 'Roles', ruta: 'roles.index', icono: ShieldCheck, permiso: null, rol: ROL_SUPER_ADMINISTRADOR },
         ],

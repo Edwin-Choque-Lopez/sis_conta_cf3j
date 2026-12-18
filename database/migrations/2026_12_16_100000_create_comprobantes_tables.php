@@ -16,8 +16,8 @@ return new class extends Migration
             $cf3j_tabla->date('fecha')->index()->comment('Fecha contable: del día 1 de su mes hasta hoy');
             $cf3j_tabla->unsignedSmallInteger('gestion')->comment('Año de la fecha; la numeración se reinicia cada gestión');
             $cf3j_tabla->unsignedInteger('numero_correlativo')->comment('Correlativo por tipo y gestión (se muestra con 8 dígitos)');
-            $cf3j_tabla->foreignId('entidad_id')->nullable()->constrained('entidades')->restrictOnDelete()->comment('Destinatario entidad (o empleado_id)');
-            $cf3j_tabla->foreignId('empleado_id')->nullable()->constrained('empleados')->restrictOnDelete()->comment('Destinatario empleado (o entidad_id)');
+            $cf3j_tabla->foreignId('entidad_id')->nullable()->constrained('entidades')->restrictOnDelete()->comment('Destinatario entidad (o personal_id)');
+            $cf3j_tabla->foreignId('personal_id')->nullable()->constrained('personal')->restrictOnDelete()->comment('Destinatario personal (o entidad_id)');
             $cf3j_tabla->foreignId('usuario_id')->constrained('usuarios')->restrictOnDelete()->comment('Usuario que lo registró');
             $cf3j_tabla->string('moneda', 3)->default('BOB')->comment('BOB o USD');
             $cf3j_tabla->decimal('tipo_cambio', 10, 4)->nullable()->comment('Pendiente: se obtendrá de una API');

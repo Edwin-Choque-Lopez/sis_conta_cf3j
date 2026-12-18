@@ -9,7 +9,7 @@ use Illuminate\Support\Arr;
 class UpdateComprobanteRequest extends StoreComprobanteRequest
 {
     // Campos que fija el registro y no se editan
-    public const CAMPOS_FIJOS = ['tipo_comprobante', 'destinatario_tipo', 'entidad_id', 'empleado_id'];
+    public const CAMPOS_FIJOS = ['tipo_comprobante', 'destinatario_tipo', 'entidad_id', 'personal_id'];
 
     // Las mismas reglas que al registrar, sin los campos fijos
     public function rules(): array

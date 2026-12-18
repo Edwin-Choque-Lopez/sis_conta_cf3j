@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
-use App\Models\Empleado;
+use App\Models\Personal;
 use App\Models\Usuario;
 use Illuminate\Database\Seeder;
 
-// Crea un empleado y su usuario por cada rol (contraseñas sencillas solo para desarrollo)
+// Crea un personal y su usuario por cada rol (contraseñas sencillas solo para desarrollo)
 class UsuariosSeeder extends Seeder
 {
     // Usuarios iniciales: correo => [ci, nombres, apellidos, cargo, rol, contraseña]
@@ -18,8 +18,8 @@ class UsuariosSeeder extends Seeder
     public function run(): void
     {
         foreach (self::USUARIOS as $cf3j_correo => [$cf3j_ci, $cf3j_nombres, $cf3j_apellidos, $cf3j_cargo, $cf3j_rol, $cf3j_contrasena]) {
-            // Primero el empleado (se identifica por su CI)
-            $cf3j_empleado = Empleado::updateOrCreate(
+            // Primero el personal (se identifica por su CI)
+            $cf3j_personal = Personal::updateOrCreate(
                 ['ci' => $cf3j_ci],
                 ['nombres' => $cf3j_nombres, 'apellidos' => $cf3j_apellidos, 'cargo' => $cf3j_cargo, 'estado' => true],
             );
@@ -27,7 +27,7 @@ class UsuariosSeeder extends Seeder
             // Luego su cuenta de acceso; el cast "hashed" cifra la contraseña
             $cf3j_usuario = Usuario::updateOrCreate(
                 ['email' => $cf3j_correo],
-                ['empleado_id' => $cf3j_empleado->id, 'password_hash' => $cf3j_contrasena, 'estado' => true],
+                ['personal_id' => $cf3j_personal->id, 'password_hash' => $cf3j_contrasena, 'estado' => true],
             );
 
             // Un solo rol por usuario

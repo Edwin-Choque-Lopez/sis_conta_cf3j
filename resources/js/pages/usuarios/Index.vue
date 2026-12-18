@@ -39,7 +39,7 @@ const cambiarEstado = async (cf3j_usuario) => {
         titulo: cf3j_desactivar ? 'Desactivar usuario' : 'Activar usuario',
         mensaje: cf3j_desactivar
             ? `${cf3j_usuario.email} ya no podrá iniciar sesión.`
-            : `${cf3j_usuario.email} podrá volver a iniciar sesión${cf3j_usuario.empleado.estado ? '' : ' cuando su empleado también esté activo'}.`,
+            : `${cf3j_usuario.email} podrá volver a iniciar sesión${cf3j_usuario.personal.estado ? '' : ' cuando su personal también esté activo'}.`,
         textoBoton: cf3j_desactivar ? 'Desactivar' : 'Activar',
         tipo: cf3j_desactivar ? 'warning' : 'success',
     });
@@ -51,7 +51,7 @@ const cambiarEstado = async (cf3j_usuario) => {
 </script>
 
 <template>
-    <AppLayout titulo="Usuarios" subtitulo="Cuentas de acceso de los empleados">
+    <AppLayout titulo="Usuarios" subtitulo="Cuentas de acceso de los personal">
         <template #acciones>
             <Link v-if="can('usuarios.crear')" :href="route('usuarios.create')" class="btn btn-primary">
                 <Plus class="size-4" /> Nuevo usuario
@@ -74,7 +74,7 @@ const cambiarEstado = async (cf3j_usuario) => {
                     <table class="table table-zebra">
                         <thead>
                             <tr>
-                                <th>Empleado</th>
+                                <th>Personal</th>
                                 <th>Correo</th>
                                 <th>Rol</th>
                                 <th class="text-center">Estado</th>
@@ -85,10 +85,10 @@ const cambiarEstado = async (cf3j_usuario) => {
                             <tr v-for="cf3j_usuario in usuarios.data" :key="cf3j_usuario.id" :class="{ 'opacity-60': !cf3j_usuario.estado }">
                                 <td>
                                     <p>
-                                        <Link :href="route('usuarios.show', cf3j_usuario.id)" class="font-medium link link-hover">{{ cf3j_usuario.empleado.nombre }}</Link>
+                                        <Link :href="route('usuarios.show', cf3j_usuario.id)" class="font-medium link link-hover">{{ cf3j_usuario.personal.nombre }}</Link>
                                         <span v-if="cf3j_usuario.id === cf3j_miId" class="badge badge-ghost badge-xs ms-1">Usted</span>
                                     </p>
-                                    <p class="text-xs text-base-content/60">CI {{ cf3j_usuario.empleado.ci }} · {{ cf3j_usuario.empleado.cargo }}</p>
+                                    <p class="text-xs text-base-content/60">CI {{ cf3j_usuario.personal.ci }} · {{ cf3j_usuario.personal.cargo }}</p>
                                 </td>
                                 <td>{{ cf3j_usuario.email }}</td>
                                 <td>
@@ -100,8 +100,8 @@ const cambiarEstado = async (cf3j_usuario) => {
                                         <span class="badge badge-sm" :class="cf3j_usuario.estado ? 'badge-success badge-soft' : 'badge-ghost'">
                                             {{ cf3j_usuario.estado ? 'Activo' : 'Inactivo' }}
                                         </span>
-                                        <span v-if="!cf3j_usuario.empleado.estado" class="badge badge-warning badge-soft badge-xs" title="No puede iniciar sesión">
-                                            Empleado inactivo
+                                        <span v-if="!cf3j_usuario.personal.estado" class="badge badge-warning badge-soft badge-xs" title="No puede iniciar sesión">
+                                            Personal inactivo
                                         </span>
                                     </div>
                                 </td>

@@ -33,7 +33,7 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        // Solo entra si la contraseña es correcta y el usuario y su empleado están activos
+        // Solo entra si la contraseña es correcta y el usuario y su personal están activos
         if (! Auth::attemptWhen($cf3j_credenciales, fn (Usuario $cf3j_usuario) => $cf3j_usuario->puedeIniciarSesion())) {
             // Mensaje genérico: no revela si falló el correo, la contraseña o el estado
             throw ValidationException::withMessages([

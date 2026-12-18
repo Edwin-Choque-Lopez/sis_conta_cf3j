@@ -24,7 +24,7 @@ const cf3j_props = defineProps({
     mediosPago: { type: Object, required: true },
     hoy: { type: String, required: true },
     entidades: { type: Array, required: true },
-    empleados: { type: Array, required: true },
+    personal: { type: Array, required: true },
     siguientesCorrelativos: { type: Object, required: true },
 });
 
@@ -43,7 +43,7 @@ const cf3j_form = useForm({
     glosa_general: '',
     destinatario_tipo: 'entidad',
     entidad_id: null,
-    empleado_id: null,
+    personal_id: null,
     detalles: [],
 });
 
@@ -101,7 +101,7 @@ const guardar = () => cf3j_form.post(route('comprobantes.store'));
                 :codigos-tipo="codigosTipo"
                 :medios-pago="mediosPago"
                 :entidades="entidades"
-                :empleados="empleados"
+                :personal="personal"
                 :siguientes-correlativos="siguientesCorrelativos"
                 @cambiar-tipo="cambiarTipo"
             />

@@ -16,7 +16,7 @@ class DashboardController extends Controller
     {
         return Inertia::render('Dashboard', [
             // Solo para quien puede subir escaneados (null: no se muestra la tabla)
-            'sinEscaneado' => $cf3j_peticion->user()->can('archivos.subir') ? $this->sinEscaneado() : null,
+            'sinEscaneado' => $cf3j_peticion->user()->can('comprobantes_escaneados.subir') ? $this->sinEscaneado() : null,
         ]);
     }
 
@@ -24,10 +24,10 @@ class DashboardController extends Controller
     private function sinEscaneado()
     {
         return Comprobante::query()
-            ->with(['entidad:id,razon_social,nit_ci,tipo_entidad', 'empleado:id,nombres,apellidos,ci,cargo', 'detalles:id,comprobante_id,debe'])
+            ->with(['entidad:id,razon_social,nit_ci,tipo_entidad', 'personal:id,nombres,apellidos,ci,cargo', 'detalles:id,comprobante_id,debe'])
             ->where('gestion', now()->year)
             ->where('estado', Comprobante::ESTADO_VIGENTE)
-            ->whereDoesntHave('archivo')
+            ->whereDoesntHave('escaneado')
             ->orderBy('fecha')
             ->orderBy('id')
             ->paginate(10, pageName: 'pagina')

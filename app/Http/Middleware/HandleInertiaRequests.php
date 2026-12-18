@@ -19,7 +19,7 @@ class HandleInertiaRequests extends Middleware
     // Props compartidas con todas las páginas Vue
     public function share(Request $cf3j_peticion): array
     {
-        $cf3j_usuarioActual = $cf3j_peticion->user()?->loadMissing('empleado');
+        $cf3j_usuarioActual = $cf3j_peticion->user()?->loadMissing('personal');
 
         return [
             ...parent::share($cf3j_peticion),
@@ -29,8 +29,8 @@ class HandleInertiaRequests extends Middleware
                 'user' => $cf3j_usuarioActual ? [
                     'id' => $cf3j_usuarioActual->id,
                     'email' => $cf3j_usuarioActual->email,
-                    'nombre' => $cf3j_usuarioActual->empleado?->nombre_completo,
-                    'cargo' => $cf3j_usuarioActual->empleado?->cargo,
+                    'nombre' => $cf3j_usuarioActual->personal?->nombre_completo,
+                    'cargo' => $cf3j_usuarioActual->personal?->cargo,
                     'roles' => $cf3j_usuarioActual->getRoleNames(),
                     'permissions' => $cf3j_usuarioActual->getAllPermissions()->pluck('name'),
                 ] : null,

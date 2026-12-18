@@ -5,7 +5,7 @@ namespace App\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-// Validación al editar un usuario: correo y rol (el empleado y la contraseña se cambian por separado)
+// Validación al editar un usuario: correo y rol (el personal y la contraseña se cambian por separado)
 class UpdateUsuarioRequest extends FormRequest
 {
     // El permiso ya lo valida el middleware del controlador

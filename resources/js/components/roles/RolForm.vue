@@ -5,7 +5,7 @@ import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
 const cf3j_props = defineProps({
     form: { type: Object, required: true }, // { name, permisos: [] }
-    modulos: { type: Array, required: true }, // [{ modulo, titulo, permisos: [{ nombre, accion }] }]
+    modulos: { type: Array, required: true }, // [{ modulo, titulo, descripcion, permisos: [{ nombre, accion }] }]
 });
 
 const cf3j_totalPermisos = computed(() => cf3j_props.modulos.reduce((cf3j_suma, cf3j_moduloPermisos) => cf3j_suma + cf3j_moduloPermisos.permisos.length, 0));
@@ -68,7 +68,10 @@ const limpiarNombre = () => {
                     :indeterminate="algunoMarcado(cf3j_modulo)"
                     @change="alternarModulo(cf3j_modulo)"
                 />
-                <span class="flex-1">{{ cf3j_modulo.titulo }}</span>
+                <span class="flex-1">
+                    {{ cf3j_modulo.titulo }}
+                    <span v-if="cf3j_modulo.descripcion" class="block text-xs font-normal text-base-content/60">{{ cf3j_modulo.descripcion }}</span>
+                </span>
                 <span class="text-xs text-base-content/60">{{ marcadosDe(cf3j_modulo) }}/{{ cf3j_modulo.permisos.length }}</span>
             </label>
 

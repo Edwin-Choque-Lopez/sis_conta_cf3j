@@ -49,14 +49,14 @@ onMounted(() => {
             <a v-if="can('comprobantes.imprimir')" :href="cf3j_urlPdf" target="_blank" class="btn btn-outline"><Printer class="size-4" /> Imprimir</a>
             <!-- Escaneado firmado: uno por comprobante; se ve y se reemplaza, o se sube si aún no existe -->
             <template v-if="comprobante.escaneado">
-                <a v-if="can('archivos.ver')" :href="route('comprobantes.escaneado.ver', comprobante.id)" target="_blank" class="btn btn-outline">
+                <a v-if="can('comprobantes_escaneados.ver')" :href="route('comprobantes.escaneado.ver', comprobante.id)" target="_blank" class="btn btn-outline">
                     <FileCheck class="size-4" /> Ver escaneado
                 </a>
-                <button v-if="can('archivos.editar')" type="button" class="btn btn-outline" @click="abrirEscaneado(true)">
+                <button v-if="can('comprobantes_escaneados.reemplazar')" type="button" class="btn btn-outline" @click="abrirEscaneado(true)">
                     <RefreshCw class="size-4" /> Reemplazar escaneado
                 </button>
             </template>
-            <button v-else-if="can('archivos.subir')" type="button" class="btn btn-outline" @click="abrirEscaneado(false)">
+            <button v-else-if="can('comprobantes_escaneados.subir')" type="button" class="btn btn-outline" @click="abrirEscaneado(false)">
                 <Upload class="size-4" /> Subir escaneado
             </button>
             <button
@@ -110,9 +110,9 @@ onMounted(() => {
                             <dd class="font-mono">{{ comprobante.numero_cheque }}</dd>
                         </div>
                         <div>
-                            <dt class="text-sm text-base-content/60">{{ comprobante.destinatario.tipo === 'empleado' ? 'Personal' : 'Entidad' }}</dt>
+                            <dt class="text-sm text-base-content/60">{{ comprobante.destinatario.tipo === 'personal' ? 'Personal' : 'Entidad' }}</dt>
                             <dd class="flex items-start gap-2">
-                                <User v-if="comprobante.destinatario.tipo === 'empleado'" class="size-4 mt-0.5 opacity-60" />
+                                <User v-if="comprobante.destinatario.tipo === 'personal'" class="size-4 mt-0.5 opacity-60" />
                                 <Building2 v-else class="size-4 mt-0.5 opacity-60" />
                                 <span>
                                     {{ comprobante.destinatario.nombre }}

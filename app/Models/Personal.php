@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use Database\Factories\EmpleadoFactory;
+use Database\Factories\PersonalFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -11,12 +11,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-// Empleado del Campo Ferial (puede tener una cuenta de acceso en la tabla usuarios)
-#[Table('empleados', timestamps: false)]
+// Personal del Campo Ferial (puede tener una cuenta de acceso en la tabla usuarios)
+#[Table('personal', timestamps: false)]
 #[Fillable(['ci', 'nombres', 'apellidos', 'cargo', 'estado'])]
-class Empleado extends Model
+class Personal extends Model
 {
-    /** @use HasFactory<EmpleadoFactory> */
+    /** @use HasFactory<PersonalFactory> */
     use HasFactory;
 
     // Conversión de tipos de las columnas
@@ -27,13 +27,13 @@ class Empleado extends Model
         ];
     }
 
-    // Cuenta de acceso del empleado (si se le creó una)
+    // Cuenta de acceso del personal (si se le creó una)
     public function usuario(): HasOne
     {
         return $this->hasOne(Usuario::class);
     }
 
-    // Comprobantes emitidos a nombre del empleado
+    // Comprobantes emitidos a nombre del personal
     public function comprobantes(): HasMany
     {
         return $this->hasMany(Comprobante::class);

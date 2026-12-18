@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
-// Cierra la sesión si el usuario o su empleado fueron desactivados mientras estaban conectados
+// Cierra la sesión si el usuario o su personal fueron desactivados mientras estaban conectados
 class VerificarUsuarioActivo
 {
     public function handle(Request $cf3j_peticion, Closure $cf3j_siguiente): Response

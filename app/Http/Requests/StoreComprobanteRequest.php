@@ -80,11 +80,11 @@ class StoreComprobanteRequest extends FormRequest
             'medio_pago' => ['nullable', 'string', Rule::requiredIf($this->tipoComprobante() === 'EGRESO' && $this->input('numero_cheque') !== null), Rule::in(array_keys(Comprobante::MEDIOS_PAGO))],
             'numero_cheque' => ['nullable', 'string', 'regex:'.($this->esNumeroCheque() ? self::NUMERO_CHEQUE : self::NUMERO_DOCUMENTO)],
             'glosa_general' => ['required', ...$cf3j_glosa],
-            'destinatario_tipo' => ['required', Rule::in(['entidad', 'empleado'])],
+            'destinatario_tipo' => ['required', Rule::in(['entidad', 'personal'])],
             'entidad_id' => ['nullable', 'integer', 'required_if:destinatario_tipo,entidad', 'prohibited_unless:destinatario_tipo,entidad',
                 Rule::exists('entidades', 'id')->where('estado', true)],
-            'empleado_id' => ['nullable', 'integer', 'required_if:destinatario_tipo,empleado', 'prohibited_unless:destinatario_tipo,empleado',
-                Rule::exists('empleados', 'id')->where('estado', true)],
+            'personal_id' => ['nullable', 'integer', 'required_if:destinatario_tipo,personal', 'prohibited_unless:destinatario_tipo,personal',
+                Rule::exists('personal', 'id')->where('estado', true)],
             ...$this->reglasDetalle(),
         ];
     }
@@ -242,9 +242,9 @@ class StoreComprobanteRequest extends FormRequest
             'entidad_id.required_if' => 'Elija la entidad.',
             'entidad_id.exists' => 'La entidad elegida no existe o está desactivada.',
             'entidad_id.prohibited_unless' => 'El comprobante es para el personal o para una entidad, no para ambos.',
-            'empleado_id.required_if' => 'Elija a la persona del personal.',
-            'empleado_id.exists' => 'La persona elegida no existe o está desactivada.',
-            'empleado_id.prohibited_unless' => 'El comprobante es para el personal o para una entidad, no para ambos.',
+            'personal_id.required_if' => 'Elija a la persona del personal.',
+            'personal_id.exists' => 'La persona elegida no existe o está desactivada.',
+            'personal_id.prohibited_unless' => 'El comprobante es para el personal o para una entidad, no para ambos.',
             'detalles.required' => 'Agregue las líneas del comprobante.',
             'detalles.min' => 'El comprobante necesita al menos :min líneas.',
             'detalles.max' => 'El comprobante admite como máximo :max líneas.',
@@ -269,7 +269,7 @@ class StoreComprobanteRequest extends FormRequest
             'glosa_general' => 'glosa general',
             'destinatario_tipo' => 'destinatario',
             'entidad_id' => 'entidad',
-            'empleado_id' => 'personal',
+            'personal_id' => 'personal',
             'detalles' => 'líneas',
         ];
     }

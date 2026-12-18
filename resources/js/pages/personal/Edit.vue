@@ -1,36 +1,36 @@
 <script setup>
-// Editar los datos de un empleado (EmpleadoController@edit / @update)
+// Editar los datos de un personal (PersonalController@edit / @update)
 import { Link, useForm } from '@inertiajs/vue3';
 import { Save } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
-import EmpleadoForm from '@/components/empleados/EmpleadoForm.vue';
+import PersonalForm from '@/components/personal/PersonalForm.vue';
 
 const cf3j_props = defineProps({
-    empleado: { type: Object, required: true },
+    personal: { type: Object, required: true },
 });
 
 const cf3j_form = useForm({
-    ci: cf3j_props.empleado.ci,
-    nombres: cf3j_props.empleado.nombres,
-    apellidos: cf3j_props.empleado.apellidos,
-    cargo: cf3j_props.empleado.cargo,
+    ci: cf3j_props.personal.ci,
+    nombres: cf3j_props.personal.nombres,
+    apellidos: cf3j_props.personal.apellidos,
+    cargo: cf3j_props.personal.cargo,
 });
 
-const guardar = () => cf3j_form.put(route('empleados.update', cf3j_props.empleado.id));
+const guardar = () => cf3j_form.put(route('personal.update', cf3j_props.personal.id));
 </script>
 
 <template>
-    <AppLayout :titulo="`Editar personal: ${empleado.nombres} ${empleado.apellidos}`">
+    <AppLayout :titulo="`Editar personal: ${personal.nombres} ${personal.apellidos}`">
         <form class="card bg-base-100 border border-base-300 max-w-3xl" @submit.prevent="guardar">
             <div class="card-body">
-                <div v-if="!empleado.estado" role="alert" class="alert alert-warning alert-soft">
+                <div v-if="!personal.estado" role="alert" class="alert alert-warning alert-soft">
                     Esta persona está desactivada: su usuario no puede iniciar sesión.
                 </div>
 
-                <EmpleadoForm :form="cf3j_form" />
+                <PersonalForm :form="cf3j_form" />
 
                 <div class="card-actions justify-end mt-4">
-                    <Link :href="route('empleados.index')" class="btn btn-ghost">Cancelar</Link>
+                    <Link :href="route('personal.index')" class="btn btn-ghost">Cancelar</Link>
                     <button class="btn btn-primary" :disabled="cf3j_form.processing">
                         <span v-if="cf3j_form.processing" class="loading loading-spinner loading-sm"></span>
                         <Save v-else class="size-4" />

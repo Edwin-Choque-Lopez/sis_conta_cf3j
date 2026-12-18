@@ -9,8 +9,8 @@ use App\Http\Requests\UpdateComprobanteRequest;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
 use App\Models\DetalleComprobante;
-use App\Models\Empleado;
 use App\Models\Entidad;
+use App\Models\Personal;
 use App\Models\Usuario;
 use App\Support\Montos;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -54,8 +54,8 @@ class ComprobanteController extends Controller implements HasMiddleware
         ];
 
         $cf3j_comprobantes = Comprobante::query()
-            ->with(['entidad:id,razon_social,nit_ci,tipo_entidad', 'empleado:id,nombres,apellidos,ci,cargo', 'detalles:id,comprobante_id,debe'])
-            ->withExists('archivo')
+            ->with(['entidad:id,razon_social,nit_ci,tipo_entidad', 'personal:id,nombres,apellidos,ci,cargo', 'detalles:id,comprobante_id,debe'])
+            ->withExists('escaneado')
             ->where('gestion', now()->year)
             ->when($cf3j_filtros['buscar'], fn ($cf3j_consulta, $cf3j_buscar) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
                 ->where('glosa_general', 'like', "%{$cf3j_buscar}%")
@@ -64,7 +64,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 ->orWhereHas('entidad', fn ($cf3j_entidad) => $cf3j_entidad
                     ->where('razon_social', 'like', "%{$cf3j_buscar}%")
                     ->orWhere('nit_ci', 'like', "%{$cf3j_buscar}%"))
-                ->orWhereHas('empleado', fn ($cf3j_empleado) => $cf3j_empleado
+                ->orWhereHas('personal', fn ($cf3j_personal) => $cf3j_personal
                     ->where('nombres', 'like', "%{$cf3j_buscar}%")
                     ->orWhere('apellidos', 'like', "%{$cf3j_buscar}%")
                     ->orWhere('ci', 'like', "%{$cf3j_buscar}%"))))
@@ -86,7 +86,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'total' => Montos::mostrar($cf3j_comprobante->totalCentavos()),
                 'estado' => $cf3j_comprobante->estado,
                 'modificable' => $cf3j_comprobante->esModificable(),
-                'tiene_escaneado' => (bool) $cf3j_comprobante->archivo_exists,
+                'tiene_escaneado' => (bool) $cf3j_comprobante->escaneado_exists,
             ]);
 
         return Inertia::render('comprobantes/Index', [
@@ -105,12 +105,12 @@ class ComprobanteController extends Controller implements HasMiddleware
             ...$this->datosFormulario(),
             'hoy' => now()->toDateString(),
             'entidades' => Entidad::query()->where('estado', true)->orderBy('razon_social')->get(['id', 'nit_ci', 'razon_social', 'tipo_entidad']),
-            'empleados' => Empleado::query()->where('estado', true)->orderBy('apellidos')->orderBy('nombres')->get()
-                ->map(fn (Empleado $cf3j_empleado) => [
-                    'id' => $cf3j_empleado->id,
-                    'ci' => $cf3j_empleado->ci,
-                    'nombre' => $cf3j_empleado->nombre_completo,
-                    'cargo' => $cf3j_empleado->cargo,
+            'personal' => Personal::query()->where('estado', true)->orderBy('apellidos')->orderBy('nombres')->get()
+                ->map(fn (Personal $cf3j_personal) => [
+                    'id' => $cf3j_personal->id,
+                    'ci' => $cf3j_personal->ci,
+                    'nombre' => $cf3j_personal->nombre_completo,
+                    'cargo' => $cf3j_personal->cargo,
                 ]),
             // Siguiente correlativo de cada tipo en cada mes que admite la fecha (el definitivo se asigna al guardar)
             'siguientesCorrelativos' => collect(Comprobante::TIPOS)->map(fn ($cf3j_etiqueta, string $cf3j_tipo) => collect(
@@ -149,7 +149,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'mes' => $cf3j_fecha->month,
                 'numero_correlativo' => $cf3j_correlativo,
                 'entidad_id' => $cf3j_datos['destinatario_tipo'] === 'entidad' ? $cf3j_datos['entidad_id'] : null,
-                'empleado_id' => $cf3j_datos['destinatario_tipo'] === 'empleado' ? $cf3j_datos['empleado_id'] : null,
+                'personal_id' => $cf3j_datos['destinatario_tipo'] === 'personal' ? $cf3j_datos['personal_id'] : null,
                 'usuario_id' => $cf3j_peticion->user()->id,
                 'moneda' => $cf3j_datos['moneda'],
                 'tipo_cambio' => null,
@@ -176,7 +176,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             return $cf3j_bloqueo;
         }
 
-        $comprobante->load(['entidad', 'empleado', 'usuario.empleado', 'anuladoPor.empleado', 'detalles.cuenta', 'archivo.usuario.empleado']);
+        $comprobante->load(['entidad', 'personal', 'usuario.personal', 'anuladoPor.personal', 'detalles.cuenta', 'escaneado.usuario.personal']);
         $cf3j_totalDebe = $comprobante->totalCentavos();
         $cf3j_totalHaber = $comprobante->detalles->sum(fn (DetalleComprobante $cf3j_detalle) => Montos::aCentavos($cf3j_detalle->haber));
 
@@ -214,7 +214,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'modificable' => $comprobante->esModificable(),
                 'motivo_no_modificable' => $comprobante->motivoNoModificable(),
                 // Escaneado firmado (null si aún no se subió)
-                'escaneado' => $comprobante->archivo ? ['subido_por' => $this->nombreUsuario($comprobante->archivo->usuario)] : null,
+                'escaneado' => $comprobante->escaneado ? ['subido_por' => $this->nombreUsuario($comprobante->escaneado->usuario)] : null,
             ],
             'tipos' => Comprobante::TIPOS,
             'monedas' => Comprobante::MONEDAS,
@@ -229,7 +229,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             return $cf3j_bloqueo;
         }
 
-        $comprobante->load(['entidad', 'empleado', 'detalles.cuenta']);
+        $comprobante->load(['entidad', 'personal', 'detalles.cuenta']);
         [$cf3j_fechaMinima, $cf3j_fechaMaxima] = UpdateComprobanteRequest::rangoFechaEdicion($comprobante);
 
         return Inertia::render('comprobantes/Edit', [
@@ -422,9 +422,9 @@ class ComprobanteController extends Controller implements HasMiddleware
             ->all();
     }
 
-    // Nombre del empleado de un usuario, o su correo si no lo tiene
+    // Nombre del personal de un usuario, o su correo si no lo tiene
     private function nombreUsuario(?Usuario $cf3j_usuario): ?string
     {
-        return $cf3j_usuario?->empleado?->nombre_completo ?? $cf3j_usuario?->email;
+        return $cf3j_usuario?->personal?->nombre_completo ?? $cf3j_usuario?->email;
     }
 }

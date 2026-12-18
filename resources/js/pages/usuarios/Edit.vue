@@ -25,9 +25,9 @@ const guardar = () => cf3j_form.transform((cf3j_datos) => (cf3j_props.puedeCambi
         <form class="card bg-base-100 border border-base-300 max-w-3xl" @submit.prevent="guardar">
             <div class="card-body">
                 <div>
-                    <p class="text-sm text-base-content/60">Empleado</p>
-                    <p class="font-medium">{{ usuario.empleado.nombre }} — CI {{ usuario.empleado.ci }}</p>
-                    <p class="text-sm text-base-content/60">{{ usuario.empleado.cargo }}</p>
+                    <p class="text-sm text-base-content/60">Personal</p>
+                    <p class="font-medium">{{ usuario.personal.nombre }} — CI {{ usuario.personal.ci }}</p>
+                    <p class="text-sm text-base-content/60">{{ usuario.personal.cargo }}</p>
                 </div>
 
                 <div class="grid sm:grid-cols-2 gap-x-4">

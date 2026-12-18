@@ -8,9 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 // Comprobante escaneado y firmado: un PDF por comprobante, guardado en el disco privado
-#[Table('archivos', timestamps: false)]
+#[Table('comprobantes_escaneados', timestamps: false)]
 #[Fillable(['comprobante_id', 'usuario_id', 'ruta_archivo'])]
-class Archivo extends Model
+class ComprobanteEscaneado extends Model
 {
     // Disco donde se guardan (storage/app/private: no se sirve directo desde public)
     public const DISCO = 'local';

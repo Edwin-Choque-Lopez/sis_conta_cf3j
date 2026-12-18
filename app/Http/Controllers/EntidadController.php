@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreEntidadRequest;
 use App\Http\Requests\UpdateEntidadRequest;
+use App\Models\DocumentoIdentidad;
 use App\Models\Entidad;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,11 +54,24 @@ class EntidadController extends Controller implements HasMiddleware
         ]);
     }
 
-    // Ficha de la entidad (los documentos se agregarán en otro módulo)
-    public function show(Entidad $entidad): Response
+    // Ficha de la entidad con sus documentos de identidad escaneados (CI o NIT)
+    public function show(Request $cf3j_peticion, Entidad $entidad): Response
     {
+        // Solo quien puede ver los documentos recibe la lista
+        $cf3j_documentos = $cf3j_peticion->user()->can('documentos_identidad.ver')
+            ? $entidad->documentosIdentidad()->with('usuario.personal')->orderBy('tipo')->orderBy('id')->get()
+                ->map(fn (DocumentoIdentidad $cf3j_documento) => [
+                    'id' => $cf3j_documento->id,
+                    'tipo' => $cf3j_documento->tipo,
+                    'subido_por' => $cf3j_documento->usuario->personal->nombre_completo,
+                ])->all()
+            : null;
+
         return Inertia::render('entidades/Show', [
             'entidad' => $entidad,
+            'documentos' => $cf3j_documentos,
+            'tiposDocumentoIdentidad' => DocumentoIdentidad::TIPOS,
+            'maxMb' => DocumentoIdentidad::MAX_KB / 1024,
             ...$this->catalogos(),
         ]);
     }

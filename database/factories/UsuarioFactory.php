@@ -2,12 +2,12 @@
 
 namespace Database\Factories;
 
-use App\Models\Empleado;
+use App\Models\Personal;
 use App\Models\Usuario;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 
-// Usuarios de prueba: cada uno con su propio empleado y la contraseña "password1"
+// Usuarios de prueba: cada uno con su propio personal y la contraseña "password1"
 class UsuarioFactory extends Factory
 {
     protected $model = Usuario::class;
@@ -19,7 +19,7 @@ class UsuarioFactory extends Factory
     public function definition(): array
     {
         return [
-            'empleado_id' => Empleado::factory(),
+            'personal_id' => Personal::factory(),
             'email' => fake()->unique()->safeEmail(),
             'password_hash' => static::$password ??= Hash::make('password1'),
             'estado' => true,

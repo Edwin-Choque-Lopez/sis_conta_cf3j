@@ -4,14 +4,14 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-// Empleados del Campo Ferial, sus cuentas de acceso (usuarios) y las sesiones
+// Personal del Campo Ferial, sus cuentas de acceso (usuarios) y las sesiones
 return new class extends Migration
 {
     // Crea las tablas
     public function up(): void
     {
         // Personal de la empresa (todos los campos obligatorios)
-        Schema::create('empleados', function (Blueprint $cf3j_tabla) {
+        Schema::create('personal', function (Blueprint $cf3j_tabla) {
             $cf3j_tabla->id();
             $cf3j_tabla->string('ci', 30)->unique()->comment('Cédula de identidad: 5 a 10 dígitos y complemento opcional (1234567-1B)');
             $cf3j_tabla->string('nombres', 35)->comment('Solo letras y espacios');
@@ -20,10 +20,10 @@ return new class extends Migration
             $cf3j_tabla->boolean('estado')->default(true)->comment('false: no puede iniciar sesión');
         });
 
-        // Cuenta de acceso de un empleado (los roles y permisos los guarda Spatie)
+        // Cuenta de acceso de un personal (los roles y permisos los guarda Spatie)
         Schema::create('usuarios', function (Blueprint $cf3j_tabla) {
             $cf3j_tabla->id();
-            $cf3j_tabla->foreignId('empleado_id')->unique()->constrained('empleados')->restrictOnDelete();
+            $cf3j_tabla->foreignId('personal_id')->unique()->constrained('personal')->restrictOnDelete();
             $cf3j_tabla->string('email', 60)->unique();
             $cf3j_tabla->string('password_hash', 255)->comment('Contraseña cifrada con bcrypt');
             $cf3j_tabla->boolean('estado')->default(true)->comment('false: no puede iniciar sesión');
@@ -45,6 +45,6 @@ return new class extends Migration
     {
         Schema::dropIfExists('sessions');
         Schema::dropIfExists('usuarios');
-        Schema::dropIfExists('empleados');
+        Schema::dropIfExists('personal');
     }
 };

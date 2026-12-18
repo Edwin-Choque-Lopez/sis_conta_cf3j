@@ -6,7 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
-// Validación al crear la cuenta de acceso de un empleado
+// Validación al crear la cuenta de acceso de un personal
 class StoreUsuarioRequest extends FormRequest
 {
     // El permiso ya lo valida el middleware del controlador
@@ -27,7 +27,7 @@ class StoreUsuarioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'empleado_id' => ['required', 'integer', Rule::exists('empleados', 'id')->where('estado', true), Rule::unique('usuarios', 'empleado_id')],
+            'personal_id' => ['required', 'integer', Rule::exists('personal', 'id')->where('estado', true), Rule::unique('usuarios', 'personal_id')],
             'email' => ['required', 'string', 'email', 'max:60', Rule::unique('usuarios', 'email')],
             'password' => ['required', 'string', 'max:72', 'confirmed', self::reglaPassword()],
             'rol' => ['required', 'string', Rule::exists('roles', 'name')],
@@ -44,8 +44,8 @@ class StoreUsuarioRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'empleado_id.exists' => 'El empleado no existe o está desactivado.',
-            'empleado_id.unique' => 'Este empleado ya tiene un usuario.',
+            'personal_id.exists' => 'El personal no existe o está desactivado.',
+            'personal_id.unique' => 'Este personal ya tiene un usuario.',
             'email.unique' => 'Ya existe un usuario con este correo.',
             'password.confirmed' => 'Las contraseñas no coinciden.',
         ];
@@ -55,7 +55,7 @@ class StoreUsuarioRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'empleado_id' => 'empleado',
+            'personal_id' => 'personal',
             'email' => 'correo electrónico',
             'password' => 'contraseña',
             'rol' => 'rol',

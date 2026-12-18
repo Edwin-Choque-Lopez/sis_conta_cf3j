@@ -12,9 +12,9 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
-// Cuenta de acceso de un empleado; sus roles y permisos los maneja Spatie (HasRoles)
+// Cuenta de acceso de un personal; sus roles y permisos los maneja Spatie (HasRoles)
 #[Table('usuarios', timestamps: false)]
-#[Fillable(['empleado_id', 'email', 'password_hash', 'estado'])]
+#[Fillable(['personal_id', 'email', 'password_hash', 'estado'])]
 #[Hidden(['password_hash'])]
 class Usuario extends Authenticatable
 {
@@ -30,7 +30,7 @@ class Usuario extends Authenticatable
     // Error al intentar dar el rol SUPER ADMINISTRADOR a otra cuenta (solo existe uno)
     public const ERROR_ROL_UNICO = 'El rol SUPER ADMINISTRADOR es único: no se puede asignar a otro usuario.';
 
-    // Error al intentar desactivar la cuenta o el empleado del súper administrador
+    // Error al intentar desactivar la cuenta o el personal del súper administrador
     public const ERROR_SUPER_ADMINISTRADOR_PROTEGIDO = 'Los datos del SUPER ADMINISTRADOR no se pueden desactivar.';
 
     // La contraseña está en la columna password_hash (esquema aprobado)
@@ -48,16 +48,16 @@ class Usuario extends Authenticatable
         ];
     }
 
-    // Empleado dueño de la cuenta
-    public function empleado(): BelongsTo
+    // Personal dueño de la cuenta
+    public function personal(): BelongsTo
     {
-        return $this->belongsTo(Empleado::class);
+        return $this->belongsTo(Personal::class);
     }
 
-    // Solo entra si la cuenta y el empleado están activos
+    // Solo entra si la cuenta y el personal están activos
     public function puedeIniciarSesion(): bool
     {
-        return $this->estado && (bool) $this->empleado?->estado;
+        return $this->estado && (bool) $this->personal?->estado;
     }
 
     // ¿Es súper administrador?
@@ -73,11 +73,11 @@ class Usuario extends Authenticatable
             return false;
         }
 
-        // Otros súper administradores con cuenta y empleado activos
+        // Otros súper administradores con cuenta y personal activos
         $cf3j_otrosSuperAdministradores = static::role(self::ROL_SUPER_ADMINISTRADOR)
             ->whereKeyNot($this->id)
             ->where('estado', true)
-            ->whereHas('empleado', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
+            ->whereHas('personal', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
             ->count();
 
         return $cf3j_otrosSuperAdministradores === 0;

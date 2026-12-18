@@ -5,8 +5,8 @@
 use App\Http\Controllers\ComprobanteController;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
-use App\Models\Empleado;
 use App\Models\Entidad;
+use App\Models\Personal;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
 use Database\Seeders\UsuariosSeeder;
@@ -30,7 +30,7 @@ beforeEach(function () {
     $this->agrupadora = $cf3j_activo;
 
     $this->entidad = Entidad::factory()->create();
-    $this->empleado = Empleado::factory()->create();
+    $this->personal = Personal::factory()->create();
 
     $this->travelTo(Carbon::parse('2026-07-10 10:00:00'));
 });
@@ -46,7 +46,7 @@ function datosComprobante($cf3j_prueba, array $cf3j_cambios = []): array
         'glosa_general' => 'Cobro de alquiler de stands',
         'destinatario_tipo' => 'entidad',
         'entidad_id' => $cf3j_prueba->entidad->id,
-        'empleado_id' => null,
+        'personal_id' => null,
         'detalles' => [
             ['cuenta_id' => $cf3j_prueba->caja->id, 'glosa_linea' => 'Efectivo recibido', 'debe' => '100.10', 'haber' => ''],
             ['cuenta_id' => $cf3j_prueba->banco->id, 'glosa_linea' => '', 'debe' => '', 'haber' => '100.1'],
@@ -340,10 +340,10 @@ test('el motivo de anulación tiene al menos 15 caracteres', function () {
         ->and($cf3j_comprobante->motivo_anulacion)->toBeNull();
 });
 
-test('el destinatario es una entidad activa o un empleado activo, nunca ambos ni ninguno', function () {
+test('el destinatario es una entidad activa o un personal activo, nunca ambos ni ninguno', function () {
     $this->actingAs($this->admin)
-        ->post(route('comprobantes.store'), datosComprobante($this, ['empleado_id' => $this->empleado->id]))
-        ->assertSessionHasErrors('empleado_id');
+        ->post(route('comprobantes.store'), datosComprobante($this, ['personal_id' => $this->personal->id]))
+        ->assertSessionHasErrors('personal_id');
 
     $this->actingAs($this->admin)
         ->post(route('comprobantes.store'), datosComprobante($this, ['entidad_id' => null]))
@@ -354,10 +354,10 @@ test('el destinatario es una entidad activa o un empleado activo, nunca ambos ni
         ->post(route('comprobantes.store'), datosComprobante($this, ['entidad_id' => $cf3j_inactiva->id]))
         ->assertSessionHasErrors('entidad_id');
 
-    $cf3j_paraEmpleado = registrarComprobante($this, ['destinatario_tipo' => 'empleado', 'entidad_id' => null, 'empleado_id' => $this->empleado->id]);
+    $cf3j_paraPersonal = registrarComprobante($this, ['destinatario_tipo' => 'personal', 'entidad_id' => null, 'personal_id' => $this->personal->id]);
 
-    expect($cf3j_paraEmpleado->empleado_id)->toBe($this->empleado->id)
-        ->and($cf3j_paraEmpleado->entidad_id)->toBeNull();
+    expect($cf3j_paraPersonal->personal_id)->toBe($this->personal->id)
+        ->and($cf3j_paraPersonal->entidad_id)->toBeNull();
 });
 
 test('editar cambia las líneas y el correlativo, pero nunca el tipo, el mes ni el destinatario', function () {
@@ -377,8 +377,8 @@ test('editar cambia las líneas y el correlativo, pero nunca el tipo, el mes ni 
         ->put(route('comprobantes.update', $cf3j_comprobante), datosComprobante($this, [
             'tipo_comprobante' => 'EGRESO',
             'entidad_id' => $cf3j_otraEntidad->id,
-            'destinatario_tipo' => 'empleado',
-            'empleado_id' => $this->empleado->id,
+            'destinatario_tipo' => 'personal',
+            'personal_id' => $this->personal->id,
             'numero_correlativo' => 99,
             'glosa_general' => 'Glosa corregida',
             'detalles' => [
@@ -394,7 +394,7 @@ test('editar cambia las líneas y el correlativo, pero nunca el tipo, el mes ni 
     expect($cf3j_comprobante->tipo_comprobante)->toBe('INGRESO')
         ->and($cf3j_comprobante->numeroFormateado())->toBe('1-070099')
         ->and($cf3j_comprobante->entidad_id)->toBe($this->entidad->id)
-        ->and($cf3j_comprobante->empleado_id)->toBeNull()
+        ->and($cf3j_comprobante->personal_id)->toBeNull()
         ->and($cf3j_comprobante->glosa_general)->toBe('Glosa corregida')
         ->and($cf3j_comprobante->detalles)->toHaveCount(3)
         ->and($cf3j_comprobante->totalCentavos())->toBe(5000);
@@ -571,7 +571,7 @@ test('una cuenta con movimientos ya no se puede eliminar', function () {
     expect(Cuenta::find($this->caja->id))->not->toBeNull();
 });
 
-test('el formulario ofrece solo cuentas de movimiento activas con su ruta, y entidades y empleados activos', function () {
+test('el formulario ofrece solo cuentas de movimiento activas con su ruta, y entidades y personal activos', function () {
     Entidad::factory()->inactiva()->create();
 
     $this->actingAs($this->admin)->get(route('comprobantes.create'))

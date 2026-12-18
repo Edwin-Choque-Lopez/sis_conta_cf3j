@@ -1,5 +1,5 @@
 <script setup>
-// Campos del empleado, compartido por Create.vue y Edit.vue (el backend vuelve a validar todo)
+// Campos del personal, compartido por Create.vue y Edit.vue (el backend vuelve a validar todo)
 import { IdCard } from 'lucide-vue-next';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 

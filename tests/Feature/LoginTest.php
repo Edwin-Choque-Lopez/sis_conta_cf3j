@@ -1,6 +1,6 @@
 <?php
 
-// Inicio de sesión: solo entran usuarios activos cuyo empleado también está activo
+// Inicio de sesión: solo entran usuarios activos cuyo personal también está activo
 
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
@@ -21,7 +21,7 @@ function loginContador($cf3j_prueba)
     return $cf3j_prueba->from('/login')->post('/login', ['email' => 'contador@campoferial3dejulio.com', 'password' => 'contador123']);
 }
 
-test('un usuario y empleado activos inician sesión y ven su nombre y cargo', function () {
+test('un usuario y personal activos inician sesión y ven su nombre y cargo', function () {
     loginContador($this)->assertRedirect('/dashboard');
 
     $this->get('/dashboard')->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
@@ -42,8 +42,8 @@ test('un usuario desactivado no puede iniciar sesión', function () {
     $this->assertGuest();
 });
 
-test('un usuario cuyo empleado está desactivado no puede iniciar sesión', function () {
-    $this->contador->empleado->update(['estado' => false]);
+test('un usuario cuyo personal está desactivado no puede iniciar sesión', function () {
+    $this->contador->personal->update(['estado' => false]);
 
     loginContador($this)->assertRedirect('/login')->assertSessionHasErrors('email');
     $this->assertGuest();
@@ -60,10 +60,10 @@ test('el mensaje de error es el mismo para clave incorrecta y cuenta inactiva', 
     loginContador($this)->assertSessionHasErrors($cf3j_mensaje);
 });
 
-test('si se desactiva al empleado con la sesión abierta, se cierra en la siguiente petición', function () {
+test('si se desactiva al personal con la sesión abierta, se cierra en la siguiente petición', function () {
     $this->actingAs($this->contador)->get('/dashboard')->assertOk();
 
-    $this->contador->empleado->update(['estado' => false]);
+    $this->contador->personal->update(['estado' => false]);
 
     $this->get('/dashboard')->assertRedirect(route('login'));
     $this->assertGuest();

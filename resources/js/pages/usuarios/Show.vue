@@ -1,5 +1,5 @@
 <script setup>
-// Ficha de solo lectura de un usuario (UsuarioController@show): cuenta, empleado y permisos de su rol
+// Ficha de solo lectura de un usuario (UsuarioController@show): cuenta, personal y permisos de su rol
 import { computed, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, IdCard, KeyRound, Pencil, Power, PowerOff, ShieldCheck, Users } from 'lucide-vue-next';
@@ -22,23 +22,8 @@ const cf3j_esPropio = computed(() => cf3j_pagina.props.auth.user?.id === cf3j_pr
 // Usuario al que se le restablece la contraseña (null: modal cerrado)
 const cf3j_usuarioPassword = ref(null);
 
-// Permisos agrupados por módulo (la parte del nombre antes del punto)
-const cf3j_modulos = computed(() => {
-    const cf3j_grupos = new Map();
-    for (const cf3j_permiso of cf3j_props.usuario.permisos) {
-        const [cf3j_modulo, cf3j_accion] = cf3j_permiso.split('.');
-        if (!cf3j_grupos.has(cf3j_modulo)) cf3j_grupos.set(cf3j_modulo, []);
-        cf3j_grupos.get(cf3j_modulo).push(legible(cf3j_accion));
-    }
-
-    return [...cf3j_grupos].map(([cf3j_modulo, cf3j_acciones]) => ({ modulo: cf3j_modulo, titulo: legible(cf3j_modulo), acciones: cf3j_acciones }));
-});
-
-// "plan_cuentas" → "Plan cuentas" (igual que la matriz de permisos de los roles)
-const legible = (cf3j_texto) => {
-    const cf3j_conEspacios = cf3j_texto.replaceAll('_', ' ');
-    return cf3j_conEspacios.charAt(0).toUpperCase() + cf3j_conEspacios.slice(1);
-};
+// Permisos agrupados por módulo con sus títulos legibles (los arma EtiquetasPermisos en el servidor)
+const cf3j_modulos = computed(() => cf3j_props.usuario.modulos);
 
 // Activa o desactiva la cuenta previa confirmación
 const cambiarEstado = async () => {
@@ -47,7 +32,7 @@ const cambiarEstado = async () => {
         titulo: cf3j_desactivar ? 'Desactivar usuario' : 'Activar usuario',
         mensaje: cf3j_desactivar
             ? `${cf3j_props.usuario.email} ya no podrá iniciar sesión.`
-            : `${cf3j_props.usuario.email} podrá volver a iniciar sesión${cf3j_props.usuario.empleado.estado ? '' : ' cuando su empleado también esté activo'}.`,
+            : `${cf3j_props.usuario.email} podrá volver a iniciar sesión${cf3j_props.usuario.personal.estado ? '' : ' cuando su personal también esté activo'}.`,
         textoBoton: cf3j_desactivar ? 'Desactivar' : 'Activar',
         tipo: cf3j_desactivar ? 'warning' : 'success',
     });
@@ -59,7 +44,7 @@ const cambiarEstado = async () => {
 </script>
 
 <template>
-    <AppLayout :titulo="usuario.email" :subtitulo="usuario.empleado.nombre">
+    <AppLayout :titulo="usuario.email" :subtitulo="usuario.personal.nombre">
         <template #acciones>
             <Link :href="route('usuarios.index')" class="btn btn-ghost"><ArrowLeft class="size-4" /> Volver</Link>
             <Link v-if="administrable && can('usuarios.editar')" :href="route('usuarios.edit', usuario.id)" class="btn btn-primary">
@@ -114,8 +99,8 @@ const cambiarEstado = async () => {
                             </div>
                         </dl>
 
-                        <p v-if="usuario.estado && !usuario.empleado.estado" class="mt-3 text-sm text-warning">
-                            Su empleado está inactivo: no puede iniciar sesión.
+                        <p v-if="usuario.estado && !usuario.personal.estado" class="mt-3 text-sm text-warning">
+                            Su personal está inactivo: no puede iniciar sesión.
                         </p>
                         <p v-if="protegido" class="mt-3 text-sm text-base-content/60">
                             Es la cuenta del SUPER ADMINISTRADOR: no se puede desactivar.
@@ -132,29 +117,29 @@ const cambiarEstado = async () => {
                             <div class="rounded-box bg-primary/10 text-primary p-3">
                                 <IdCard class="size-6" />
                             </div>
-                            <h2 class="card-title flex-1">Empleado</h2>
-                            <span class="badge badge-sm" :class="usuario.empleado.estado ? 'badge-success badge-soft' : 'badge-ghost'">
-                                {{ usuario.empleado.estado ? 'Activo' : 'Inactivo' }}
+                            <h2 class="card-title flex-1">Personal</h2>
+                            <span class="badge badge-sm" :class="usuario.personal.estado ? 'badge-success badge-soft' : 'badge-ghost'">
+                                {{ usuario.personal.estado ? 'Activo' : 'Inactivo' }}
                             </span>
                         </div>
 
                         <dl class="mt-4 space-y-3">
                             <div>
                                 <dt class="text-sm text-base-content/60">Nombre completo</dt>
-                                <dd class="font-medium">{{ usuario.empleado.nombre }}</dd>
+                                <dd class="font-medium">{{ usuario.personal.nombre }}</dd>
                             </div>
                             <div>
                                 <dt class="text-sm text-base-content/60">CI</dt>
-                                <dd class="font-mono font-medium">{{ usuario.empleado.ci }}</dd>
+                                <dd class="font-mono font-medium">{{ usuario.personal.ci }}</dd>
                             </div>
                             <div>
                                 <dt class="text-sm text-base-content/60">Cargo</dt>
-                                <dd>{{ usuario.empleado.cargo }}</dd>
+                                <dd>{{ usuario.personal.cargo }}</dd>
                             </div>
                         </dl>
 
-                        <div v-if="can('empleados.ver')" class="card-actions mt-4">
-                            <Link :href="route('empleados.show', usuario.empleado.id)" class="btn btn-outline btn-sm">Ver empleado</Link>
+                        <div v-if="can('personal.ver')" class="card-actions mt-4">
+                            <Link :href="route('personal.show', usuario.personal.id)" class="btn btn-outline btn-sm">Ver personal</Link>
                         </div>
                     </div>
                 </div>
@@ -177,8 +162,9 @@ const cambiarEstado = async () => {
                     <div v-else class="grid sm:grid-cols-2 gap-3 mt-4">
                         <div v-for="cf3j_grupo in cf3j_modulos" :key="cf3j_grupo.modulo" class="rounded-box border border-base-300 p-3">
                             <p class="font-medium">{{ cf3j_grupo.titulo }}</p>
+                            <p class="text-xs text-base-content/60">{{ cf3j_grupo.descripcion }}</p>
                             <div class="mt-2 flex flex-wrap gap-1">
-                                <span v-for="cf3j_accion in cf3j_grupo.acciones" :key="cf3j_accion" class="badge badge-outline badge-sm">{{ cf3j_accion }}</span>
+                                <span v-for="cf3j_permiso in cf3j_grupo.permisos" :key="cf3j_permiso.nombre" class="badge badge-outline badge-sm">{{ cf3j_permiso.accion }}</span>
                             </div>
                         </div>
                     </div>
