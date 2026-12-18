@@ -6,6 +6,7 @@ use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmpleadoController;
 use App\Http\Controllers\EntidadController;
+use App\Http\Controllers\EscaneadoController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\UsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,14 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->name('comprobantes.anular');
     Route::get('/comprobantes/{comprobante}/pdf', [ComprobanteController::class, 'pdf'])
         ->name('comprobantes.pdf');
+
+    // Comprobante escaneado y firmado (uno por comprobante)
+    Route::get('/comprobantes/{comprobante}/escaneado', [EscaneadoController::class, 'ver'])
+        ->name('comprobantes.escaneado.ver');
+    Route::post('/comprobantes/{comprobante}/escaneado', [EscaneadoController::class, 'subir'])
+        ->name('comprobantes.escaneado.subir');
+    Route::post('/comprobantes/{comprobante}/escaneado/reemplazar', [EscaneadoController::class, 'reemplazar'])
+        ->name('comprobantes.escaneado.reemplazar');
 
     // Entidades: personas o empresas (no se eliminan, se desactivan)
     Route::resource('entidades', EntidadController::class)

@@ -12,14 +12,15 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Módulo | Estado | Ruta Ziggy | Controlador | Permisos (`RolesPermisosSeeder`) |
 |---|---|---|---|---|
 | Inicio de sesión | Listo | `login`, `logout` | `Auth\LoginController` | — (limitador `login`: 5 intentos/min por correo e IP y 20 por IP) |
-| Inicio (dashboard) | En construcción | `dashboard` | `DashboardController` | — |
+| Inicio (dashboard) | En construcción (solo la tabla de comprobantes sin escaneado) | `dashboard` | `DashboardController` | — (la tabla, con `archivos.subir`) |
 | Plan de cuentas | Listo | `plan_cuentas.*` | `CuentaController` | `plan_cuentas.ver/crear/editar/desactivar/eliminar/exportar` |
 | Entidades | Listo (sin documentos) | `entidades.*` | `EntidadController` | `entidades.ver/crear/editar/desactivar` |
 | Empleados (en pantalla, «Personal») | Listo (con ficha `empleados.show`) | `empleados.*` | `EmpleadoController` | `empleados.ver/crear/editar/desactivar` |
 | Usuarios | Listo (con ficha `usuarios.show`) | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
 | Roles | Listo | `roles.*` | `RolController` | Ninguno: solo el SUPER ADMINISTRADOR (middleware `role:`) |
-| Comprobantes | Listo (sin subir escaneado) | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/editar/anular/imprimir` |
-| Reportes, activos fijos, depreciación, cotizaciones, tipos de documento, documentos (de entidad, generales, archivos), auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
+| Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/editar/anular/imprimir` |
+| Comprobante escaneado (tabla `archivos`) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `archivos.ver/subir/editar` (`eliminar` y `descargar` sin uso) |
+| Reportes, activos fijos, depreciación, cotizaciones, tipos de documento, documentos (de entidad y generales), auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 ### Documentación fuera del repositorio (carpeta padre `../`)
 
@@ -116,8 +117,20 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   datos de la empresa, «Página N», Fecha, Nro. Doc., T.C., Razón Social, N° de cheque, documento o transferencia (según el tipo), Glosa, líneas con Debe/Haber en `Bs.` o
   `$us` (`Comprobante::SIMBOLOS_MONEDA`), totales, «Son:», firmas CONTADOR y GERENTE y Firma/Nombre/C.I. de quien recibe;
   carta vertical y marca de agua ANULADO; se abre en el navegador (`stream`). Al guardar, `store`/`update` redirigen a la ficha con `?imprimir=1` y la
-  ficha lo abre en otra pestaña. El botón **Subir escaneado** (permiso `archivos.subir`) está deshabilitado hasta que
-  exista el módulo de archivos.
+  ficha lo abre en otra pestaña.
+- **Escaneado firmado** (tabla `archivos`, modelo `Archivo`, `EscaneadoController`): **un PDF por comprobante**
+  (`comprobante_id` único), hasta 10 MB (`Archivo::MAX_KB`, `SubirEscaneadoRequest`: `mimes:pdf` y `mimetypes:application/pdf`).
+  Solo guarda `comprobante_id`, `usuario_id` (quien lo subió o reemplazó) y `ruta_archivo`: **sin** tipo de documento,
+  título ni descripción (decisión del usuario, se aparta de `BdD.md`). Se guarda en el disco privado `local`
+  (`storage/app/private/comprobantes/{gestión}/{Nro. Doc.}-{aleatorio}.pdf`) y se ve con `comprobantes.escaneado.ver`
+  (`inline`, permiso `archivos.ver`). Subir (`archivos.subir`) rechaza un segundo archivo (`ERROR_YA_TIENE`); «Reemplazar»
+  (`archivos.editar`, ruta POST `.../escaneado/reemplazar` porque los archivos no viajan por PUT) cambia la ruta dentro
+  de una transacción y borra el PDF anterior después. Vale para vigentes y anulados de la gestión en curso; los de otra
+  gestión redirigen con `ERROR_OTRA_GESTION`. En Vue, `ModalEscaneado` (Show, Index y Dashboard; `forceFormData`, barra
+  de progreso). El índice envía `tiene_escaneado` y la ficha `escaneado` (`subido_por`). El Dashboard lista, para quien
+  tiene `archivos.subir`, los **vigentes** de la gestión sin escaneado (más antiguos primero, `paginate(10)` con
+  `?pagina=`). Si el archivo supera `post_max_size` de PHP, `bootstrap/app.php` convierte el 413 en un regreso con aviso;
+  `upload_max_filesize` y `post_max_size` deben ser de al menos 11M para aceptar los 10 MB.
 - En Vue, `SelectorCuenta` (con `CampoAutocompletar`, resaltado claro para que se lea la ruta) sugiere cuentas de
   movimiento por código o nombre y muestra su ruta y descripción; `ComprobanteForm` deshabilita Guardar mientras no cuadre.
 
@@ -227,7 +240,7 @@ app/Http/Requests/             Form Requests de validación (Store*/Update*; Upd
 app/Http/Requests/Concerns/NormalizaTextos.php  Limpieza de textos y regex comunes (SOLO_LETRAS, CI, NOMBRE_GENERAL)
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
-app/Models/                    Comprobante, DetalleComprobante, Cuenta, Empleado, Entidad, Usuario (Spatie aporta Role y Permission)
+app/Models/                    Archivo, Comprobante, DetalleComprobante, Cuenta, Empleado, Entidad, Usuario (Spatie aporta Role y Permission)
 app/Support/Montos.php         Dinero en centavos enteros y total en letras
 app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo
@@ -235,7 +248,7 @@ bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
 config/auth.php                Proveedor de usuarios → App\Models\Usuario
 routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, unificar_tipo_entidad, numeracion_mensual_comprobantes)
+database/migrations/           Migraciones (empleados+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, unificar_tipo_entidad, numeracion_mensual_comprobantes, archivos)
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            EmpleadoFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
@@ -248,7 +261,7 @@ resources/js/pages/            Páginas (lo que renderiza Inertia::render) — s
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
-resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, EmpleadoForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular)
+resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, EmpleadoForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado)
 resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion
 resources/js/utils/montos.js   Montos en centavos (BigInt) para sumar sin float
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
@@ -371,7 +384,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `EmpleadosTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
-  (usa `travelTo()` para fijar la fecha); `tests/Unit/MontosTest` prueba los centavos y el literal.
+  (usa `travelTo()` para fijar la fecha), `EscaneadosTest` (`Storage::fake()` y `UploadedFile::fake()`); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
 - Fábricas: `Usuario::factory()` (crea su empleado; contraseña `password1`), `Empleado::factory()->inactivo()`,
@@ -428,7 +441,7 @@ Después de `php artisan migrate:fresh --seed`:
 
 ## Pendientes conocidos
 
-- Comprobantes: subir el escaneado firmado (`archivos`), tipo de cambio desde una API, auditoría de cambios
+- Comprobantes: tipo de cambio desde una API, auditoría de cambios
   (`auditoria_registros`) y el formato final del PDF según el cliente.
 - Documentos de entidad (`documentos_entidad` + `tipos_documento`), contenido del dashboard y el resto de módulos.
 - Observación abierta del diccionario de datos: `vidautil` como texto.

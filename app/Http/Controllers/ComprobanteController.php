@@ -55,6 +55,7 @@ class ComprobanteController extends Controller implements HasMiddleware
 
         $cf3j_comprobantes = Comprobante::query()
             ->with(['entidad:id,razon_social,nit_ci,tipo_entidad', 'empleado:id,nombres,apellidos,ci,cargo', 'detalles:id,comprobante_id,debe'])
+            ->withExists('archivo')
             ->where('gestion', now()->year)
             ->when($cf3j_filtros['buscar'], fn ($cf3j_consulta, $cf3j_buscar) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
                 ->where('glosa_general', 'like', "%{$cf3j_buscar}%")
@@ -85,6 +86,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'total' => Montos::mostrar($cf3j_comprobante->totalCentavos()),
                 'estado' => $cf3j_comprobante->estado,
                 'modificable' => $cf3j_comprobante->esModificable(),
+                'tiene_escaneado' => (bool) $cf3j_comprobante->archivo_exists,
             ]);
 
         return Inertia::render('comprobantes/Index', [
@@ -174,7 +176,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             return $cf3j_bloqueo;
         }
 
-        $comprobante->load(['entidad', 'empleado', 'usuario.empleado', 'anuladoPor.empleado', 'detalles.cuenta']);
+        $comprobante->load(['entidad', 'empleado', 'usuario.empleado', 'anuladoPor.empleado', 'detalles.cuenta', 'archivo.usuario.empleado']);
         $cf3j_totalDebe = $comprobante->totalCentavos();
         $cf3j_totalHaber = $comprobante->detalles->sum(fn (DetalleComprobante $cf3j_detalle) => Montos::aCentavos($cf3j_detalle->haber));
 
@@ -211,6 +213,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'literal' => Montos::literal($cf3j_totalDebe, $comprobante->moneda),
                 'modificable' => $comprobante->esModificable(),
                 'motivo_no_modificable' => $comprobante->motivoNoModificable(),
+                // Escaneado firmado (null si aún no se subió)
+                'escaneado' => $comprobante->archivo ? ['subido_por' => $this->nombreUsuario($comprobante->archivo->usuario)] : null,
             ],
             'tipos' => Comprobante::TIPOS,
             'monedas' => Comprobante::MONEDAS,

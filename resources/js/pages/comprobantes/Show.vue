@@ -2,9 +2,10 @@
 // Ficha de un comprobante (ComprobanteController@show): solo lectura; tras guardar abre su PDF para firmarlo
 import { onMounted, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Building2, FileText, Pencil, Printer, Upload, User } from 'lucide-vue-next';
+import { ArrowLeft, Ban, Building2, FileCheck, FileText, Pencil, Printer, RefreshCw, Upload, User } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ModalAnular from '@/components/comprobantes/ModalAnular.vue';
+import ModalEscaneado from '@/components/comprobantes/ModalEscaneado.vue';
 import { ESTILOS_TIPO } from '@/components/comprobantes/tiposComprobante';
 import { usePermission } from '@/composables/usePermission';
 
@@ -23,6 +24,12 @@ const cf3j_urlPdf = route('comprobantes.pdf', cf3j_props.comprobante.id);
 // Comprobante que se está anulando (null: modal cerrado)
 const cf3j_anulando = ref(null);
 
+// Subir o reemplazar el escaneado (null: modal cerrado)
+const cf3j_subiendo = ref(null);
+const abrirEscaneado = (cf3j_reemplazar) => {
+    cf3j_subiendo.value = { id: cf3j_props.comprobante.id, titulo: cf3j_titulo, reemplazar: cf3j_reemplazar };
+};
+
 // Recién guardado: abre el PDF en otra pestaña y quita ?imprimir de la dirección para no reabrirlo al recargar
 onMounted(() => {
     if (cf3j_props.abrirPdf && can('comprobantes.imprimir')) {
@@ -40,8 +47,16 @@ onMounted(() => {
                 <Pencil class="size-4" /> Editar
             </Link>
             <a v-if="can('comprobantes.imprimir')" :href="cf3j_urlPdf" target="_blank" class="btn btn-outline"><Printer class="size-4" /> Imprimir</a>
-            <!-- Pendiente: subir el comprobante firmado y escaneado (módulo de archivos) -->
-            <button v-if="can('archivos.subir')" type="button" class="btn btn-outline" disabled title="Disponible próximamente">
+            <!-- Escaneado firmado: uno por comprobante; se ve y se reemplaza, o se sube si aún no existe -->
+            <template v-if="comprobante.escaneado">
+                <a v-if="can('archivos.ver')" :href="route('comprobantes.escaneado.ver', comprobante.id)" target="_blank" class="btn btn-outline">
+                    <FileCheck class="size-4" /> Ver escaneado
+                </a>
+                <button v-if="can('archivos.editar')" type="button" class="btn btn-outline" @click="abrirEscaneado(true)">
+                    <RefreshCw class="size-4" /> Reemplazar escaneado
+                </button>
+            </template>
+            <button v-else-if="can('archivos.subir')" type="button" class="btn btn-outline" @click="abrirEscaneado(false)">
                 <Upload class="size-4" /> Subir escaneado
             </button>
             <button
@@ -110,6 +125,11 @@ onMounted(() => {
                             <dt class="text-sm text-base-content/60">Registrado por</dt>
                             <dd>{{ comprobante.registrado_por }}</dd>
                         </div>
+                        <div>
+                            <dt class="text-sm text-base-content/60">Escaneado firmado</dt>
+                            <dd v-if="comprobante.escaneado" class="text-success">Subido por {{ comprobante.escaneado.subido_por }}</dd>
+                            <dd v-else class="text-warning">Pendiente de subir</dd>
+                        </div>
                     </dl>
                     <p v-if="comprobante.motivo_no_modificable && !comprobante.anulacion" class="mt-4 text-sm text-base-content/60">{{ comprobante.motivo_no_modificable }}</p>
                 </div>
@@ -156,5 +176,6 @@ onMounted(() => {
         </div>
 
         <ModalAnular :comprobante="cf3j_anulando" @cerrar="cf3j_anulando = null" />
+        <ModalEscaneado :comprobante="cf3j_subiendo" @cerrar="cf3j_subiendo = null" />
     </AppLayout>
 </template>

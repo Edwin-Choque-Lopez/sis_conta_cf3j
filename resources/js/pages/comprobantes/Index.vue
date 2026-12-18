@@ -2,11 +2,12 @@
 // Listado de comprobantes de la gestión en curso (ComprobanteController@index): búsqueda, filtros, paginación y acciones
 import { reactive, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Ban, Building2, Eye, Pencil, Plus, Printer, Upload, User } from 'lucide-vue-next';
+import { Ban, Building2, Eye, FileCheck, FileText, Pencil, Plus, Printer, Upload, User } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CampoBusqueda from '@/components/ui/CampoBusqueda.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
 import ModalAnular from '@/components/comprobantes/ModalAnular.vue';
+import ModalEscaneado from '@/components/comprobantes/ModalEscaneado.vue';
 import { ESTILOS_TIPO } from '@/components/comprobantes/tiposComprobante';
 import { usePermission } from '@/composables/usePermission';
 
@@ -29,6 +30,9 @@ const cf3j_filtros = reactive({
 
 // Comprobante que se está anulando (null: modal cerrado)
 const cf3j_anulando = ref(null);
+
+// Comprobante al que se sube el escaneado (null: modal cerrado)
+const cf3j_subiendo = ref(null);
 
 // Etiqueta corta y color de cada tipo
 
@@ -96,6 +100,7 @@ const anular = (cf3j_comprobante) => {
                                 </td>
                                 <td>
                                     <Link :href="route('comprobantes.show', cf3j_comprobante.id)" class="font-mono link link-hover">{{ cf3j_comprobante.numero }}</Link>
+                                    <FileCheck v-if="cf3j_comprobante.tiene_escaneado" class="inline size-4 ml-1 text-success" aria-label="Escaneado subido" title="Escaneado subido" />
                                 </td>
                                 <td class="whitespace-nowrap">{{ cf3j_comprobante.fecha }}</td>
                                 <td>
@@ -125,12 +130,25 @@ const anular = (cf3j_comprobante) => {
                                         >
                                             <Pencil class="size-4" />
                                         </Link>
-                                        <!-- Pendiente: subir el comprobante firmado y escaneado (módulo de archivos) -->
-                                        <span v-if="can('archivos.subir')" class="tooltip tooltip-left" data-tip="Subir escaneado: disponible próximamente">
-                                            <button type="button" class="btn btn-ghost btn-sm btn-square" disabled>
-                                                <Upload class="size-4" />
-                                            </button>
-                                        </span>
+                                        <!-- Escaneado firmado: verlo si ya se subió, o subirlo -->
+                                        <a
+                                            v-if="cf3j_comprobante.tiene_escaneado && can('archivos.ver')"
+                                            :href="route('comprobantes.escaneado.ver', cf3j_comprobante.id)"
+                                            target="_blank"
+                                            class="btn btn-ghost btn-sm btn-square"
+                                            title="Ver escaneado"
+                                        >
+                                            <FileText class="size-4" />
+                                        </a>
+                                        <button
+                                            v-else-if="!cf3j_comprobante.tiene_escaneado && can('archivos.subir')"
+                                            type="button"
+                                            class="btn btn-ghost btn-sm btn-square"
+                                            title="Subir escaneado"
+                                            @click="cf3j_subiendo = { id: cf3j_comprobante.id, titulo: `${tipos[cf3j_comprobante.tipo_comprobante]} N° ${cf3j_comprobante.numero}`, reemplazar: false }"
+                                        >
+                                            <Upload class="size-4" />
+                                        </button>
                                         <a
                                             v-if="can('comprobantes.imprimir')"
                                             :href="route('comprobantes.pdf', cf3j_comprobante.id)"
@@ -164,5 +182,6 @@ const anular = (cf3j_comprobante) => {
         </div>
 
         <ModalAnular :comprobante="cf3j_anulando" @cerrar="cf3j_anulando = null" />
+        <ModalEscaneado :comprobante="cf3j_subiendo" @cerrar="cf3j_subiendo = null" />
     </AppLayout>
 </template>

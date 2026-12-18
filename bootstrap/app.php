@@ -37,14 +37,21 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $cf3j_peticion) => $cf3j_peticion->is('api/*') || $cf3j_peticion->expectsJson(),
         );
 
-        // Página expirada (419, sesión vencida): vuelve atrás con un aviso en lugar de mostrar el error
+        // Página expirada (419) o archivo más grande de lo que acepta el servidor (413, post_max_size de PHP):
+        // vuelve atrás con un aviso en lugar de mostrar el error
         $cf3j_excepciones->respond(function (Response $cf3j_respuesta) {
-            if ($cf3j_respuesta->getStatusCode() !== 419) {
+            $cf3j_mensaje = match ($cf3j_respuesta->getStatusCode()) {
+                419 => 'La página estuvo inactiva demasiado tiempo. Vuelva a intentarlo.',
+                413 => 'El archivo es más grande de lo que acepta el servidor. Elija uno más liviano.',
+                default => null,
+            };
+
+            if ($cf3j_mensaje === null) {
                 return $cf3j_respuesta;
             }
 
-            Inertia::flash('error', 'La página estuvo inactiva demasiado tiempo. Vuelva a intentarlo.');
+            Inertia::flash('error', $cf3j_mensaje);
 
-            return back(303); // 303: el navegador repite con GET aunque fuera PUT, PATCH o DELETE
+            return back(303); // 303: el navegador repite con GET aunque fuera POST, PUT, PATCH o DELETE
         });
     })->create();

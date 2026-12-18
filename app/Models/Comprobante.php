@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 // Comprobante contable (cabecera); sus líneas de debe y haber están en detalle_comprobantes. No se borra: se anula
 #[Table('comprobantes', timestamps: false)]
@@ -98,6 +99,12 @@ class Comprobante extends Model
     public function detalles(): HasMany
     {
         return $this->hasMany(DetalleComprobante::class)->orderBy('orden');
+    }
+
+    // Comprobante escaneado y firmado (null si aún no se subió)
+    public function archivo(): HasOne
+    {
+        return $this->hasOne(Archivo::class);
     }
 
     // Destinatario cuando es una entidad
