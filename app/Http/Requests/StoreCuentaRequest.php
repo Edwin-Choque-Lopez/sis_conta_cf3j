@@ -73,6 +73,7 @@ class StoreCuentaRequest extends FormRequest
                 $cf3j_error = match (true) {
                     ! $cf3j_cuentaPadre->estado => 'La cuenta padre está desactivada.',
                     $cf3j_cuentaPadre->nivel >= Cuenta::NIVEL_MAXIMO => 'El plan de cuentas admite como máximo '.Cuenta::NIVEL_MAXIMO.' niveles.',
+                    ! $cf3j_cuentaPadre->puedeTenerHijas() => 'En el nivel 5 solo las cuentas 100, 200 … 900 pueden tener subcuentas.',
                     $cf3j_cuentaPadre->tieneMovimientos() => 'La cuenta padre ya tiene movimientos registrados; no se le pueden crear subcuentas.',
                     $cf3j_cuentaPadre->siguienteCodigoHijo() === null => 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.',
                     default => null,

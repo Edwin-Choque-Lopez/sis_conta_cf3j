@@ -6,9 +6,11 @@ import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
 const cf3j_props = defineProps({
     form: { type: Object, required: true }, // usa form.correlativo y form.errors.correlativo
-    prefijo: { type: String, required: true }, // código de la cuenta padre
+    prefijo: { type: String, required: true }, // parte fija del código (padre; en el nivel 6, su cuenta de nivel 4)
     digitos: { type: Number, required: true }, // dígitos del correlativo según el nivel (2 o 3)
     sugerido: { type: String, required: true }, // correlativo propuesto (o el actual, al editar)
+    permitidos: { type: Array, default: () => [] }, // correlativos válidos para el nivel (001–099 y 100…900 en el 5; el bloque en el 6)
+    reglaCorrelativo: { type: String, default: '' }, // mensaje si el correlativo no es válido
     ocupados: { type: Array, default: () => [] }, // [{ correlativo, codigo, nombre, estado }] de las cuentas hermanas
     editando: { type: Boolean, default: false }, // true: "sugerido" es el correlativo actual de la cuenta
 });
@@ -25,6 +27,7 @@ const cf3j_aviso = computed(() => {
     if (cf3j_valor.length !== cf3j_props.digitos || Number(cf3j_valor) === 0) {
         return `El correlativo debe tener exactamente ${cf3j_props.digitos} dígitos (por ejemplo, ${'1'.padStart(cf3j_props.digitos, '0')}) y no puede ser cero.`;
     }
+    if (cf3j_props.permitidos.length && !cf3j_props.permitidos.includes(cf3j_valor)) return cf3j_props.reglaCorrelativo;
     const cf3j_ocupada = cf3j_props.ocupados.find((cf3j_cuentaHermana) => cf3j_cuentaHermana.correlativo === cf3j_valor);
     if (!cf3j_ocupada) return '';
     return cf3j_ocupada.estado

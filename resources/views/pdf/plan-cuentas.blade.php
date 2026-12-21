@@ -16,8 +16,7 @@
         table.cuentas thead { display: table-header-group; }
         table.cuentas th { background: #1d4ed8; color: #ffffff; text-align: left; padding: 4px; }
         table.cuentas td { padding: 3px 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
-        table.cuentas tr.principal td { font-weight: bold; background: #f1f5f9; }
-        table.cuentas tr.inactiva td { color: #9ca3af; }
+        table.cuentas tr.nivel-1 td { background: #f1f5f9; }
         table.cuentas tr.contexto td { color: #6b7280; font-style: italic; }
         .nota { color: #6b7280; font-style: italic; margin-bottom: 6px; }
         .codigo { font-family: Courier, monospace; white-space: nowrap; }
@@ -53,27 +52,27 @@
     <table class="cuentas">
         <thead>
             <tr>
-                <th>Código</th>
+                <th style="width: 90px;">Cuenta</th>
                 <th>Nombre de la cuenta</th>
-                <th class="centro">Nivel</th>
-                <th>Tipo</th>
-                <th>Código padre</th>
-                <th class="centro">Movimiento</th>
-                <th class="centro">Estado</th>
-                <th>Descripción de uso</th>
+                <th class="centro" style="width: 40px;">Nivel</th>
+                <th style="width: 90px;">Mayor</th>
+                <th style="width: 90px;">Tipo</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($cf3j_filas as $cf3j_fila)
-                <tr @class(['principal' => $cf3j_fila['nivel'] <= 2 && ! $cf3j_fila['contexto'], 'inactiva' => $cf3j_fila['estado'] === 'Inactiva' && ! $cf3j_nota, 'contexto' => $cf3j_fila['contexto']])>
-                    <td class="codigo">{{ $cf3j_fila['codigo'] }}</td>
-                    <td style="padding-left: {{ 4 + ($cf3j_fila['nivel'] - 1) * 8 }}px;">{{ $cf3j_fila['nombre'] }}</td>
-                    <td class="centro">{{ $cf3j_fila['nivel'] }}</td>
-                    <td>{{ $cf3j_fila['tipo'] }}</td>
-                    <td class="codigo">{{ $cf3j_fila['codigo_padre'] }}</td>
-                    <td class="centro">{{ $cf3j_fila['acepta_movimiento'] }}</td>
-                    <td class="centro">{{ $cf3j_fila['estado'] }}</td>
-                    <td>{{ $cf3j_fila['descripcion'] }}</td>
+                @php
+                    $cf3j_estilo = $cf3j_estilos[$cf3j_fila['nivel']] ?? $cf3j_estilos[5];
+                    $cf3j_css = 'color: #'.$cf3j_estilo['color'].'; font-weight: '.($cf3j_estilo['negrita'] ? 'bold' : 'normal').';'
+                        .($cf3j_estilo['subrayado'] ? ' text-decoration: underline;' : '');
+                @endphp
+                {{-- Estilo del nivel (PlanCuentasExportador::ESTILOS_NIVEL); las de contexto, en cursiva gris --}}
+                <tr @class(['nivel-'.$cf3j_fila['nivel'], 'contexto' => $cf3j_fila['contexto']])>
+                    <td class="codigo" style="{{ $cf3j_fila['contexto'] ? '' : $cf3j_css }}">{{ $cf3j_fila['codigo'] }}</td>
+                    <td style="padding-left: {{ 4 + ($cf3j_fila['nivel'] - 1) * 8 }}px; {{ $cf3j_fila['contexto'] ? '' : $cf3j_css }}">{{ $cf3j_fila['nombre'] }}</td>
+                    <td class="centro" style="{{ $cf3j_fila['contexto'] ? '' : $cf3j_css }}">{{ $cf3j_fila['nivel'] }}</td>
+                    <td class="codigo" style="{{ $cf3j_fila['contexto'] ? '' : $cf3j_css }}">{{ $cf3j_fila['codigo_padre'] }}</td>
+                    <td style="{{ $cf3j_fila['contexto'] ? '' : $cf3j_css }}">{{ $cf3j_fila['tipo'] }}</td>
                 </tr>
             @endforeach
         </tbody>

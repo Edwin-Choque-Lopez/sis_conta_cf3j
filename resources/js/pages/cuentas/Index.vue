@@ -14,7 +14,7 @@ import { useConfirmacion } from '@/composables/useConfirmacion';
 
 const cf3j_props = defineProps({
     cuentas: { type: Array, required: true }, // ordenadas por código: cada padre aparece antes que sus hijas
-    nivelMaximo: { type: Number, default: 7 },
+    nivelMaximo: { type: Number, default: 6 },
 });
 
 const { can } = usePermission();
@@ -276,7 +276,7 @@ const eliminar = async (cf3j_cuenta) => {
                                         <Eye class="size-4" />
                                     </Link>
                                     <Link
-                                        v-if="can('plan_cuentas.crear') && cf3j_cuenta.estado && cf3j_cuenta.nivel < nivelMaximo"
+                                        v-if="can('plan_cuentas.crear') && cf3j_cuenta.puede_tener_hijas"
                                         :href="route('plan_cuentas.create', { padre: cf3j_cuenta.id })"
                                         class="btn btn-ghost btn-xs btn-square"
                                         :class="COLORES_ACCION.agregar"

@@ -15,7 +15,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
-// Plan de cuentas: árbol de hasta 7 niveles; el nivel 1 es fijo y solo las hojas aceptan movimientos
+// Plan de cuentas: árbol de hasta 6 niveles (el 6 en bloques del nivel 5); el nivel 1 es fijo y solo las hojas aceptan movimientos
 class CuentaController extends Controller implements HasMiddleware
 {
     // Permisos de Spatie requeridos por cada acción
@@ -37,7 +37,9 @@ class CuentaController extends Controller implements HasMiddleware
         $cf3j_cuentas = Cuenta::query()
             ->withCount('hijas')
             ->orderBy('codigo_cuenta')
-            ->get(['id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'cuenta_padre_id', 'acepta_movimiento', 'estado']);
+            ->get(['id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'cuenta_padre_id', 'acepta_movimiento', 'estado'])
+            // Solo los padres de bloque del nivel 5 (100 … 900) muestran «Agregar subcuenta»
+            ->each(fn (Cuenta $cf3j_cuenta) => $cf3j_cuenta->setAttribute('puede_tener_hijas', $cf3j_cuenta->puedeTenerHijas()));
 
         return Inertia::render('cuentas/Index', [
             'cuentas' => $cf3j_cuentas,
@@ -75,7 +77,8 @@ class CuentaController extends Controller implements HasMiddleware
         $cf3j_cuentaPadre = Cuenta::findOrFail($cf3j_peticion->integer('padre'));
 
         if (! $cf3j_cuentaPadre->puedeTenerHijas() || $cf3j_cuentaPadre->tieneMovimientos()) {
-            Inertia::flash('error', "No se pueden crear subcuentas en la cuenta {$cf3j_cuentaPadre->codigo_cuenta}.");
+            Inertia::flash('error', "No se pueden crear subcuentas en la cuenta {$cf3j_cuentaPadre->codigo_cuenta}."
+                .($cf3j_cuentaPadre->nivel === Cuenta::NIVEL_BLOQUES ? ' En el nivel 5 solo las cuentas 100, 200 … 900 tienen subcuentas.' : ''));
 
             return to_route('plan_cuentas.index');
         }
@@ -94,9 +97,11 @@ class CuentaController extends Controller implements HasMiddleware
             'codigo' => $cf3j_codigo,
             'nivel' => $cf3j_cuentaPadre->nivel + 1,
             // Sugerencia que el usuario puede cambiar, y los correlativos ya usados para avisar al escribir
-            'correlativoSugerido' => substr($cf3j_codigo, strlen($cf3j_cuentaPadre->codigo_cuenta)),
+            'prefijo' => $cf3j_cuentaPadre->prefijoHijas(),
+            'correlativoSugerido' => substr($cf3j_codigo, strlen($cf3j_cuentaPadre->prefijoHijas())),
             'digitos' => Cuenta::DIGITOS_POR_NIVEL[$cf3j_cuentaPadre->nivel + 1],
             'ocupados' => $this->correlativosOcupados($cf3j_cuentaPadre),
+            ...$this->reglaCorrelativo($cf3j_cuentaPadre),
         ]);
     }
 
@@ -108,7 +113,7 @@ class CuentaController extends Controller implements HasMiddleware
 
             // El correlativo escrito por el usuario o, si lo dejó vacío, el sugerido
             $cf3j_correlativo = $cf3j_peticion->validated('correlativo');
-            $cf3j_codigo = filled($cf3j_correlativo) ? $cf3j_cuentaPadre->codigo_cuenta.$cf3j_correlativo : $cf3j_cuentaPadre->siguienteCodigoHijo();
+            $cf3j_codigo = filled($cf3j_correlativo) ? $cf3j_cuentaPadre->codigoHijo($cf3j_correlativo) : $cf3j_cuentaPadre->siguienteCodigoHijo();
 
             // Se vuelve a revisar dentro del bloqueo por si otro usuario lo tomó mientras tanto
             if ($cf3j_codigo === null) {
@@ -159,7 +164,9 @@ class CuentaController extends Controller implements HasMiddleware
             'padre' => $cuenta->padre?->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel'),
             // El correlativo solo se edita en cuentas sin subcuentas ni movimientos
             'puedeCambiarCodigo' => $cf3j_puedeCambiarCodigo,
+            'prefijo' => $cuenta->padre?->prefijoHijas(),
             'ocupados' => $cf3j_puedeCambiarCodigo ? $this->correlativosOcupados($cuenta->padre, $cuenta) : [],
+            ...($cuenta->padre ? $this->reglaCorrelativo($cuenta->padre) : ['permitidos' => [], 'reglaCorrelativo' => '']),
         ]);
     }
 
@@ -184,7 +191,7 @@ class CuentaController extends Controller implements HasMiddleware
                     return 'El código solo se puede cambiar en una cuenta sin subcuentas ni movimientos.';
                 }
 
-                $cf3j_codigo = $cf3j_cuentaPadre->codigo_cuenta.$cf3j_correlativo;
+                $cf3j_codigo = $cf3j_cuentaPadre->codigoHijo($cf3j_correlativo);
                 if ($cf3j_error = Cuenta::errorCodigoOcupado($cf3j_codigo, $cuenta->id)) {
                     return $cf3j_error;
                 }
@@ -280,15 +287,30 @@ class CuentaController extends Controller implements HasMiddleware
         return back();
     }
 
-    // Correlativos de las subcuentas de $cf3j_cuentaPadre (menos $cf3j_cuentaActual) para avisar en el formulario si se repite uno
+    // Correlativos válidos para las subcuentas y el mensaje si se escribe otro (mismo texto que Cuenta::errorCorrelativo)
+    private function reglaCorrelativo(Cuenta $cf3j_cuentaPadre): array
+    {
+        $cf3j_digitos = Cuenta::DIGITOS_POR_NIVEL[$cf3j_cuentaPadre->nivel + 1] ?? 0;
+
+        return [
+            'permitidos' => array_map(fn (int $cf3j_numero) => str_pad((string) $cf3j_numero, $cf3j_digitos, '0', STR_PAD_LEFT), $cf3j_cuentaPadre->correlativosPermitidos()),
+            'reglaCorrelativo' => (string) $cf3j_cuentaPadre->errorCorrelativo(0),
+        ];
+    }
+
+    // Códigos ya usados con el prefijo de las subcuentas (menos $cf3j_cuentaActual) para avisar en el formulario si se repite uno
     private function correlativosOcupados(Cuenta $cf3j_cuentaPadre, ?Cuenta $cf3j_cuentaActual = null): array
     {
-        return $cf3j_cuentaPadre->hijas()
+        $cf3j_prefijo = $cf3j_cuentaPadre->prefijoHijas();
+        $cf3j_digitos = Cuenta::DIGITOS_POR_NIVEL[$cf3j_cuentaPadre->nivel + 1] ?? 0;
+
+        return Cuenta::query()
+            ->where('codigo_cuenta', 'like', $cf3j_prefijo.str_repeat('_', $cf3j_digitos))
             ->when($cf3j_cuentaActual, fn ($cf3j_consulta) => $cf3j_consulta->whereKeyNot($cf3j_cuentaActual->id))
             ->orderBy('codigo_cuenta')
             ->get(['codigo_cuenta', 'nombre_cuenta', 'estado', 'nivel'])
             ->map(fn (Cuenta $cf3j_cuentaHija) => [
-                'correlativo' => $cf3j_cuentaHija->correlativo(),
+                'correlativo' => substr($cf3j_cuentaHija->codigo_cuenta, strlen($cf3j_prefijo)),
                 'codigo' => $cf3j_cuentaHija->codigo_cuenta,
                 'nombre' => $cf3j_cuentaHija->nombre_cuenta,
                 'estado' => $cf3j_cuentaHija->estado,

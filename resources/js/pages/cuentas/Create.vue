@@ -12,6 +12,9 @@ const cf3j_props = defineProps({
     nivel: { type: Number, required: true },
     correlativoSugerido: { type: String, required: true },
     digitos: { type: Number, required: true },
+    prefijo: { type: String, default: '' }, // parte fija del código de la subcuenta
+    permitidos: { type: Array, default: () => [] }, // correlativos válidos
+    reglaCorrelativo: { type: String, default: '' },
     ocupados: { type: Array, default: () => [] }, // correlativos de las subcuentas que ya existen
 });
 
@@ -46,7 +49,9 @@ const guardar = () =>
                     <div class="sm:col-span-2">
                         <CampoCodigoCuenta
                             :form="cf3j_form"
-                            :prefijo="padre.codigo_cuenta"
+                            :prefijo="prefijo"
+                            :permitidos="permitidos"
+                            :regla-correlativo="reglaCorrelativo"
                             :digitos="digitos"
                             :sugerido="correlativoSugerido"
                             :ocupados="ocupados"

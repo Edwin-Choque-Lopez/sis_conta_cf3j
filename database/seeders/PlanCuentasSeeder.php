@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 // Carga el plan de cuentas de la gestión 2026 desde database/seeders/data/plan_cuentas_2026.csv
 // (generado a partir de "ULTIMO PLAN DE CUENTAS GESTION 2026.xlsx"; los separadores "XXX ... XXX"
-// quedaron como agrupadores de nivel 5 y las cuentas que los seguían pasaron a nivel 6).
+// quedaron como agrupadores de nivel 5 con correlativo 100, 200 … y las cuentas que los seguían pasaron a nivel 6 con su bloque: 101, 102 …).
 class PlanCuentasSeeder extends Seeder
 {
     public function run(): void

@@ -9,6 +9,9 @@ const cf3j_props = defineProps({
     cuenta: { type: Object, required: true },
     padre: { type: Object, default: null },
     puedeCambiarCodigo: { type: Boolean, default: false },
+    prefijo: { type: String, default: '' }, // parte fija del código de la subcuenta
+    permitidos: { type: Array, default: () => [] }, // correlativos válidos
+    reglaCorrelativo: { type: String, default: '' },
     ocupados: { type: Array, default: () => [] }, // correlativos de las cuentas hermanas
 });
 
@@ -39,7 +42,9 @@ const guardar = () =>
                     <div v-if="puedeCambiarCodigo && padre" class="sm:col-span-3">
                         <CampoCodigoCuenta
                             :form="cf3j_form"
-                            :prefijo="padre.codigo_cuenta"
+                            :prefijo="prefijo"
+                            :permitidos="permitidos"
+                            :regla-correlativo="reglaCorrelativo"
                             :digitos="cuenta.correlativo.length"
                             :sugerido="cuenta.correlativo"
                             :ocupados="ocupados"

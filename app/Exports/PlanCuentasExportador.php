@@ -11,6 +11,8 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Style\Font;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -34,9 +36,22 @@ class PlanCuentasExportador
     private const NOTA_CONTEXTO = 'En cursiva y gris: cuentas padre activas que se incluyen para mostrar la jerarquía.';
 
     // Encabezados de las columnas (mismo orden que cada fila de filas())
-    public const COLUMNAS = [
-        'Código', 'Nombre de la cuenta', 'Nivel', 'Tipo', 'Código padre',
-        'Cuenta padre', 'Acepta movimiento', 'Estado', 'Descripción de uso',
+    public const COLUMNAS = ['Cuenta', 'Nombre de la cuenta', 'Nivel', 'Mayor', 'Tipo'];
+
+    // Papel de todos los reportes del sistema (la orientación la elige cada reporte)
+    public const PAPEL = 'letter';
+
+    // Orientación del plan de cuentas
+    public const ORIENTACION = 'landscape';
+
+    // Estilo de cada nivel en PDF y Excel: negrilla, subrayado y color del texto
+    public const ESTILOS_NIVEL = [
+        1 => ['negrita' => true, 'subrayado' => true, 'color' => '000000'],
+        2 => ['negrita' => true, 'subrayado' => false, 'color' => '000000'],
+        3 => ['negrita' => true, 'subrayado' => false, 'color' => '1D4ED8'],
+        4 => ['negrita' => false, 'subrayado' => false, 'color' => '1D4ED8'],
+        5 => ['negrita' => false, 'subrayado' => false, 'color' => '000000'],
+        6 => ['negrita' => false, 'subrayado' => false, 'color' => '4B5563'],
     ];
 
     // Cuentas del alcance ordenadas por código, con su tipo (cuenta de nivel 1) y su padre
@@ -62,12 +77,8 @@ class PlanCuentasExportador
                 'codigo' => $cf3j_cuenta->codigo_cuenta,
                 'nombre' => $cf3j_cuenta->nombre_cuenta,
                 'nivel' => $cf3j_cuenta->nivel,
-                'tipo' => $cf3j_raices[$cf3j_cuenta->id]->nombre_cuenta,
                 'codigo_padre' => $cf3j_cuentaPadre?->codigo_cuenta ?? '',
-                'nombre_padre' => $cf3j_cuentaPadre?->nombre_cuenta ?? '',
-                'acepta_movimiento' => $cf3j_cuenta->acepta_movimiento ? 'Sí' : 'No',
-                'estado' => $cf3j_cuenta->estado ? 'Activa' : 'Inactiva',
-                'descripcion' => $cf3j_cuenta->descripcion_uso ?? '',
+                'tipo' => $cf3j_raices[$cf3j_cuenta->id]->nombre_cuenta,
             ];
         })->filter()->values();
     }
@@ -114,13 +125,13 @@ class PlanCuentasExportador
         }, $this->nombreArchivo('csv', $cf3j_alcance), ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    // Libro de Excel con encabezado de la empresa, filtros y sangría según el nivel
+    // Libro de Excel con encabezado de la empresa, filtros, sangría y estilo según el nivel, listo para imprimir en carta horizontal
     public function excel(string $cf3j_alcance = self::ALCANCE_TODAS): StreamedResponse
     {
         $cf3j_filas = $this->filas($cf3j_alcance);
         $cf3j_libro = new Spreadsheet;
         $cf3j_hoja = $cf3j_libro->getActiveSheet()->setTitle('Plan de cuentas');
-        $cf3j_ultimaColumna = 'I';
+        $cf3j_ultimaColumna = 'E';
 
         // Encabezado de la empresa
         $cf3j_hoja->setCellValue('A1', config('empresa.nombre'));
@@ -142,10 +153,7 @@ class PlanCuentasExportador
         ]);
 
         // Datos: los textos se guardan como texto explícito (los códigos no pierden ceros y nada se vuelve fórmula)
-        $cf3j_columnasTexto = [
-            'A' => 'codigo', 'B' => 'nombre', 'D' => 'tipo', 'E' => 'codigo_padre',
-            'F' => 'nombre_padre', 'G' => 'acepta_movimiento', 'H' => 'estado', 'I' => 'descripcion',
-        ];
+        $cf3j_columnasTexto = ['A' => 'codigo', 'B' => 'nombre', 'D' => 'codigo_padre', 'E' => 'tipo'];
         $cf3j_fila = 6;
         foreach ($cf3j_filas as $cf3j_datosFila) {
             foreach ($cf3j_columnasTexto as $cf3j_columna => $cf3j_clave) {
@@ -153,11 +161,13 @@ class PlanCuentasExportador
             }
             $cf3j_hoja->setCellValue("C{$cf3j_fila}", $cf3j_datosFila['nivel']);
 
-            // Sangría por nivel y negrita en las cuentas principales
+            // Sangría por nivel y estilo del nivel (ESTILOS_NIVEL)
             $cf3j_hoja->getStyle("B{$cf3j_fila}")->getAlignment()->setIndent($cf3j_datosFila['nivel'] - 1);
-            if ($cf3j_datosFila['nivel'] <= 2) {
-                $cf3j_hoja->getStyle("A{$cf3j_fila}:{$cf3j_ultimaColumna}{$cf3j_fila}")->getFont()->setBold(true);
-            }
+            $cf3j_estilo = self::ESTILOS_NIVEL[$cf3j_datosFila['nivel']] ?? self::ESTILOS_NIVEL[5];
+            $cf3j_hoja->getStyle("A{$cf3j_fila}:{$cf3j_ultimaColumna}{$cf3j_fila}")->getFont()
+                ->setBold($cf3j_estilo['negrita'])
+                ->setUnderline($cf3j_estilo['subrayado'] ? Font::UNDERLINE_SINGLE : Font::UNDERLINE_NONE)
+                ->getColor()->setRGB($cf3j_estilo['color']);
             // Cuentas padre activas que solo dan contexto: cursiva y gris
             if ($cf3j_datosFila['contexto']) {
                 $cf3j_hoja->getStyle("A{$cf3j_fila}:{$cf3j_ultimaColumna}{$cf3j_fila}")->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
@@ -169,11 +179,19 @@ class PlanCuentasExportador
         $cf3j_ultimaFila = $cf3j_fila - 1;
         $cf3j_hoja->getStyle("A5:{$cf3j_ultimaColumna}{$cf3j_ultimaFila}")->getBorders()->getAllBorders()
             ->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('D1D5DB');
-        foreach (['A' => 16, 'B' => 60, 'C' => 7, 'D' => 14, 'E' => 16, 'F' => 45, 'G' => 18, 'H' => 10, 'I' => 50] as $cf3j_columna => $cf3j_ancho) {
+        foreach (['A' => 16, 'B' => 70, 'C' => 7, 'D' => 16, 'E' => 16] as $cf3j_columna => $cf3j_ancho) {
             $cf3j_hoja->getColumnDimension($cf3j_columna)->setWidth($cf3j_ancho);
         }
         $cf3j_hoja->setAutoFilter("A5:{$cf3j_ultimaColumna}{$cf3j_ultimaFila}");
         $cf3j_hoja->freezePane('A6');
+
+        // Impresión: carta horizontal, al ancho de la página y con los títulos en cada hoja
+        $cf3j_hoja->getPageSetup()
+            ->setPaperSize(PageSetup::PAPERSIZE_LETTER)
+            ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
+            ->setFitToWidth(1)
+            ->setFitToHeight(0)
+            ->setRowsToRepeatAtTopByStartAndEnd(5, 5);
 
         return response()->streamDownload(
             fn () => (new Xlsx($cf3j_libro))->save('php://output'),
@@ -195,7 +213,8 @@ class PlanCuentasExportador
             'cf3j_empresa' => config('empresa'),
             'cf3j_logo' => $this->logoBase64(),
             'cf3j_fecha' => now()->format('d/m/Y H:i'),
-        ])->setPaper('letter', 'landscape');
+            'cf3j_estilos' => self::ESTILOS_NIVEL,
+        ])->setPaper(self::PAPEL, self::ORIENTACION);
 
         // Se dibuja antes de descargar para poder escribir "Página X de Y" en cada hoja
         $cf3j_pdf->render();

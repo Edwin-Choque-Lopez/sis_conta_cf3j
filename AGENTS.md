@@ -41,10 +41,18 @@ Si un cambio altera lo que ve el usuario (pantallas, botones, reglas) o la arqui
 manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si lo pide.
 
 ### Reglas del Plan de Cuentas
-- Hasta 7 niveles; cada cuenta de nivel N cuelga de una de nivel N-1. Las de **nivel 1 son fijas**
+- Hasta **6 niveles**; cada cuenta de nivel N cuelga de una de nivel N-1. Las de **nivel 1 son fijas**
   (no se crean, editan, desactivan ni eliminan): ACTIVO, PASIVO, PATRIMONIO, INGRESOS, EGRESOS.
+- **Nivel 6 en bloques** (para los reportes de 5 niveles): el nivel 6 **no alarga el código**. Las cuentas de nivel 5 y 6
+  tienen 10 dígitos. Las de nivel 5 sin subcuentas usan 001 a 099 (`Cuenta::MAX_CORRELATIVO_HOJA`). Solo los **padres de
+  bloque** 100, 200 … 900 (`esPadreDeBloque()`, `TAMANO_BLOQUE`) reciben subcuentas, que van de padre + 1 a padre + 99: el
+  padre 4010102100 tiene 4010102101, 4010102102… El código de la hija es el de la cuenta de nivel 4 + su correlativo
+  (`prefijoHijas()`, `codigoHijo()`). `correlativosPermitidos()` y `errorCorrelativo()` validan el correlativo.
+  `puedeTenerHijas()` rechaza otros niveles 5, y el índice envía `puede_tener_hijas` por cuenta. `create`/`edit` envían
+  `prefijo`, `permitidos` y `reglaCorrelativo` a `CampoCodigoCuenta`. La sugerencia del nivel 5 es el primero libre de
+  001 a 099 y, si se llenan, el siguiente redondo.
 - El código lo genera el sistema: código del padre + el correlativo libre más bajo (`Cuenta::DIGITOS_POR_NIVEL`:
-  1, +2, +2, +2, +3, +3, +3), así que reutiliza los códigos de cuentas eliminadas y los huecos del plan inicial; una
+  1, +2, +2, +2, +3 y 3 en el nivel 6), así que reutiliza los códigos de cuentas eliminadas y los huecos del plan inicial; una
   cuenta desactivada conserva el suyo. Ese código es una **sugerencia**: el usuario puede cambiar el correlativo (dígitos
   exactos del nivel, distinto de cero) al crear y, si la cuenta no tiene subcuentas ni movimientos
   (`Cuenta::puedeCambiarCodigo()`), al editar. `Concerns\ValidaCorrelativo` y `Cuenta::errorCodigoOcupado()` rechazan un
@@ -66,7 +74,9 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Se exporta en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador` (permiso
   `plan_cuentas.exportar`) y `?alcance=activas|inactivas|todas` (`ALCANCES`; sin él, todas). Las desactivadas salen
   con sus cuentas padre activas en cursiva para ver la jerarquía. En Vue, `BotonExportar` con la prop `alcances`
-  abre una ventana de dos pasos (qué exportar y formato). Los datos de la empresa de los reportes están en `config/empresa.php`.
+  abre una ventana de dos pasos (qué exportar y formato). Columnas, en orden: Cuenta, Nombre de la cuenta, Nivel, Mayor (código
+  del padre) y Tipo (`COLUMNAS`). En PDF y Excel cada nivel tiene un estilo (`ESTILOS_NIVEL`): 1 negro, negrilla y subrayado; 2 negro
+  y negrilla; 3 azul y negrilla; 4 azul; 5 negro normal; 6 gris oscuro. El PDF y la impresión del Excel salen en carta horizontal. Los datos de la empresa de los reportes están en `config/empresa.php`.
   Los textos se exportan como texto (en CSV, con `'` delante de `= + - @`) para que Excel no los ejecute como fórmula.
 - Los datos iniciales salen de `database/seeders/data/plan_cuentas_2026.csv` (`PlanCuentasSeeder`, 459 cuentas). El seeder
   carga el plan **una sola vez**: si ya hay cuentas no hace nada (no pisa códigos ni nombres editados).
@@ -345,6 +355,8 @@ tests/Feature/                 Pruebas Pest (una por módulo)
   borra los que ya no están en la lista, así que renombrar uno se aplica con
   `php artisan db:seed --class=RolesPermisosSeeder` (sin `migrate:fresh`). Los módulos o permisos solo para el
   administrador van en `MODULOS_SOLO_ADMINISTRADOR` / `PERMISOS_SOLO_ADMINISTRADOR`.
+- **Reportes:** todos en papel **carta** (`PlanCuentasExportador::PAPEL`); la orientación es de cada reporte (comprobante
+  vertical, plan de cuentas horizontal).
 - **Dinero:** columnas `decimal(15,2)` y cast `decimal:2`. Nunca `float`.
 - **Contabilidad:** partida doble (debe = haber); la cabecera y el detalle se guardan en `DB::transaction`;
   los asientos aprobados se anulan, no se borran; las llaves foráneas contables usan `restrictOnDelete()`.

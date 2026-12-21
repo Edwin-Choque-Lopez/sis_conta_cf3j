@@ -8,7 +8,7 @@ use Illuminate\Validation\Validator;
 // Valida el correlativo que el usuario escribe para el código de una cuenta (crear y editar)
 trait ValidaCorrelativo
 {
-    // Exactamente los dígitos del nivel, distinto de cero y sin repetir el código de otra cuenta (activa o desactivada)
+    // Exactamente los dígitos del nivel, dentro de los correlativos que admite el padre y sin repetir el código de otra cuenta
     protected function validarCorrelativo(Validator $cf3j_validador, Cuenta $cf3j_cuentaPadre, ?Cuenta $cf3j_cuentaActual = null): void
     {
         $cf3j_correlativo = $this->input('correlativo');
@@ -25,7 +25,14 @@ trait ValidaCorrelativo
             return;
         }
 
-        if ($cf3j_error = Cuenta::errorCodigoOcupado($cf3j_cuentaPadre->codigo_cuenta.$cf3j_correlativo, $cf3j_cuentaActual?->id)) {
+        // Nivel 5: 001 a 099 o 100 … 900; nivel 6: dentro del bloque del padre
+        if ($cf3j_error = $cf3j_cuentaPadre->errorCorrelativo((int) $cf3j_correlativo)) {
+            $cf3j_validador->errors()->add('correlativo', $cf3j_error);
+
+            return;
+        }
+
+        if ($cf3j_error = Cuenta::errorCodigoOcupado($cf3j_cuentaPadre->codigoHijo($cf3j_correlativo), $cf3j_cuentaActual?->id)) {
             $cf3j_validador->errors()->add('correlativo', $cf3j_error);
         }
     }

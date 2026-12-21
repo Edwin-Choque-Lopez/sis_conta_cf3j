@@ -1,6 +1,6 @@
 <?php
 
-// Plan de cuentas: carga del plan 2026, jerarquía de 7 niveles, nivel 1 fijo y reglas de movimiento
+// Plan de cuentas: carga del plan 2026, jerarquía de 6 niveles (el 6 en bloques de 100 del nivel 5), nivel 1 fijo y reglas de movimiento
 
 use App\Models\Cuenta;
 use App\Models\Usuario;
@@ -9,6 +9,8 @@ use Database\Seeders\PlanCuentasSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Style\Font;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 
 uses(RefreshDatabase::class);
 
@@ -32,26 +34,54 @@ function crearSubcuenta($cf3j_prueba, Cuenta $cf3j_cuentaPadre, string $cf3j_nom
     return Cuenta::where('cuenta_padre_id', $cf3j_cuentaPadre->id)->latest('id')->first();
 }
 
+// Crea en 1010101 una cuenta de nivel 5 con correlativo redondo (padre de bloque) y la devuelve
+function crearPadreBloque($cf3j_prueba, string $cf3j_correlativo = '100'): Cuenta
+{
+    $cf3j_prueba->actingAs($cf3j_prueba->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => cuenta('1010101')->id, 'nombre_cuenta' => "BLOQUE {$cf3j_correlativo}", 'correlativo' => $cf3j_correlativo])
+        ->assertSessionHasNoErrors();
+
+    return cuenta('1010101'.$cf3j_correlativo);
+}
+
 test('el seeder carga el plan 2026 con los separadores como agrupadores', function () {
     expect(Cuenta::count())->toBe(459)
         ->and(Cuenta::where('nivel', 1)->pluck('nombre_cuenta')->all())
         ->toBe(['ACTIVO', 'PASIVO', 'PATRIMONIO', 'INGRESOS', 'EGRESOS']);
 
-    $cf3j_separador = cuenta('4010102010');
+    $cf3j_separador = cuenta('4010102100');
     expect($cf3j_separador->nombre_cuenta)->toBe('INGRESO EXPOTECO')
         ->and($cf3j_separador->nivel)->toBe(5)
         ->and($cf3j_separador->acepta_movimiento)->toBeFalse();
 
-    $cf3j_cuentaHija = cuenta('4010102010001');
+    $cf3j_cuentaHija = cuenta('4010102101');
     expect($cf3j_cuentaHija->nivel)->toBe(6)
         ->and($cf3j_cuentaHija->cuenta_padre_id)->toBe($cf3j_separador->id)
         ->and($cf3j_cuentaHija->acepta_movimiento)->toBeTrue();
 
-    expect(cuenta('2010301002')->hijas()->count())->toBe(4)
+    expect(cuenta('2010301100')->hijas()->count())->toBe(4)
         ->and(Cuenta::where('nombre_cuenta', 'like', 'XX%')->exists())->toBeFalse()
         ->and(Cuenta::where('nivel', 1)->where('acepta_movimiento', true)->exists())->toBeFalse()
         ->and(cuenta('1010101001')->acepta_movimiento)->toBeTrue()
         ->and(cuenta('1010101')->acepta_movimiento)->toBeFalse();
+});
+
+test('el CSV inicial cumple la regla de 6 niveles y bloques', function () {
+    expect(Cuenta::max('nivel'))->toBe(6)
+        ->and(Cuenta::where('nivel', '>=', 5)->get()->every(fn (Cuenta $cf3j_cuenta) => strlen($cf3j_cuenta->codigo_cuenta) === 10))->toBeTrue();
+
+    // Cada nivel 6 está en el bloque de su padre (100 → 101 a 199) y comparte su cuenta de nivel 4
+    Cuenta::where('nivel', 6)->with('padre')->get()->each(function (Cuenta $cf3j_cuenta) {
+        $cf3j_base = (int) $cf3j_cuenta->padre->correlativo();
+        expect($cf3j_cuenta->padre->esPadreDeBloque())->toBeTrue()
+            ->and(substr($cf3j_cuenta->codigo_cuenta, 0, 7))->toBe(substr($cf3j_cuenta->padre->codigo_cuenta, 0, 7))
+            ->and((int) $cf3j_cuenta->correlativo())->toBeGreaterThan($cf3j_base)->toBeLessThan($cf3j_base + 100);
+    });
+
+    // Las cuentas de nivel 5 sin subcuentas usan 001 a 099
+    expect(Cuenta::where('nivel', 5)->whereDoesntHave('hijas')->get()
+        ->every(fn (Cuenta $cf3j_cuenta) => (int) $cf3j_cuenta->correlativo() <= Cuenta::MAX_CORRELATIVO_HOJA))->toBeTrue()
+        ->and(Cuenta::where('nivel', 5)->has('hijas')->count())->toBe(13);
 });
 
 test('sin el permiso plan_cuentas.ver no se accede al plan de cuentas', function () {
@@ -65,7 +95,7 @@ test('el listado envía el plan completo con el conteo de subcuentas', function 
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
             ->component('cuentas/Index')
             ->has('cuentas', 459)
-            ->where('nivelMaximo', 7)
+            ->where('nivelMaximo', 6)
             ->where('cuentas.0.codigo_cuenta', '1')
             ->where('cuentas.0.hijas_count', 2));
 });
@@ -90,6 +120,10 @@ test('el correlativo sugerido se puede cambiar por otro libre con los dígitos e
     foreach (['7', '0007', '0a7', '000'] as $cf3j_invalido) {
         $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $cf3j_datosPeticion($cf3j_invalido))->assertSessionHasErrors('correlativo');
     }
+
+    // Nivel 5: fuera de 001–099 solo valen los redondos (100 … 900)
+    $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $cf3j_datosPeticion('150'))
+        ->assertSessionHasErrors(['correlativo' => 'En el nivel 5 el correlativo va de 001 a 099 (cuenta de movimiento) o es 100, 200 … 900 (cuenta que tendrá subcuentas).']);
 
     $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $cf3j_datosPeticion('007'))->assertSessionHasNoErrors();
     expect(Cuenta::where('codigo_cuenta', '1010101007')->value('nombre_cuenta'))->toBe('CAJA AUXILIAR');
@@ -149,17 +183,104 @@ test('al editar se cambia el código solo en cuentas sin subcuentas ni movimient
     expect($cf3j_agrupadora->fresh()->codigo_cuenta)->toBe('1010101');
 });
 
-test('crear una subcuenta genera el código y el padre deja de aceptar movimiento', function () {
-    $cf3j_cuentaPadre = cuenta('1010101001'); // nivel 5, hoja
+test('una subcuenta de nivel 6 toma el bloque del padre sin alargar el código', function () {
+    $cf3j_cuentaPadre = crearPadreBloque($this); // 1010101100, hoja de nivel 5
+    expect($cf3j_cuentaPadre->acepta_movimiento)->toBeTrue();
 
     $cf3j_cuentaNueva = crearSubcuenta($this, $cf3j_cuentaPadre, 'CAJA SUCURSAL');
 
-    expect($cf3j_cuentaNueva->codigo_cuenta)->toBe('1010101001001')
+    expect($cf3j_cuentaNueva->codigo_cuenta)->toBe('1010101101')
         ->and($cf3j_cuentaNueva->nivel)->toBe(6)
         ->and($cf3j_cuentaNueva->acepta_movimiento)->toBeTrue()
         ->and($cf3j_cuentaPadre->fresh()->acepta_movimiento)->toBeFalse();
 
-    expect(crearSubcuenta($this, $cf3j_cuentaPadre)->codigo_cuenta)->toBe('1010101001002');
+    expect(crearSubcuenta($this, $cf3j_cuentaPadre)->codigo_cuenta)->toBe('1010101102');
+
+    // El formulario sugiere el siguiente del bloque con la cuenta de nivel 4 como parte fija
+    $this->actingAs($this->admin)->get(route('plan_cuentas.create', ['padre' => $cf3j_cuentaPadre->id]))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
+            ->where('prefijo', '1010101')
+            ->where('correlativoSugerido', '103')
+            ->where('permitidos.0', '101')
+            ->has('permitidos', 99)
+            ->where('ocupados', fn ($cf3j_ocupados) => collect($cf3j_ocupados)->pluck('correlativo')->contains('101')));
+});
+
+test('el correlativo de nivel 6 debe estar dentro del bloque del padre', function () {
+    $cf3j_cuentaPadre = crearPadreBloque($this, '200');
+    $cf3j_datosPeticion = fn (string $cf3j_correlativo) => ['cuenta_padre_id' => $cf3j_cuentaPadre->id, 'nombre_cuenta' => 'HIJA', 'correlativo' => $cf3j_correlativo];
+    $cf3j_mensaje = 'El correlativo debe ir de 201 a 299 (bloque de la cuenta 1010101200).';
+
+    foreach (['200', '300', '101', '001'] as $cf3j_fuera) {
+        $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $cf3j_datosPeticion($cf3j_fuera))
+            ->assertSessionHasErrors(['correlativo' => $cf3j_mensaje]);
+    }
+
+    $this->actingAs($this->admin)->post(route('plan_cuentas.store'), $cf3j_datosPeticion('250'))->assertSessionHasNoErrors();
+    expect(cuenta('1010101250')->nivel)->toBe(6);
+
+    // Repetido dentro del bloque
+    $this->actingAs($this->admin)->post(route('plan_cuentas.store'), [...$cf3j_datosPeticion('250'), 'nombre_cuenta' => 'OTRA'])
+        ->assertSessionHasErrors('correlativo');
+});
+
+test('solo las cuentas de nivel 5 redondas (100 … 900) tienen subcuentas', function () {
+    $cf3j_hoja = cuenta('1010101001');
+
+    $this->actingAs($this->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $cf3j_hoja->id, 'nombre_cuenta' => 'NO VALE'])
+        ->assertSessionHasErrors(['cuenta_padre_id' => 'En el nivel 5 solo las cuentas 100, 200 … 900 pueden tener subcuentas.']);
+
+    $this->actingAs($this->admin)->get(route('plan_cuentas.create', ['padre' => $cf3j_hoja->id]))
+        ->assertRedirect(route('plan_cuentas.index'));
+
+    $cf3j_bloque = crearPadreBloque($this, '300');
+    $this->actingAs($this->admin)->get(route('plan_cuentas.index'))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('cuentas', function ($cf3j_cuentas) use ($cf3j_hoja, $cf3j_bloque) {
+            $cf3j_porId = collect($cf3j_cuentas)->keyBy('id');
+
+            return $cf3j_porId[$cf3j_hoja->id]['puede_tener_hijas'] === false
+                && $cf3j_porId[$cf3j_bloque->id]['puede_tener_hijas'] === true
+                && $cf3j_porId[cuenta('4010102101')->id]['puede_tener_hijas'] === false;
+        }));
+});
+
+test('un código de nivel 6 nunca repite el de un nivel 5 y la sugerencia del nivel 5 no sale de 001–099', function () {
+    $cf3j_cuentaPadre = crearPadreBloque($this);
+    crearSubcuenta($this, $cf3j_cuentaPadre, 'HIJA');
+
+    // 1010101101 ya es del nivel 6: el nivel 5 no puede tomarlo (además no es válido para el nivel 5)
+    $this->actingAs($this->admin)
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => cuenta('1010101')->id, 'nombre_cuenta' => 'CHOQUE', 'correlativo' => '101'])
+        ->assertSessionHasErrors('correlativo');
+
+    expect(crearSubcuenta($this, cuenta('1010101'), 'SIGUIENTE')->codigo_cuenta)->toBe('1010101004')
+        ->and(Cuenta::query()->selectRaw('codigo_cuenta, count(*) as total')->groupBy('codigo_cuenta')->having('total', '>', 1)->exists())->toBeFalse();
+});
+
+test('al llenar las hojas del nivel 5 se sugiere el siguiente padre de bloque libre', function () {
+    $cf3j_cuentaNivel4 = cuenta('1010101');
+    $cf3j_usados = Cuenta::where('cuenta_padre_id', $cf3j_cuentaNivel4->id)->pluck('codigo_cuenta');
+    Cuenta::insert(collect(range(1, 99))
+        ->map(fn ($cf3j_numero) => '1010101'.str_pad($cf3j_numero, 3, '0', STR_PAD_LEFT))
+        ->diff($cf3j_usados)
+        ->map(fn ($cf3j_codigo) => ['codigo_cuenta' => $cf3j_codigo, 'nombre_cuenta' => "RELLENO {$cf3j_codigo}", 'nivel' => 5,
+            'cuenta_padre_id' => $cf3j_cuentaNivel4->id, 'acepta_movimiento' => true, 'estado' => true])
+        ->values()->all());
+
+    expect($cf3j_cuentaNivel4->siguienteCodigoHijo())->toBe('1010101100');
+});
+
+test('sin códigos libres en el bloque no se abre el formulario de nivel 6', function () {
+    $cf3j_cuentaPadre = crearPadreBloque($this, '900');
+    Cuenta::insert(collect(range(901, 999))
+        ->map(fn ($cf3j_numero) => ['codigo_cuenta' => "1010101{$cf3j_numero}", 'nombre_cuenta' => "RELLENO {$cf3j_numero}", 'nivel' => 6,
+            'cuenta_padre_id' => $cf3j_cuentaPadre->id, 'acepta_movimiento' => true, 'estado' => true])
+        ->all());
+
+    $this->actingAs($this->admin)->get(route('plan_cuentas.create', ['padre' => $cf3j_cuentaPadre->id]))
+        ->assertRedirect(route('plan_cuentas.index'))
+        ->assertSessionHas('inertia.flash_data.error', 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.');
 });
 
 test('una cuenta de nivel 2 se crea bajo una de nivel 1', function () {
@@ -170,28 +291,28 @@ test('una cuenta de nivel 2 se crea bajo una de nivel 1', function () {
 });
 
 test('el correlativo usa el primer hueco libre, también los del plan inicial', function () {
-    // Las hijas de nivel 5 de 4010102 son 001-010, 025, 032, 038, 046 y 054 (los separadores se reestructuraron)
-    expect(crearSubcuenta($this, cuenta('4010102'))->codigo_cuenta)->toBe('4010102011')
-        ->and(crearSubcuenta($this, cuenta('4010102'), 'OTRA')->codigo_cuenta)->toBe('4010102012');
+    // Las hijas de nivel 5 de 5010102 empiezan en 002 (el 001 quedó libre al pasar su agrupador a 100)
+    expect(crearSubcuenta($this, cuenta('5010102'))->codigo_cuenta)->toBe('5010102001')
+        ->and(crearSubcuenta($this, cuenta('4010102'), 'OTRA')->codigo_cuenta)->toBe('4010102010');
 });
 
 test('al eliminar una cuenta su código se reutiliza, pero el de una desactivada no', function () {
-    $cf3j_cuentaPadre = cuenta('1010101002');
+    $cf3j_cuentaPadre = crearPadreBloque($this, '200');
     $cf3j_primera = crearSubcuenta($this, $cf3j_cuentaPadre, 'PRIMERA');
     $cf3j_segunda = crearSubcuenta($this, $cf3j_cuentaPadre, 'SEGUNDA');
     $cf3j_tercera = crearSubcuenta($this, $cf3j_cuentaPadre, 'TERCERA');
-    expect($cf3j_segunda->codigo_cuenta)->toBe('1010101002002');
+    expect($cf3j_segunda->codigo_cuenta)->toBe('1010101202');
 
     // Desactivada: conserva su código
     $this->actingAs($this->admin)->patch(route('plan_cuentas.estado', $cf3j_segunda));
-    expect(crearSubcuenta($this, $cf3j_cuentaPadre, 'CUARTA')->codigo_cuenta)->toBe('1010101002004');
+    expect(crearSubcuenta($this, $cf3j_cuentaPadre, 'CUARTA')->codigo_cuenta)->toBe('1010101204');
 
     // Eliminada (sin subcuentas ni movimientos): su código queda libre para la siguiente
     $this->actingAs($this->admin)->delete(route('plan_cuentas.destroy', $cf3j_segunda))->assertSessionHasNoErrors();
     expect(Cuenta::find($cf3j_segunda->id))->toBeNull()
-        ->and(crearSubcuenta($this, $cf3j_cuentaPadre, 'QUINTA')->codigo_cuenta)->toBe('1010101002002')
-        ->and($cf3j_primera->fresh()->codigo_cuenta)->toBe('1010101002001')
-        ->and($cf3j_tercera->fresh()->codigo_cuenta)->toBe('1010101002003');
+        ->and(crearSubcuenta($this, $cf3j_cuentaPadre, 'QUINTA')->codigo_cuenta)->toBe('1010101202')
+        ->and($cf3j_primera->fresh()->codigo_cuenta)->toBe('1010101201')
+        ->and($cf3j_tercera->fresh()->codigo_cuenta)->toBe('1010101203');
 });
 
 test('la ficha de una cuenta muestra sus datos y subcuentas, también si está inactiva o es de nivel 1', function () {
@@ -219,16 +340,16 @@ test('la ficha de una cuenta muestra sus datos y subcuentas, también si está i
     $this->actingAs(Usuario::factory()->create())->get(route('plan_cuentas.show', $cf3j_cuentaCaja))->assertForbidden();
 });
 
-test('no se pueden crear cuentas por debajo del nivel 7', function () {
-    $cf3j_nivel7 = crearSubcuenta($this, crearSubcuenta($this, cuenta('1010101001')));
-    expect($cf3j_nivel7->nivel)->toBe(7);
+test('no se pueden crear cuentas por debajo del nivel 6', function () {
+    $cf3j_nivel6 = crearSubcuenta($this, crearPadreBloque($this));
+    expect($cf3j_nivel6->nivel)->toBe(6);
 
     $this->actingAs($this->admin)
-        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $cf3j_nivel7->id, 'nombre_cuenta' => 'NIVEL 8'])
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $cf3j_nivel6->id, 'nombre_cuenta' => 'NIVEL 7'])
         ->assertSessionHasErrors('cuenta_padre_id');
 
     $this->actingAs($this->admin)
-        ->get(route('plan_cuentas.create', ['padre' => $cf3j_nivel7->id]))
+        ->get(route('plan_cuentas.create', ['padre' => $cf3j_nivel6->id]))
         ->assertRedirect(route('plan_cuentas.index'));
 });
 
@@ -276,7 +397,7 @@ test('editar solo cambia el nombre y la descripción', function () {
 });
 
 test('el nombre admite hasta 100 caracteres y la descripción hasta 250', function () {
-    $cf3j_cuentaPadre = cuenta('1010101002');
+    $cf3j_cuentaPadre = cuenta('1010101');
     $cf3j_datosPeticion = fn (int $cf3j_nombre, int $cf3j_descripcion) => [
         'cuenta_padre_id' => $cf3j_cuentaPadre->id,
         'nombre_cuenta' => str_repeat('A', $cf3j_nombre),
@@ -319,7 +440,7 @@ test('el nombre y la descripción solo aceptan los caracteres permitidos', funct
 });
 
 test('eliminar la única subcuenta devuelve el movimiento al padre', function () {
-    $cf3j_cuentaPadre = cuenta('1010101002');
+    $cf3j_cuentaPadre = crearPadreBloque($this);
     $cf3j_cuentaHija = crearSubcuenta($this, $cf3j_cuentaPadre);
 
     $this->actingAs($this->admin)->delete(route('plan_cuentas.destroy', $cf3j_cuentaHija));
@@ -414,8 +535,10 @@ test('el plan de cuentas se exporta en CSV con todas las cuentas', function () {
     $cf3j_lineas = array_filter(explode("\n", $cf3j_respuesta->streamedContent()));
 
     expect(count($cf3j_lineas))->toBe(460) // encabezado + 459 cuentas
-        ->and($cf3j_lineas[0])->toStartWith("\xEF\xBB\xBFCódigo;\"Nombre de la cuenta\";Nivel;Tipo")
-        ->and($cf3j_lineas[1])->toBe('1;ACTIVO;1;ACTIVO;;;No;Activa;');
+        ->and($cf3j_lineas[0])->toBe("\xEF\xBB\xBFCuenta;\"Nombre de la cuenta\";Nivel;Mayor;Tipo")
+        ->and($cf3j_lineas[1])->toBe('1;ACTIVO;1;;ACTIVO')
+        ->and($cf3j_lineas[2])->toBe('101;"ACTIVO CORRIENTE";2;1;ACTIVO')
+        ->and($cf3j_respuesta->streamedContent())->not->toContain('Activa;')->not->toContain('Descripción');
 });
 
 test('el plan de cuentas se exporta en Excel', function () {
@@ -423,6 +546,30 @@ test('el plan de cuentas se exporta en Excel', function () {
 
     $cf3j_respuesta->assertOk()->assertDownload('plan-de-cuentas-'.now()->format('Y-m-d').'.xlsx');
     expect(substr($cf3j_respuesta->streamedContent(), 0, 2))->toBe('PK'); // un .xlsx es un archivo zip
+
+    $cf3j_archivo = tempnam(sys_get_temp_dir(), 'plan').'.xlsx';
+    file_put_contents($cf3j_archivo, $cf3j_respuesta->streamedContent());
+    $cf3j_hoja = IOFactory::load($cf3j_archivo)->getActiveSheet();
+    unlink($cf3j_archivo);
+
+    // Cinco columnas en orden y página carta horizontal
+    expect($cf3j_hoja->rangeToArray('A5:F5')[0])->toBe(['Cuenta', 'Nombre de la cuenta', 'Nivel', 'Mayor', 'Tipo', null])
+        ->and($cf3j_hoja->getPageSetup()->getPaperSize())->toBe(PageSetup::PAPERSIZE_LETTER)
+        ->and($cf3j_hoja->getPageSetup()->getOrientation())->toBe(PageSetup::ORIENTATION_LANDSCAPE);
+
+    // Estilo por nivel: [negrilla, subrayado, color] del nombre de cada código (se lee al momento: getStyle reutiliza el objeto)
+    $cf3j_estilo = function (string $cf3j_codigo) use ($cf3j_hoja) {
+        $cf3j_fila = collect(range(6, $cf3j_hoja->getHighestRow()))->first(fn ($cf3j_numero) => $cf3j_hoja->getCell("A{$cf3j_numero}")->getValue() === $cf3j_codigo);
+        $cf3j_fuente = $cf3j_hoja->getStyle("B{$cf3j_fila}")->getFont();
+
+        return [$cf3j_fuente->getBold(), $cf3j_fuente->getUnderline(), $cf3j_fuente->getColor()->getRGB()];
+    };
+    expect($cf3j_estilo('1'))->toBe([true, Font::UNDERLINE_SINGLE, '000000'])
+        ->and($cf3j_estilo('101'))->toBe([true, Font::UNDERLINE_NONE, '000000'])
+        ->and($cf3j_estilo('10101'))->toBe([true, Font::UNDERLINE_NONE, '1D4ED8'])
+        ->and($cf3j_estilo('1010101'))->toBe([false, Font::UNDERLINE_NONE, '1D4ED8'])
+        ->and($cf3j_estilo('1010101001'))->toBe([false, Font::UNDERLINE_NONE, '000000'])
+        ->and($cf3j_estilo('4010102101'))->toBe([false, Font::UNDERLINE_NONE, '4B5563']);
 });
 
 test('el plan de cuentas se exporta en PDF', function () {
@@ -505,7 +652,7 @@ test('no se repite el nombre entre cuentas hermanas ni se aceptan símbolos raro
 });
 
 test('la exportación no convierte en fórmula un texto que empieza con =', function () {
-    cuenta('101')->update(['descripcion_uso' => '=HYPERLINK("http://ejemplo.com","clic")']);
+    cuenta('101')->update(['nombre_cuenta' => '=HYPERLINK("http://ejemplo.com","clic")']);
 
     $cf3j_csv = $this->actingAs($this->admin)->get(route('plan_cuentas.exportar', 'csv'))->streamedContent();
     expect($cf3j_csv)->toContain(";\"'=HYPERLINK(")->not->toContain(';"=HYPERLINK(');
@@ -517,6 +664,6 @@ test('la exportación no convierte en fórmula un texto que empieza con =', func
     $cf3j_fila = collect(range(6, $cf3j_hoja->getHighestRow()))->first(fn ($cf3j_numeroFila) => $cf3j_hoja->getCell("A{$cf3j_numeroFila}")->getValue() === '101');
     unlink($cf3j_archivo);
 
-    expect($cf3j_hoja->getCell("I{$cf3j_fila}")->getDataType())->toBe('s')
-        ->and($cf3j_hoja->getCell("I{$cf3j_fila}")->getValue())->toStartWith('=HYPERLINK(');
+    expect($cf3j_hoja->getCell("B{$cf3j_fila}")->getDataType())->toBe('s')
+        ->and($cf3j_hoja->getCell("B{$cf3j_fila}")->getValue())->toStartWith('=HYPERLINK(');
 });
