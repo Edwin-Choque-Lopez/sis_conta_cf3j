@@ -6,6 +6,7 @@ use App\Http\Requests\SubirEscaneadoRequest;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
 use App\Models\ComprobanteEscaneadoHistorial;
+use App\Models\Gestion;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 
-// Comprobante escaneado y firmado (tabla comprobantes_escaneados): subir, ver y reemplazar; uno por comprobante, vigente o anulado
+// Comprobante escaneado y firmado (tabla comprobantes_escaneados): subir, ver y reemplazar; uno por comprobante, vigente o anulado; en una gestión cerrada solo se ve
 class EscaneadoController extends Controller implements HasMiddleware
 {
     // Mensajes de error
@@ -41,7 +42,7 @@ class EscaneadoController extends Controller implements HasMiddleware
     // Sube el primer escaneado del comprobante
     public function subir(SubirEscaneadoRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
     {
-        if ($cf3j_bloqueo = $this->bloqueo($comprobante)) {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
             return $cf3j_bloqueo;
         }
 
@@ -71,7 +72,7 @@ class EscaneadoController extends Controller implements HasMiddleware
     // Reemplaza el escaneado por otro PDF; el anterior se borra del servidor
     public function reemplazar(SubirEscaneadoRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
     {
-        if ($cf3j_bloqueo = $this->bloqueo($comprobante)) {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
             return $cf3j_bloqueo;
         }
 
@@ -153,15 +154,21 @@ class EscaneadoController extends Controller implements HasMiddleware
         return $cf3j_archivo->storeAs(ComprobanteEscaneado::CARPETA.'/'.$cf3j_comprobante->gestion, $cf3j_nombre, ComprobanteEscaneado::DISCO);
     }
 
-    // Los comprobantes de otra gestión no se consultan desde el sistema
-    private function bloqueo(Comprobante $cf3j_comprobante): ?RedirectResponse
+    // Los comprobantes de gestiones antiguas no se consultan; en una gestión cerrada no se sube ni se reemplaza el escaneado
+    private function bloqueo(Comprobante $cf3j_comprobante, bool $modificar = false): ?RedirectResponse
     {
-        if ($cf3j_comprobante->esDeGestionActual()) {
-            return null;
+        if (! $cf3j_comprobante->esDeGestionVisible()) {
+            Inertia::flash('error', ComprobanteController::ERROR_OTRA_GESTION);
+
+            return to_route('comprobantes.index');
         }
 
-        Inertia::flash('error', ComprobanteController::ERROR_OTRA_GESTION);
+        if ($modificar && $cf3j_comprobante->esDeGestionCerrada()) {
+            Inertia::flash('error', Gestion::errorCerrada($cf3j_comprobante->gestion));
 
-        return to_route('comprobantes.index');
+            return back();
+        }
+
+        return null;
     }
 }

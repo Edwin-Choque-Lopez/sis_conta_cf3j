@@ -13,6 +13,7 @@ use App\Models\ComprobanteEscaneadoHistorial;
 use App\Models\Cuenta;
 use App\Models\DetalleComprobante;
 use App\Models\Entidad;
+use App\Models\Gestion;
 use App\Models\Personal;
 use App\Models\Usuario;
 use App\Support\Montos;
@@ -28,13 +29,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 
-// Comprobantes contables de la gestión en curso: registrar, editar, anular e imprimir (numeración por tipo y mes)
+// Comprobantes contables de la gestión en curso y de la anterior: registrar, editar, anular e imprimir (numeración por tipo y mes)
 class ComprobanteController extends Controller implements HasMiddleware
 {
     use PaginaListados;
 
     // Mensaje para los comprobantes de otro año
-    public const ERROR_OTRA_GESTION = 'El comprobante pertenece a otra gestión: solo se consultan los de la gestión en curso.';
+    public const ERROR_OTRA_GESTION = 'El comprobante pertenece a una gestión antigua: solo se consultan los de la gestión en curso y los de la anterior.';
 
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
@@ -48,21 +49,26 @@ class ComprobanteController extends Controller implements HasMiddleware
         ];
     }
 
-    // Listado de la gestión en curso con búsqueda, filtros por tipo, estado y mes, y paginación
+    // Listado de una gestión visible (la en curso por defecto o la anterior) con búsqueda, filtros por tipo, estado y mes, y paginación
     public function index(Request $cf3j_peticion): Response
     {
+        $cf3j_gestion = $cf3j_peticion->integer('gestion', Gestion::anioActual());
+        $cf3j_gestion = Gestion::esVisible($cf3j_gestion) ? $cf3j_gestion : Gestion::anioActual();
+        $cf3j_cerrada = Gestion::estaCerrada($cf3j_gestion);
+
         $cf3j_filtros = [
             'buscar' => $cf3j_peticion->string('buscar')->trim()->value(),
             'tipo' => $cf3j_peticion->string('tipo')->value(),
             'estado' => $cf3j_peticion->string('estado')->value(),
             'mes' => $cf3j_peticion->string('mes')->value(),
+            'gestion' => $cf3j_gestion,
             'por_pagina' => $this->porPaginaElegido($cf3j_peticion),
         ];
 
         $cf3j_comprobantes = Comprobante::query()
             ->with(['entidad:id,razon_social,nit_ci,tipo_entidad', 'personal:id,nombres,apellidos,ci,cargo', 'detalles:id,comprobante_id,debe'])
             ->withExists('escaneado')
-            ->where('gestion', now()->year)
+            ->where('gestion', $cf3j_gestion)
             ->when($cf3j_filtros['buscar'], fn ($cf3j_consulta, $cf3j_buscar) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
                 ->where('glosa_general', 'like', "%{$cf3j_buscar}%")
                 ->when(ctype_digit($cf3j_buscar), fn ($cf3j_porNumero) => $cf3j_porNumero->orWhere('numero_correlativo', (int) $cf3j_buscar))
@@ -94,16 +100,23 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'moneda' => $cf3j_comprobante->moneda,
                 'total' => Montos::mostrar($cf3j_comprobante->totalCentavos()),
                 'estado' => $cf3j_comprobante->estado,
-                'modificable' => $cf3j_comprobante->esModificable(),
+                // Todos son de la misma gestión: se consulta una sola vez si está cerrada
+                'modificable' => ! $cf3j_comprobante->esAnulado() && ! $cf3j_cerrada,
                 'tiene_escaneado' => (bool) $cf3j_comprobante->escaneado_exists,
             ]);
 
         return Inertia::render('comprobantes/Index', [
             'comprobantes' => $cf3j_comprobantes,
             'filtros' => $cf3j_filtros,
-            'gestion' => now()->year,
+            'gestion' => $cf3j_gestion,
+            'gestionCerrada' => $cf3j_cerrada,
+            // Gestiones que se pueden elegir: la en curso y la anterior, con su estado
+            'gestiones' => array_map(fn (int $cf3j_anio) => ['anio' => $cf3j_anio, 'cerrada' => Gestion::estaCerrada($cf3j_anio)], Gestion::aniosVisibles()),
             'tipos' => Comprobante::TIPOS,
-            'meses' => array_slice(Comprobante::MESES, 0, Carbon::parse(Comprobante::fechaMaxima())->month, true),
+            // En la gestión en curso, los meses transcurridos; en la anterior, los doce
+            'meses' => $cf3j_gestion === Gestion::anioActual()
+                ? array_slice(Comprobante::MESES, 0, Carbon::parse(Comprobante::fechaMaxima())->month, true)
+                : Comprobante::MESES,
         ]);
     }
 
@@ -121,11 +134,13 @@ class ComprobanteController extends Controller implements HasMiddleware
                     'nombre' => $cf3j_personal->nombre_completo,
                     'cargo' => $cf3j_personal->cargo,
                 ]),
-            // Siguiente correlativo de cada tipo en cada mes que admite la fecha (el definitivo se asigna al guardar)
-            'siguientesCorrelativos' => collect(Comprobante::TIPOS)->map(fn ($cf3j_etiqueta, string $cf3j_tipo) => collect(
-                range(1, Carbon::parse(Comprobante::fechaMaxima())->month))->mapWithKeys(fn (int $cf3j_mes) => [
-                    $cf3j_mes => Comprobante::siguienteNumero($cf3j_tipo, now()->year, $cf3j_mes),
+            // Siguiente correlativo de cada tipo en cada mes que admite la fecha, por "AAAA-MM" (el definitivo se asigna al guardar)
+            'siguientesCorrelativos' => collect(Comprobante::TIPOS)->map(fn ($cf3j_etiqueta, string $cf3j_tipo) => collect($this->mesesRegistrables())
+                ->mapWithKeys(fn (Carbon $cf3j_mes) => [
+                    $cf3j_mes->format('Y-m') => Comprobante::siguienteNumero($cf3j_tipo, $cf3j_mes->year, $cf3j_mes->month),
                 ])),
+            // De la gestión anterior abierta solo se registra diciembre (asientos de cierre)
+            'gestionAnteriorAbierta' => Comprobante::registraEnGestionAnterior() ? Gestion::anioAnterior() : null,
         ]);
     }
 
@@ -139,6 +154,11 @@ class ComprobanteController extends Controller implements HasMiddleware
         // si el usuario escribió el número, no se cambia: se le avisa
         $cf3j_comprobante = $this->conNumeroLibre($cf3j_escrito !== null, fn () => DB::transaction(function () use ($cf3j_datos, $cf3j_escrito, $cf3j_peticion) {
             $cf3j_fecha = Carbon::parse($cf3j_datos['fecha']);
+
+            // Si es de la gestión anterior, se bloquea su fila: otra persona pudo cerrarla mientras se llenaba el formulario
+            if ($cf3j_fecha->year !== Gestion::anioActual() && Gestion::bloquear($cf3j_fecha->year)->esCerrada()) {
+                throw ValidationException::withMessages(['fecha' => Gestion::errorCerrada($cf3j_fecha->year)]);
+            }
 
             $cf3j_correlativo = $cf3j_escrito !== null ? (int) $cf3j_escrito : (int) Comprobante::query()
                 ->where('tipo_comprobante', $cf3j_datos['tipo_comprobante'])
@@ -222,6 +242,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'literal' => Montos::literal($cf3j_totalDebe, $comprobante->moneda),
                 'modificable' => $comprobante->esModificable(),
                 'motivo_no_modificable' => $comprobante->motivoNoModificable(),
+                // En una gestión cerrada tampoco se sube ni se reemplaza el escaneado
+                'gestion_cerrada' => $comprobante->esDeGestionCerrada(),
                 // Escaneado firmado (null si aún no se subió)
                 'escaneado' => $comprobante->escaneado ? ['subido_por' => $this->nombreUsuario($comprobante->escaneado->usuario)] : null,
                 // Sin el permiso ver_historial no se envían los escaneados anteriores
@@ -257,6 +279,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'id' => $comprobante->id,
                 'tipo_comprobante' => $comprobante->tipo_comprobante,
                 'numero' => $comprobante->numeroFormateado(),
+                'gestion' => $comprobante->gestion,
                 'mes' => $comprobante->mes,
                 'numero_correlativo' => str_pad((string) $comprobante->numero_correlativo, Comprobante::DIGITOS_NUMERO, '0', STR_PAD_LEFT),
                 'fecha' => $comprobante->fecha->toDateString(),
@@ -294,7 +317,8 @@ class ComprobanteController extends Controller implements HasMiddleware
         try {
             $cf3j_resultado = $this->conNumeroLibre(true, function () use ($comprobante, $cf3j_datos, $cf3j_escrito, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
                 return DB::transaction(function () use ($comprobante, $cf3j_datos, $cf3j_escrito, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
-                    // Vuelve a revisar con la fila bloqueada: otra persona pudo anularlo mientras se editaba
+                    // Vuelve a revisar con las filas bloqueadas: otra persona pudo anularlo o cerrar su gestión mientras se editaba
+                    Gestion::bloquear($comprobante->gestion);
                     $cf3j_actual = Comprobante::query()->lockForUpdate()->findOrFail($comprobante->id);
 
                     if (! $cf3j_actual->esModificable()) {
@@ -378,7 +402,7 @@ class ComprobanteController extends Controller implements HasMiddleware
     // Redirección con error si el comprobante es de otra gestión o, al modificar, si ya no se puede; null si pasa
     private function bloqueo(Comprobante $cf3j_comprobante, bool $modificar = false): ?RedirectResponse
     {
-        if (! $cf3j_comprobante->esDeGestionActual()) {
+        if (! $cf3j_comprobante->esDeGestionVisible()) {
             Inertia::flash('error', self::ERROR_OTRA_GESTION);
 
             return to_route('comprobantes.index');
@@ -413,6 +437,20 @@ class ComprobanteController extends Controller implements HasMiddleware
             'debe' => Montos::desdeCentavos(Montos::aCentavos($cf3j_linea['debe'])),
             'haber' => Montos::desdeCentavos(Montos::aCentavos($cf3j_linea['haber'])),
         ], $cf3j_lineas, array_keys($cf3j_lineas)));
+    }
+
+    // Meses en que se puede registrar: diciembre de la gestión anterior si sigue abierta y los transcurridos de la en curso
+    private function mesesRegistrables(): array
+    {
+        $cf3j_meses = Comprobante::registraEnGestionAnterior()
+            ? [Carbon::create(Gestion::anioAnterior(), Gestion::MES_REGISTRO_ANTERIOR, 1)]
+            : [];
+
+        foreach (range(1, Carbon::parse(Comprobante::fechaMaxima())->month) as $cf3j_mes) {
+            $cf3j_meses[] = Carbon::create(Gestion::anioActual(), $cf3j_mes, 1);
+        }
+
+        return $cf3j_meses;
     }
 
     // Catálogos y cuentas de movimiento que usan Create y Edit

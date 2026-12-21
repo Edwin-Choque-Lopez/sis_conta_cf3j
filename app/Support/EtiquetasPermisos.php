@@ -16,6 +16,7 @@ class EtiquetasPermisos
         'documentos_generales' => ['Documentos generales', 'Contratos, reglamentos y otros'],
         'documentos_identidad' => ['Documentos de identidad de entidades', 'CI o NIT escaneado de cada entidad'],
         'entidades' => ['Entidades', 'Personas y empresas con las que se trabaja'],
+        'gestiones' => ['Gestiones', 'Cierre y reapertura del año contable'],
         'personal' => ['Personal', 'Personas que trabajan en la empresa'],
         'plan_cuentas' => ['Plan de cuentas', 'Cuentas contables'],
         'reportes' => ['Reportes', 'Libros y balances'],
@@ -32,6 +33,8 @@ class EtiquetasPermisos
         'documentos_identidad.subir' => 'Subir un CI o NIT escaneado',
         'documentos_identidad.reemplazar' => 'Reemplazar un CI o NIT escaneado',
         'documentos_identidad.descargar' => 'Descargar un CI o NIT escaneado',
+        'gestiones.cerrar' => 'Cerrar la gestión anterior',
+        'gestiones.reabrir' => 'Reabrir la gestión anterior',
         'usuarios.asignar_roles' => 'Asignar roles',
         'usuarios.restablecer_password' => 'Restablecer contraseña',
     ];

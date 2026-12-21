@@ -206,7 +206,8 @@ test('solo acepta cuentas activas que aceptan movimiento', function () {
 });
 
 test('la fecha es de la gestión en curso y hasta dos días después de hoy', function () {
-    foreach (['2025-12-31', '2026-07-13', '2026-08-01', '2026-02-30', '10/07/2026'] as $cf3j_fecha) {
+    // De la gestión anterior abierta solo se acepta diciembre (prueba aparte en GestionesTest)
+    foreach (['2025-11-30', '2026-07-13', '2026-08-01', '2026-02-30', '10/07/2026'] as $cf3j_fecha) {
         $this->actingAs($this->admin)
             ->post(route('comprobantes.store'), datosComprobante($this, ['fecha' => $cf3j_fecha]))
             ->assertSessionHasErrors('fecha');
@@ -481,16 +482,20 @@ test('anular exige motivo, conserva el número y no se reutiliza', function () {
         ->assertSessionHas('inertia.flash_data.error', 'El comprobante está anulado: no se puede modificar.');
 });
 
-test('el índice solo muestra la gestión en curso y los de otro año quedan bloqueados', function () {
+test('el índice muestra la gestión en curso y las de hace dos años o más quedan bloqueadas', function () {
     $cf3j_de2026 = registrarComprobante($this);
-    $this->travelTo(Carbon::parse('2027-02-01 09:00:00'));
-    registrarComprobante($this, ['fecha' => '2027-02-01']);
+    $this->travelTo(Carbon::parse('2028-02-01 09:00:00'));
+    registrarComprobante($this, ['fecha' => '2028-02-01']);
 
     $this->actingAs($this->admin)->get(route('comprobantes.index'))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('comprobantes/Index')
-            ->where('gestion', 2027)
+            ->where('gestion', 2028)
             ->has('comprobantes.data', 1)
-            ->where('comprobantes.data.0.fecha', '01/02/2027'));
+            ->where('comprobantes.data.0.fecha', '01/02/2028'));
+
+    // Una gestión que no es visible en el filtro vuelve a la en curso
+    $this->actingAs($this->admin)->get(route('comprobantes.index', ['gestion' => 2026]))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('gestion', 2028));
 
     foreach (['comprobantes.show', 'comprobantes.pdf', 'comprobantes.edit'] as $cf3j_ruta) {
         $this->actingAs($this->admin)->get(route($cf3j_ruta, $cf3j_de2026))
@@ -577,7 +582,9 @@ test('el formulario ofrece solo cuentas de movimiento activas con su ruta, y ent
 
     $this->actingAs($this->admin)->get(route('comprobantes.create'))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('comprobantes/Create')
-            ->where('fechaMinima', '2026-01-01')
+            // La gestión 2025 sigue abierta: se acepta su diciembre (asientos de cierre)
+            ->where('fechaMinima', '2025-12-01')
+            ->where('gestionAnteriorAbierta', 2025)
             ->where('fechaMaxima', '2026-07-12')
             ->where('hoy', '2026-07-10')
             ->has('cuentas', 2)
@@ -585,15 +592,16 @@ test('el formulario ofrece solo cuentas de movimiento activas con su ruta, y ent
             ->where('cuentas.0.ruta', 'ACTIVO')
             ->where('cuentas.0.descripcion', 'Efectivo')
             ->has('entidades', 1)
-            ->where('siguientesCorrelativos.INGRESO.7', 1)
-            ->where('siguientesCorrelativos.EGRESO.1', 1)
-            ->has('siguientesCorrelativos.TRASPASO', 7)
+            ->where('siguientesCorrelativos.INGRESO.2026-07', 1)
+            ->where('siguientesCorrelativos.EGRESO.2026-01', 1)
+            ->where('siguientesCorrelativos.EGRESO.2025-12', 1)
+            ->has('siguientesCorrelativos.TRASPASO', 8)
             ->where('codigosTipo.EGRESO', 2));
 
     registrarComprobante($this, ['fecha' => '2026-03-02', 'numero_correlativo' => '40']);
 
     $this->actingAs($this->admin)->get(route('comprobantes.create'))
-        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('siguientesCorrelativos.INGRESO.3', 41)->where('siguientesCorrelativos.INGRESO.7', 1));
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('siguientesCorrelativos.INGRESO.2026-03', 41)->where('siguientesCorrelativos.INGRESO.2026-07', 1));
 });
 
 // Sube un escaneado al comprobante como administrador y devuelve su ruta

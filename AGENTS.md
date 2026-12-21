@@ -21,6 +21,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/editar/anular/imprimir` |
 | Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/ver_historial/subir/reemplazar` |
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
+| Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Reportes, activos fijos, depreciación, cotizaciones, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 ### Documentación fuera del repositorio (carpeta padre `../`)
@@ -33,6 +34,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | `../CF3J/Manual Tecnico.odt` | Manual de mantenimiento para desarrolladores (arquitectura, flujo, dónde corregir errores) |
 | `../CF3J/fuentes/` | Scripts que generan los dos manuales: `generar_manuales.sh`, `tomar_capturas.sh` (SQLite aparte) y `LEEME.md` |
 | `../Aspectos.md` | Requisitos que escribe el usuario (a la fecha, vacío en disco) |
+| `../CierreAutomaticoGestion.md` | Cómo funciona el cierre automático de la gestión (al iniciar sesión o con cron) y cómo cambiar de opción |
 | `../GUIA_INSTALACION.md` | Guía histórica de la configuración inicial: **desactualizada** (habla de `users`, otros roles y `admin@campoferial.test`) |
 
 Si un cambio altera lo que ve el usuario (pantallas, botones, reglas) o la arquitectura, avisa al usuario de que los
@@ -86,10 +88,13 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   (`Comprobante::numeroOcupado()`, anulados incluidos, `ERROR_NUMERO_OCUPADO`) y si choca al guardar a la vez se avisa
   en lugar de cambiarlo. Índice único `comprobantes_numero_mensual_unique` (`tipo_comprobante`, `gestion`, `mes`,
   `numero_correlativo`). En Vue, la franja del tipo muestra `[tipo]-[mes]` fijo y el campo del correlativo con el siguiente
-  como sugerencia (`siguientesCorrelativos` por tipo y mes; `formatearNumero` en `tiposComprobante.js`). Un anulado conserva su número.
+  como sugerencia (`siguientesCorrelativos` por tipo y `"AAAA-MM"`, `periodoDeFecha`; `formatearNumero` en `tiposComprobante.js`). Un anulado conserva su número.
 - Fecha: de la gestión en curso, desde el 1 de enero hasta **hoy + 2 días** (`Comprobante::DIAS_MARGEN`, `fechaMinima()` /
-  `fechaMaxima()`, sin pasar al año siguiente), para registrar comprobantes de meses anteriores. Editar y anular se permite
-  en **toda la gestión en curso** (`esModificable()`), pero al editar la fecha no sale del mes del comprobante
+  `fechaMaxima()`, sin pasar al año siguiente), para registrar comprobantes de meses anteriores. Mientras la **gestión
+  anterior esté abierta**, también se registran comprobantes de **su diciembre** (asientos de cierre): `fechaMinima()` pasa
+  al 1 de diciembre del año anterior (`registraEnGestionAnterior()`, prop `gestionAnteriorAbierta`) y `store` bloquea la fila
+  de esa gestión. Editar y anular se permite en las **gestiones visibles y abiertas** (`esModificable()`, ver «Reglas de
+  gestiones»), pero al editar la fecha no sale del mes del comprobante
   (`UpdateComprobanteRequest::rangoFechaEdicion()`), porque el mes forma parte del número. La zona horaria
   (`APP_TIMEZONE`, por defecto `America/La_Paz`) define qué es "hoy".
 - Al registrar, **primero se elige el tipo** (`SelectorTipo`: tres tarjetas; el formulario no aparece hasta elegirlo). El
@@ -114,8 +119,10 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   están junto a la línea fija. Guardar se deshabilita si no cuadra o si queda una línea escrita sin agregar (`pendiente`).
 - No se eliminan: se **anulan** (`comprobantes.anular`) con motivo obligatorio de 15 a 250 caracteres; se guarda quién y cuándo.
 - El índice ordena del **más reciente al más antiguo** por `fecha` y, en la misma fecha, por tipo y correlativo descendente.
-- Solo se ve la **gestión en curso**: el índice filtra por `gestion = año actual` (y el mes por la columna `mes`) y la
-  ficha, el PDF, la edición y la anulación de otros años redirigen con `ComprobanteController::ERROR_OTRA_GESTION`.
+- Se ven la **gestión en curso y la anterior** (`Gestion::aniosVisibles()`): el índice filtra por `?gestion=` (por defecto el
+  año actual; selector con «(cerrada)») y por mes (los doce en la anterior), y la ficha, el PDF, la edición y la anulación de
+  gestiones más antiguas redirigen con `ComprobanteController::ERROR_OTRA_GESTION`. En una gestión **cerrada** solo se
+  consulta (ficha, PDF, escaneados): `motivoNoModificable()` devuelve `Gestion::errorCerrada()`.
 - PDF (`App\Exports\ComprobantePdf`, vista `pdf/comprobante`): sigue el diseño de la empresa (`../Comprovante.md`): logo,
   datos de la empresa, «Página N», Fecha, Nro. Doc., T.C., Razón Social, N° de cheque, documento o transferencia (según el tipo), Glosa, líneas con Debe/Haber en `Bs.` o
   `$us` (`Comprobante::SIMBOLOS_MONEDA`), totales, «Son:», firmas CONTADOR y GERENTE y Firma/Nombre/C.I. de quien recibe;
@@ -132,10 +139,10 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   `ComprobanteEscaneadoHistorial::archivar()`, carpeta `comprobantes/historial/{gestión}/`, motivo `REEMPLAZADO`). Al **editar**,
   si cambian los datos impresos (`Comprobante::datosImpresos()`), `update` también lo archiva (motivo `EDITADO`) y el comprobante
   vuelve a quedar sin escaneado (Dashboard); anular lo conserva. La ficha lista `escaneados_anteriores` (ruta
-  `comprobantes.escaneado.historial`, permiso `comprobantes_escaneados.ver_historial`) y `Edit.vue` avisa con `tiene_escaneado`. Vale para vigentes y anulados de la gestión en curso; los de otra
-  gestión redirigen con `ERROR_OTRA_GESTION`. En Vue, `ModalEscaneado` (Show, Index y Dashboard; `forceFormData`, barra
+  `comprobantes.escaneado.historial`, permiso `comprobantes_escaneados.ver_historial`) y `Edit.vue` avisa con `tiene_escaneado`. Vale para vigentes y anulados de las gestiones visibles; los de gestiones
+  antiguas redirigen con `ERROR_OTRA_GESTION` y en una gestión cerrada no se sube ni se reemplaza (solo se ve). En Vue, `ModalEscaneado` (Show, Index y Dashboard; `forceFormData`, barra
   de progreso). El índice envía `tiene_escaneado` y la ficha `escaneado` (`subido_por`). El Dashboard lista, para quien
-  tiene `comprobantes_escaneados.subir`, los **vigentes** de la gestión sin escaneado (más antiguos primero, 20/30/50 por página con
+  tiene `comprobantes_escaneados.subir`, los **vigentes** sin escaneado de las gestiones abiertas (`Gestion::aniosAbiertos()`, con columna Gestión; más antiguos primero, 20/30/50 por página con
   `?pagina=`). Si el archivo supera `post_max_size` de PHP, `bootstrap/app.php` convierte el 413 en un regreso con aviso;
   `upload_max_filesize` y `post_max_size` deben ser de al menos 11M para aceptar los 10 MB.
 - En Vue, `SelectorCuenta` (con `CampoAutocompletar`, resaltado claro para que se lea la ruta) sugiere cuentas de
@@ -176,6 +183,25 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Contraseñas: mínimo 8, letras y números, escritas dos veces (`confirmed`); en Vue con `CampoPassword`.
   El administrador las restablece (`usuarios.password`), lo que cierra las demás sesiones de ese usuario
   (sesiones en base de datos); no hay recuperación por correo.
+
+### Reglas de gestiones (cierre del año contable)
+- Tabla `gestiones` (modelo `Gestion`): `anio` único, `estado` (`ABIERTA`/`CERRADA`), `tipo_cierre` (`MANUAL`/`AUTOMATICO`),
+  `cerrada_por`/`cerrada_en` y la última reapertura (`reabierta_por`, `reabierta_en`, `motivo_reapertura`). La fila se crea
+  cuando hace falta (`Gestion::delAnio()`): **sin fila, la gestión está abierta**. No hay FK con `comprobantes.gestion`.
+- Se ven dos gestiones: la del año en curso y la anterior. La del año en curso nunca se cierra; la anterior cerrada se
+  consulta durante el año y al siguiente deja de verse.
+- **Cierre manual** (`GestionController::cerrar`, PATCH `gestiones/{anio}/cerrar`, permiso `gestiones.cerrar`): solo la
+  gestión anterior y solo si todos sus comprobantes **vigentes** tienen escaneado (`comprobantesSinEscaneado()`; los anulados
+  no cuentan). **Reapertura** (`reabrir`, con motivo de 15 a 250 caracteres en `ReabrirGestionRequest`, permiso
+  `gestiones.reabrir`): solo la anterior cerrada. En Vue, `pages/gestiones/Index.vue` y `components/gestiones/ModalReabrir.vue`.
+- **Cierre automático** (`Gestion::cerrarVencidas()`, idempotente): cierra con `AUTOMATICO` y sin usuario, **aunque falten
+  escaneados**, cuando llega `fechaCierreAutomatico()`: el 1 de julio del año siguiente (fijo) o, si se reabrió, un mes
+  después de reabrirla (nunca antes del 1 de julio), desde las 00:00. Se dispara **al iniciar sesión**
+  (`LoginController::store`, con aviso flash) y con el comando `php artisan gestiones:cerrar-vencidas` (`routes/console.php`);
+  no hay cron configurado. Cómo activarlo o cambiar de opción: `../CierreAutomaticoGestion.md`.
+- Cerrar, reabrir, registrar en la gestión anterior y editar bloquean la fila de la gestión (`Gestion::bloquear()`, con
+  `lockForUpdate`).
+- El cierre **solo bloquea**: los asientos de cierre y de apertura los registra el contador a mano antes de cerrar.
 
 ### Reglas de entidades
 - `entidades`: `tipo_entidad` (`PERSONA`, `EMPRESA`, `OTRO`: solo distingue qué se registra y es el filtro del listado),
@@ -249,7 +275,7 @@ app/Http/Requests/             Form Requests de validación (Store*/Update*; Upd
 app/Http/Requests/Concerns/NormalizaTextos.php  Limpieza de textos y regex comunes (SOLO_LETRAS, CI, NOMBRE_GENERAL)
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
-app/Models/                    Comprobante, ComprobanteEscaneado, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Personal, Usuario (Spatie aporta Role y Permission)
+app/Models/                    Comprobante, ComprobanteEscaneado, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
 app/Support/Montos.php         Dinero en centavos enteros y total en letras
 app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo
@@ -257,8 +283,8 @@ bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
 config/auth.php                Proveedor de usuarios → App\Models\Usuario
 routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad)
-database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
+database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial, gestiones)
+database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder, PersonalEntidadesSeeder (datos de ejemplo de personal sin usuario y entidades; los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            PersonalFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
 resources/views/app.blade.php  Plantilla raíz de Inertia (única vista Blade de las páginas) + script del tema
@@ -398,7 +424,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
-  (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`); `tests/Unit/MontosTest` prueba los centavos y el literal.
+  (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
 - Fábricas: `Usuario::factory()` (crea su registro de personal; contraseña `password1`), `Personal::factory()->inactivo()`,
@@ -445,8 +471,8 @@ php artisan db:seed --class=RolesPermisosSeeder   # aplicar cambios de permisos 
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 54 permisos, `Gate::before` y el módulo Roles).
-- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (41 permisos: todo menos usuarios,
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 57 permisos, `Gate::before` y el módulo Roles).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (44 permisos: todo menos usuarios,
   personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
 - Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).

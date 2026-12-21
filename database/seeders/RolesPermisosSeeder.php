@@ -23,6 +23,7 @@ class RolesPermisosSeeder extends Seeder
         'documentos_generales' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
         'personal' => ['ver', 'crear', 'editar', 'desactivar'],
         'entidades' => ['ver', 'crear', 'editar', 'desactivar'],
+        'gestiones' => ['ver', 'cerrar', 'reabrir'],
         'plan_cuentas' => ['ver', 'crear', 'editar', 'desactivar', 'eliminar', 'exportar'],
         'reportes' => ['libro_diario', 'libro_mayor', 'balance_comprobacion', 'exportar'],
         'usuarios' => ['ver', 'crear', 'editar', 'desactivar', 'asignar_roles', 'restablecer_password'],

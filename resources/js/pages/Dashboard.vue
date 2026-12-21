@@ -32,7 +32,7 @@ const cf3j_subiendo = ref(null);
                     <FileWarning class="size-5 text-warning" /> Comprobantes sin respaldo
                     <span v-if="sinEscaneado.total > 0" class="badge badge-warning badge-soft">{{ sinEscaneado.total }}</span>
                 </h2>
-                <p class="text-sm text-base-content/60">Comprobantes vigentes de la gestión actual cuyo respaldo aún no se subió (los más antiguos primero).</p>
+                <p class="text-sm text-base-content/60">Comprobantes vigentes de las gestiones abiertas (la en curso y la anterior, si sigue abierta) cuyo respaldo aún no se subió, los más antiguos primero.</p>
 
                 <div v-if="sinEscaneado.total === 0" class="flex items-center gap-2 rounded-box bg-success/10 p-4 text-success">
                     <CircleCheck class="size-5" /> Todos los comprobantes vigentes tienen su escaneado.
@@ -46,6 +46,7 @@ const cf3j_subiendo = ref(null);
                                     <th class="w-12">N°</th>
                                     <th>Tipo</th>
                                     <th>Nro. Doc.</th>
+                                    <th>Gestión</th>
                                     <th>Fecha</th>
                                     <th>Razón social</th>
                                     <th>Glosa</th>
@@ -62,6 +63,7 @@ const cf3j_subiendo = ref(null);
                                         </span>
                                     </td>
                                     <td class="font-mono whitespace-nowrap">{{ cf3j_comprobante.numero }}</td>
+                                    <td>{{ cf3j_comprobante.gestion }}</td>
                                     <td class="whitespace-nowrap">{{ cf3j_comprobante.fecha }}</td>
                                     <td>{{ cf3j_comprobante.destinatario }}</td>
                                     <td class="max-w-xs truncate" :title="cf3j_comprobante.glosa_general">{{ cf3j_comprobante.glosa_general }}</td>

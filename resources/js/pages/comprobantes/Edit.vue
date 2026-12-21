@@ -48,7 +48,7 @@ const guardar = () => cf3j_form.transform(({ tipo_comprobante: cf3j_tipo, ...cf3
 </script>
 
 <template>
-    <AppLayout :titulo="`Editar ${tipos[comprobante.tipo_comprobante].toLowerCase()} N° ${comprobante.numero}`" subtitulo="La fecha se corrige solo dentro del mes del comprobante">
+    <AppLayout :titulo="`Editar ${tipos[comprobante.tipo_comprobante].toLowerCase()} N° ${comprobante.numero}`" :subtitulo="`Gestión ${comprobante.gestion}: la fecha se corrige solo dentro del mes del comprobante`">
         <form @submit.prevent="guardar">
             <!-- Si cambian los datos impresos, el escaneado firmado pasa al historial -->
             <div v-if="comprobante.tiene_escaneado" role="alert" class="alert alert-warning alert-soft mb-4">

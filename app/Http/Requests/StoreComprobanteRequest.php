@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizaTextos;
 use App\Models\Comprobante;
+use App\Models\Gestion;
 use App\Support\Montos;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -231,7 +232,9 @@ class StoreComprobanteRequest extends FormRequest
         return [
             'tipo_comprobante.required' => 'Elija el tipo de comprobante.',
             'tipo_comprobante.in' => 'Elija un tipo de comprobante de la lista.',
-            'fecha.after_or_equal' => 'La fecha debe ser de la gestión en curso (desde el '.Carbon::parse($this->fechaMinima())->format('d/m/Y').').',
+            'fecha.after_or_equal' => Comprobante::registraEnGestionAnterior()
+                ? 'La fecha debe ser desde el '.Carbon::parse($this->fechaMinima())->format('d/m/Y').': de la gestión '.Gestion::anioAnterior().' solo se registran comprobantes de diciembre.'
+                : 'La fecha debe ser de la gestión en curso (desde el '.Carbon::parse($this->fechaMinima())->format('d/m/Y').').',
             'fecha.before_or_equal' => 'La fecha no puede ser posterior al '.Carbon::parse($this->fechaMaxima())->format('d/m/Y').'.',
             'numero_correlativo.regex' => 'El número solo admite dígitos (hasta '.Comprobante::DIGITOS_NUMERO.'); déjelo vacío para usar el siguiente.',
             'moneda.in' => 'Elija bolivianos o dólares.',

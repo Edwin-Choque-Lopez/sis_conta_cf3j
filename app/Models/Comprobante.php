@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 // Comprobante contable (cabecera); sus líneas de debe y haber están en detalle_comprobantes. No se borra: se anula
 #[Table('comprobantes', timestamps: false)]
@@ -158,10 +159,21 @@ class Comprobante extends Model
         return $this->belongsTo(Usuario::class, 'anulado_por');
     }
 
-    // Primera fecha aceptada: el 1 de enero de la gestión en curso
+    // Primera fecha aceptada al registrar: el 1 de diciembre de la gestión anterior mientras siga abierta (asientos de cierre);
+    // si ya se cerró, el 1 de enero de la gestión en curso
     public static function fechaMinima(): string
     {
+        if (self::registraEnGestionAnterior()) {
+            return Carbon::create(Gestion::anioAnterior(), Gestion::MES_REGISTRO_ANTERIOR, 1)->toDateString();
+        }
+
         return now()->startOfYear()->toDateString();
+    }
+
+    // ¿Todavía se registran comprobantes de diciembre de la gestión anterior? (solo mientras esté abierta)
+    public static function registraEnGestionAnterior(): bool
+    {
+        return ! Gestion::estaCerrada(Gestion::anioAnterior());
     }
 
     // Última fecha aceptada: hoy más el margen, sin pasar a la gestión siguiente
@@ -236,16 +248,22 @@ class Comprobante extends Model
         return $this->estado === self::ESTADO_ANULADO;
     }
 
-    // ¿Es de la gestión (año) del sistema? Los de otros años no se ven desde este módulo
-    public function esDeGestionActual(): bool
+    // ¿Es de una gestión visible (la del año en curso o la anterior)? Los más antiguos no se ven desde el sistema
+    public function esDeGestionVisible(): bool
     {
-        return $this->gestion === now()->year;
+        return Gestion::esVisible($this->gestion);
     }
 
-    // Se edita o se anula solo si está vigente y es de la gestión en curso (también los de meses anteriores)
+    // ¿Su gestión está cerrada? Entonces solo se consulta (ficha, PDF y escaneados)
+    public function esDeGestionCerrada(): bool
+    {
+        return Gestion::estaCerrada($this->gestion);
+    }
+
+    // Se edita o se anula solo si está vigente y su gestión es visible y está abierta (también los de meses anteriores)
     public function esModificable(): bool
     {
-        return ! $this->esAnulado() && $this->esDeGestionActual();
+        return $this->motivoNoModificable() === null;
     }
 
     // Motivo por el que no se puede editar ni anular (null si se puede)
@@ -253,7 +271,8 @@ class Comprobante extends Model
     {
         return match (true) {
             $this->esAnulado() => 'El comprobante está anulado: no se puede modificar.',
-            ! $this->esDeGestionActual() => 'Solo se modifican los comprobantes de la gestión en curso ('.now()->year.').',
+            ! $this->esDeGestionVisible() => 'Solo se modifican los comprobantes de la gestión en curso y de la anterior.',
+            $this->esDeGestionCerrada() => Gestion::errorCerrada($this->gestion),
             default => null,
         };
     }

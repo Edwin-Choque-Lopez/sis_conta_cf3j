@@ -38,6 +38,9 @@ export const formatearNumero = (codigo, mes, correlativo) =>
 // Mes (1-12) de una fecha "AAAA-MM-DD"; null si está vacía
 export const mesDeFecha = (fecha) => (/^\d{4}-\d{2}-\d{2}$/.test(fecha ?? '') ? Number(fecha.slice(5, 7)) : null);
 
+// Año y mes "AAAA-MM" de una fecha "AAAA-MM-DD" (clave de los siguientes correlativos); null si está vacía
+export const periodoDeFecha = (fecha) => (/^\d{4}-\d{2}-\d{2}$/.test(fecha ?? '') ? fecha.slice(0, 7) : null);
+
 // Nombre del número de respaldo según su tipo (igual que Comprobante::etiquetaDocumento)
 export const etiquetaDocumento = (tiposDocumento, tipoDocumento) => `N° de ${(tiposDocumento[tipoDocumento] ?? 'documento').toLowerCase()}`;
 

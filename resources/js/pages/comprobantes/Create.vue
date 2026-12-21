@@ -6,7 +6,7 @@ import { Save } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ComprobanteForm from '@/components/comprobantes/ComprobanteForm.vue';
 import SelectorTipo from '@/components/comprobantes/SelectorTipo.vue';
-import { formatearNumero, mesDeFecha } from '@/components/comprobantes/tiposComprobante';
+import { formatearNumero, mesDeFecha, periodoDeFecha } from '@/components/comprobantes/tiposComprobante';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
 const cf3j_props = defineProps({
@@ -26,6 +26,7 @@ const cf3j_props = defineProps({
     entidades: { type: Array, required: true },
     personal: { type: Array, required: true },
     siguientesCorrelativos: { type: Object, required: true },
+    gestionAnteriorAbierta: { type: Number, default: null },
 });
 
 const { confirmar } = useConfirmacion();
@@ -50,8 +51,9 @@ const cf3j_form = useForm({
 // Nro. Doc. que tomaría cada tipo con la fecha del formulario (el definitivo se asigna al guardar)
 const cf3j_numerosPrevistos = computed(() => {
     const cf3j_mes = mesDeFecha(cf3j_form.fecha);
+    const cf3j_periodo = periodoDeFecha(cf3j_form.fecha);
     return Object.fromEntries(
-        Object.keys(cf3j_props.tipos).map((cf3j_tipo) => [cf3j_tipo, formatearNumero(cf3j_props.codigosTipo[cf3j_tipo], cf3j_mes, cf3j_props.siguientesCorrelativos[cf3j_tipo]?.[cf3j_mes])]),
+        Object.keys(cf3j_props.tipos).map((cf3j_tipo) => [cf3j_tipo, formatearNumero(cf3j_props.codigosTipo[cf3j_tipo], cf3j_mes, cf3j_props.siguientesCorrelativos[cf3j_tipo]?.[cf3j_periodo])]),
     );
 });
 
@@ -103,6 +105,7 @@ const guardar = () => cf3j_form.post(route('comprobantes.store'));
                 :entidades="entidades"
                 :personal="personal"
                 :siguientes-correlativos="siguientesCorrelativos"
+                :gestion-anterior-abierta="gestionAnteriorAbierta"
                 @cambiar-tipo="cambiarTipo"
             />
 

@@ -3,7 +3,7 @@
 // Un ítem solo se muestra si su ruta existe (Ziggy), el usuario tiene el permiso (Spatie) y, si lo indica, el rol (`rol`);
 // un grupo sin ítems visibles no se muestra. El backend valida siempre el permiso de cada ruta.
 import {
-    BookOpen, Building2, FileSpreadsheet, FileText, IdCard, LayoutDashboard, ShieldCheck, Users,
+    BookOpen, Building2, CalendarCheck, FileSpreadsheet, FileText, IdCard, LayoutDashboard, ShieldCheck, Users,
 } from 'lucide-vue-next';
 import { ROL_SUPER_ADMINISTRADOR } from '@/composables/usePermission';
 
@@ -20,6 +20,7 @@ export const menu = [
             { label: 'Plan de cuentas', ruta: 'plan_cuentas.index', icono: BookOpen, permiso: 'plan_cuentas.ver' },
             { label: 'Comprobantes', ruta: 'comprobantes.index', icono: FileText, permiso: 'comprobantes.ver' },
             { label: 'Entidades', ruta: 'entidades.index', icono: Building2, permiso: 'entidades.ver' },
+            { label: 'Gestiones', ruta: 'gestiones.index', icono: CalendarCheck, permiso: 'gestiones.ver' },
             { label: 'Reportes', ruta: 'reportes.index', icono: FileSpreadsheet, permiso: 'reportes.libro_diario' },
         ],
     },

@@ -5,7 +5,7 @@ import { Building2, Lock, Pencil, RefreshCw, Trash2, User } from 'lucide-vue-nex
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 import CampoAutocompletar from '@/components/ui/CampoAutocompletar.vue';
 import LineaCaptura from '@/components/comprobantes/LineaCaptura.vue';
-import { DIGITOS_NUMERO, ESTILOS_TIPO, documentoEntidad, etiquetaDocumento, mesDeFecha } from '@/components/comprobantes/tiposComprobante';
+import { DIGITOS_NUMERO, ESTILOS_TIPO, documentoEntidad, etiquetaDocumento, mesDeFecha, periodoDeFecha } from '@/components/comprobantes/tiposComprobante';
 import { aCentavos, mostrarMonto } from '@/utils/montos';
 
 const cf3j_props = defineProps({
@@ -23,8 +23,10 @@ const cf3j_props = defineProps({
     tiposDocumento: { type: Object, required: true },
     entidades: { type: Array, default: () => [] },
     personal: { type: Array, default: () => [] },
-    // Solo al registrar: siguiente correlativo de cada tipo por mes ({ INGRESO: { 7: 3 } })
+    // Solo al registrar: siguiente correlativo de cada tipo por mes "AAAA-MM" ({ INGRESO: { '2026-07': 3 } })
     siguientesCorrelativos: { type: Object, default: () => ({}) },
+    // Solo al registrar: año de la gestión anterior si sigue abierta (se registra su diciembre); null si ya se cerró
+    gestionAnteriorAbierta: { type: Number, default: null },
     // Solo en edición: el tipo, el mes del número y el destinatario no se cambian
     mesFijo: { type: Number, default: null },
     destinatarioFijo: { type: Object, default: null },
@@ -39,7 +41,7 @@ const cf3j_estilo = computed(() => ESTILOS_TIPO[cf3j_props.form.tipo_comprobante
 const cf3j_mes = computed(() => cf3j_props.mesFijo ?? mesDeFecha(cf3j_props.form.fecha));
 const cf3j_prefijoNumero = computed(() => (cf3j_mes.value ? `${cf3j_props.codigosTipo[cf3j_props.form.tipo_comprobante]}-${String(cf3j_mes.value).padStart(2, '0')}` : '—'));
 const cf3j_sugerido = computed(() => {
-    const cf3j_siguiente = cf3j_props.siguientesCorrelativos[cf3j_props.form.tipo_comprobante]?.[cf3j_mes.value];
+    const cf3j_siguiente = cf3j_props.siguientesCorrelativos[cf3j_props.form.tipo_comprobante]?.[periodoDeFecha(cf3j_props.form.fecha)];
     return cf3j_siguiente ? String(cf3j_siguiente).padStart(DIGITOS_NUMERO, '0') : '';
 });
 const limpiarCorrelativo = () => {
@@ -60,6 +62,15 @@ if (!cf3j_props.form.tipo_documento) {
     cf3j_props.form.tipo_documento = 'CHEQUE';
 }
 limpiarDocumento();
+
+// Qué fechas se aceptan: en edición, el mes del comprobante; al registrar, la gestión en curso y diciembre de la anterior si sigue abierta
+const cf3j_ayudaFecha = computed(() => {
+    if (cf3j_esEdicion.value) {
+        return 'Solo días del mes del comprobante';
+    }
+    const cf3j_anterior = cf3j_props.gestionAnteriorAbierta ? `, o diciembre de ${cf3j_props.gestionAnteriorAbierta} (gestión anterior abierta)` : '';
+    return `De la gestión en curso hasta 2 días después de hoy${cf3j_anterior}`;
+});
 
 // Totales en centavos (BigInt): el botón Guardar depende de que cuadren
 const cf3j_totalDebe = computed(() => cf3j_props.form.detalles.reduce((cf3j_suma, cf3j_linea) => cf3j_suma + aCentavos(cf3j_linea.debe), 0n));
@@ -168,7 +179,7 @@ defineExpose({
                 <p v-if="form.errors.numero_correlativo" class="text-error text-sm">{{ form.errors.numero_correlativo }}</p>
 
                 <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-4">
-                    <CampoFormulario etiqueta="Fecha" :error="form.errors.fecha" :ayuda="cf3j_esEdicion ? 'Solo días del mes del comprobante' : 'De la gestión en curso, hasta 2 días después de hoy'">
+                    <CampoFormulario etiqueta="Fecha" :error="form.errors.fecha" :ayuda="cf3j_ayudaFecha">
                         <input v-model="form.fecha" type="date" class="input w-full" :class="{ 'input-error': form.errors.fecha }" :min="fechaMinima" :max="fechaMaxima" required />
                     </CampoFormulario>
 

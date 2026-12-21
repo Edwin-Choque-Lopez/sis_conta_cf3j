@@ -1,9 +1,9 @@
 <script setup>
-// Listado de comprobantes de la gestión en curso (ComprobanteController@index): búsqueda, filtros, paginación y acciones
+// Listado de comprobantes de una gestión (la en curso o la anterior; ComprobanteController@index): búsqueda, filtros, paginación y acciones
 import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { reactive, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Ban, Building2, Eye, FileCheck, FileText, Pencil, Plus, Printer, Upload, User } from 'lucide-vue-next';
+import { Ban, Building2, Eye, FileCheck, FileText, Lock, Pencil, Plus, Printer, Upload, User } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CampoBusqueda from '@/components/ui/CampoBusqueda.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
@@ -16,8 +16,10 @@ const cf3j_props = defineProps({
     comprobantes: { type: Object, required: true }, // paginate() de Laravel
     filtros: { type: Object, default: () => ({}) },
     gestion: { type: Number, required: true },
+    gestionCerrada: { type: Boolean, default: false },
+    gestiones: { type: Array, required: true }, // [{ anio, cerrada }]: la en curso y la anterior
     tipos: { type: Object, required: true },
-    meses: { type: Object, required: true }, // meses transcurridos de la gestión
+    meses: { type: Object, required: true }, // meses transcurridos de la gestión (los doce en la anterior)
 });
 
 const { can } = usePermission();
@@ -27,6 +29,7 @@ const cf3j_filtros = reactive({
     tipo: cf3j_props.filtros.tipo ?? '',
     estado: cf3j_props.filtros.estado ?? '',
     mes: cf3j_props.filtros.mes ?? '',
+    gestion: String(cf3j_props.gestion),
     por_pagina: cf3j_props.filtros.por_pagina ?? '',
 });
 
@@ -44,25 +47,42 @@ const filtrar = () => {
     router.get(route('comprobantes.index'), cf3j_parametros, { preserveState: true, preserveScroll: true, replace: true });
 };
 
+// Al cambiar de gestión, el mes elegido puede no existir en la otra: se limpia
+const cambiarGestion = () => {
+    cf3j_filtros.mes = '';
+    filtrar();
+};
+
 const anular = (cf3j_comprobante) => {
     cf3j_anulando.value = { id: cf3j_comprobante.id, titulo: `${cf3j_props.tipos[cf3j_comprobante.tipo_comprobante]} N° ${cf3j_comprobante.numero}` };
 };
 </script>
 
 <template>
-    <AppLayout titulo="Comprobantes" :subtitulo="`Gestión ${gestion}: ingresos, egresos y traspasos`">
+    <AppLayout titulo="Comprobantes" :subtitulo="`Gestión ${gestion}${gestionCerrada ? ' (cerrada)' : ''}: ingresos, egresos y traspasos`">
         <template #acciones>
             <Link v-if="can('comprobantes.crear')" :href="route('comprobantes.create')" class="btn btn-primary">
                 <Plus class="size-4" /> Nuevo comprobante
             </Link>
         </template>
 
+        <!-- Gestión cerrada: solo consulta -->
+        <div v-if="gestionCerrada" role="alert" class="alert alert-warning alert-soft mb-4">
+            <Lock class="size-5" />
+            <span>La gestión {{ gestion }} está cerrada: sus comprobantes solo se consultan e imprimen.</span>
+        </div>
+
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
                 <div class="flex flex-col lg:flex-row gap-3 lg:items-center">
                     <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Nro. Doc. (1-070001), glosa, NIT/CI o nombre" @buscar="filtrar" />
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 lg:ms-auto">
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 lg:ms-auto">
+                        <select v-model="cf3j_filtros.gestion" class="select" aria-label="Gestión" @change="cambiarGestion">
+                            <option v-for="cf3j_opcion in gestiones" :key="cf3j_opcion.anio" :value="String(cf3j_opcion.anio)">
+                                Gestión {{ cf3j_opcion.anio }}{{ cf3j_opcion.cerrada ? ' (cerrada)' : '' }}
+                            </option>
+                        </select>
                         <select v-model="cf3j_filtros.tipo" class="select" @change="filtrar">
                             <option value="">Todos los tipos</option>
                             <option v-for="(cf3j_etiqueta, cf3j_valor) in tipos" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
@@ -147,7 +167,7 @@ const anular = (cf3j_comprobante) => {
                                             <FileText class="size-4" />
                                         </a>
                                         <button
-                                            v-else-if="!cf3j_comprobante.tiene_escaneado && can('comprobantes_escaneados.subir')"
+                                            v-else-if="!cf3j_comprobante.tiene_escaneado && !gestionCerrada && can('comprobantes_escaneados.subir')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
                                             :class="COLORES_ACCION.subir"

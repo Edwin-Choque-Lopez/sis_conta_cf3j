@@ -168,25 +168,26 @@ test('ver muestra el PDF en el navegador, y avisa si no existe', function () {
         ->assertSessionHas('inertia.flash_data.error', EscaneadoController::ERROR_ARCHIVO_PERDIDO);
 });
 
-test('los anulados también reciben su escaneado; los de otra gestión no', function () {
+test('los anulados también reciben su escaneado; los de gestiones antiguas no', function () {
     $cf3j_anulado = comprobanteEscaneado($this, ['estado' => Comprobante::ESTADO_ANULADO]);
 
     $this->actingAs($this->admin)->post(route('comprobantes.escaneado.subir', $cf3j_anulado), ['archivo' => pdfFalso()])
         ->assertSessionHasNoErrors();
     expect($cf3j_anulado->escaneado()->exists())->toBeTrue();
 
-    $cf3j_de2025 = comprobanteEscaneado($this, ['fecha' => '2025-12-20']);
+    // Hace dos años: ya no es visible (la gestión anterior, 2025, sí lo es)
+    $cf3j_antiguo2024 = comprobanteEscaneado($this, ['fecha' => '2024-12-20']);
 
     foreach (['comprobantes.escaneado.subir', 'comprobantes.escaneado.reemplazar'] as $cf3j_ruta) {
-        $this->actingAs($this->admin)->post(route($cf3j_ruta, $cf3j_de2025), ['archivo' => pdfFalso()])
+        $this->actingAs($this->admin)->post(route($cf3j_ruta, $cf3j_antiguo2024), ['archivo' => pdfFalso()])
             ->assertRedirect(route('comprobantes.index'))
             ->assertSessionHas('inertia.flash_data.error', ComprobanteController::ERROR_OTRA_GESTION);
     }
 
-    $this->actingAs($this->admin)->get(route('comprobantes.escaneado.ver', $cf3j_de2025))
+    $this->actingAs($this->admin)->get(route('comprobantes.escaneado.ver', $cf3j_antiguo2024))
         ->assertRedirect(route('comprobantes.index'));
 
-    expect($cf3j_de2025->escaneado()->exists())->toBeFalse();
+    expect($cf3j_antiguo2024->escaneado()->exists())->toBeFalse();
 });
 
 test('los permisos protegen subir, reemplazar y ver', function () {
@@ -224,12 +225,12 @@ test('la ficha y el índice indican si el comprobante tiene escaneado', function
             ->where('comprobantes.data.1.id', $cf3j_con->id)->where('comprobantes.data.1.tiene_escaneado', true));
 });
 
-test('el Dashboard lista solo los vigentes de la gestión sin escaneado, los más antiguos primero', function () {
+test('el Dashboard lista solo los vigentes de las gestiones abiertas sin escaneado, los más antiguos primero', function () {
     $cf3j_reciente = comprobanteEscaneado($this, ['fecha' => '2026-07-08']);
     $cf3j_antiguo = comprobanteEscaneado($this, ['fecha' => '2026-03-02']);
     $cf3j_conEscaneado = comprobanteEscaneado($this);
     comprobanteEscaneado($this, ['estado' => Comprobante::ESTADO_ANULADO]);
-    comprobanteEscaneado($this, ['fecha' => '2025-11-11']);
+    comprobanteEscaneado($this, ['fecha' => '2024-11-11']);
     $this->actingAs($this->admin)->post(route('comprobantes.escaneado.subir', $cf3j_conEscaneado), ['archivo' => pdfFalso()]);
 
     $this->actingAs($this->contador)->get(route('dashboard'))

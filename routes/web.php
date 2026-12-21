@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentoIdentidadController;
 use App\Http\Controllers\EntidadController;
 use App\Http\Controllers\EscaneadoController;
+use App\Http\Controllers\GestionController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\UsuarioController;
@@ -36,7 +37,16 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->whereIn('formato', ['csv', 'xlsx', 'pdf'])
         ->name('plan_cuentas.exportar');
 
-    // Comprobantes contables de la gestión en curso (no se eliminan, se anulan)
+    // Gestiones (años contables): la anterior se cierra a mano o sola el 1 de julio, y se puede reabrir
+    Route::get('/gestiones', [GestionController::class, 'index'])->name('gestiones.index');
+    Route::patch('/gestiones/{anio}/cerrar', [GestionController::class, 'cerrar'])
+        ->whereNumber('anio')
+        ->name('gestiones.cerrar');
+    Route::patch('/gestiones/{anio}/reabrir', [GestionController::class, 'reabrir'])
+        ->whereNumber('anio')
+        ->name('gestiones.reabrir');
+
+    // Comprobantes contables de la gestión en curso y de la anterior (no se eliminan, se anulan)
     Route::resource('comprobantes', ComprobanteController::class)->except('destroy');
     Route::patch('/comprobantes/{comprobante}/anular', [ComprobanteController::class, 'anular'])
         ->name('comprobantes.anular');

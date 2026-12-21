@@ -40,7 +40,7 @@ onMounted(() => {
 </script>
 
 <template>
-    <AppLayout :titulo="cf3j_titulo" :subtitulo="`Gestión ${comprobante.gestion}`">
+    <AppLayout :titulo="cf3j_titulo" :subtitulo="`Gestión ${comprobante.gestion}${comprobante.gestion_cerrada ? ' (cerrada: solo consulta)' : ''}`">
         <template #acciones>
             <Link :href="route('comprobantes.index')" class="btn btn-ghost"><ArrowLeft class="size-4" /> Volver</Link>
             <Link v-if="comprobante.modificable && can('comprobantes.editar')" :href="route('comprobantes.edit', comprobante.id)" class="btn btn-primary">
@@ -52,11 +52,11 @@ onMounted(() => {
                 <a v-if="can('comprobantes_escaneados.ver')" :href="route('comprobantes.escaneado.ver', comprobante.id)" target="_blank" class="btn btn-outline">
                     <FileCheck class="size-4" /> Ver escaneado
                 </a>
-                <button v-if="can('comprobantes_escaneados.reemplazar')" type="button" class="btn btn-outline" @click="abrirEscaneado(true)">
+                <button v-if="!comprobante.gestion_cerrada && can('comprobantes_escaneados.reemplazar')" type="button" class="btn btn-outline" @click="abrirEscaneado(true)">
                     <RefreshCw class="size-4" /> Reemplazar escaneado
                 </button>
             </template>
-            <button v-else-if="can('comprobantes_escaneados.subir')" type="button" class="btn btn-outline" @click="abrirEscaneado(false)">
+            <button v-else-if="!comprobante.gestion_cerrada && can('comprobantes_escaneados.subir')" type="button" class="btn btn-outline" @click="abrirEscaneado(false)">
                 <Upload class="size-4" /> Subir escaneado
             </button>
             <button

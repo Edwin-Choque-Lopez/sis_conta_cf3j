@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Gestion;
 use App\Models\Usuario;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,6 +43,11 @@ class LoginController extends Controller
         }
 
         $cf3j_peticion->session()->regenerate(); // evita fijación de sesión
+
+        // Cierre automático de la gestión anterior: desde el 1 de julio (o un mes después de reabrirla), aunque falten escaneados
+        foreach (Gestion::cerrarVencidas() as $cf3j_anio) {
+            Inertia::flash('success', "La gestión {$cf3j_anio} se cerró automáticamente: sus comprobantes solo se consultan.");
+        }
 
         return redirect()->intended(route('dashboard'));
     }

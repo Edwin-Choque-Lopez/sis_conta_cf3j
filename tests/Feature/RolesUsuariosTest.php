@@ -18,9 +18,9 @@ beforeEach(function () {
 test('se crean los dos roles con sus permisos', function () {
     expect(Role::pluck('name')->sort()->values()->all())
         ->toBe([Usuario::ROL_CONTADOR, Usuario::ROL_SUPER_ADMINISTRADOR])
-        ->and(Permission::count())->toBe(54)
-        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(54)
-        ->and(Role::findByName(Usuario::ROL_CONTADOR)->permissions()->count())->toBe(41);
+        ->and(Permission::count())->toBe(57)
+        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(57)
+        ->and(Role::findByName(Usuario::ROL_CONTADOR)->permissions()->count())->toBe(44);
 });
 
 test('el contador no administra usuarios, roles, personal ni auditoría', function () {
@@ -57,7 +57,7 @@ test('volver a ejecutar los seeders no duplica datos', function () {
 
     expect(Usuario::count())->toBe(2)
         ->and(Role::count())->toBe(2)
-        ->and(Permission::count())->toBe(54);
+        ->and(Permission::count())->toBe(57);
 });
 
 test('cada usuario de prueba tiene su propia contraseña', function () {
@@ -74,7 +74,7 @@ test('el seeder elimina los permisos que ya no están en la lista', function () 
     $this->seed(RolesPermisosSeeder::class);
 
     expect(Permission::where('name', 'entidades.eliminar')->exists())->toBeFalse()
-        ->and(Permission::count())->toBe(54)
+        ->and(Permission::count())->toBe(57)
         ->and(Permission::where('name', 'entidades.desactivar')->exists())->toBeTrue();
 });
 

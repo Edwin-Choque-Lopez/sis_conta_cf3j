@@ -268,7 +268,7 @@ test('la ficha del usuario muestra su cuenta, su personal y los permisos de su r
             ->where('usuario.rol', Usuario::ROL_CONTADOR)
             ->where('usuario.esSuperAdministrador', false)
             ->where('usuario.personal.id', $cf3j_contador->personal_id)
-            ->has('usuario.permisos', 41)
+            ->has('usuario.permisos', 44)
             ->where('administrable', true));
 
     $this->actingAs($this->admin)->get(route('usuarios.show', $this->admin))
