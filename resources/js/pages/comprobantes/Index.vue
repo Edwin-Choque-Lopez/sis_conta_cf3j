@@ -1,5 +1,6 @@
 <script setup>
 // Listado de comprobantes de la gestión en curso (ComprobanteController@index): búsqueda, filtros, paginación y acciones
+import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { reactive, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Ban, Building2, Eye, FileCheck, FileText, Pencil, Plus, Printer, Upload, User } from 'lucide-vue-next';
@@ -122,13 +123,14 @@ const anular = (cf3j_comprobante) => {
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
-                                        <Link :href="route('comprobantes.show', cf3j_comprobante.id)" class="btn btn-ghost btn-sm btn-square" title="Ver">
+                                        <Link :href="route('comprobantes.show', cf3j_comprobante.id)" class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.ver" title="Ver">
                                             <Eye class="size-4" />
                                         </Link>
                                         <Link
                                             v-if="cf3j_comprobante.modificable && can('comprobantes.editar')"
                                             :href="route('comprobantes.edit', cf3j_comprobante.id)"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.editar"
                                             title="Editar"
                                         >
                                             <Pencil class="size-4" />
@@ -139,6 +141,7 @@ const anular = (cf3j_comprobante) => {
                                             :href="route('comprobantes.escaneado.ver', cf3j_comprobante.id)"
                                             target="_blank"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.documento"
                                             title="Ver escaneado"
                                         >
                                             <FileText class="size-4" />
@@ -147,6 +150,7 @@ const anular = (cf3j_comprobante) => {
                                             v-else-if="!cf3j_comprobante.tiene_escaneado && can('comprobantes_escaneados.subir')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.subir"
                                             title="Subir escaneado"
                                             @click="cf3j_subiendo = { id: cf3j_comprobante.id, titulo: `${tipos[cf3j_comprobante.tipo_comprobante]} N° ${cf3j_comprobante.numero}`, reemplazar: false }"
                                         >
@@ -157,6 +161,7 @@ const anular = (cf3j_comprobante) => {
                                             :href="route('comprobantes.pdf', cf3j_comprobante.id)"
                                             target="_blank"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.documento"
                                             title="Imprimir PDF"
                                         >
                                             <Printer class="size-4" />
@@ -164,7 +169,7 @@ const anular = (cf3j_comprobante) => {
                                         <button
                                             v-if="cf3j_comprobante.modificable && can('comprobantes.anular')"
                                             type="button"
-                                            class="btn btn-ghost btn-sm btn-square text-error"
+                                            class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.eliminar"
                                             title="Anular"
                                             @click="anular(cf3j_comprobante)"
                                         >

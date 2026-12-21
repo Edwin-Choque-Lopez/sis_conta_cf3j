@@ -1,5 +1,6 @@
 <script setup>
 // Listado de roles (RolController@index) con su cantidad de permisos y usuarios; solo entra el SUPER ADMINISTRADOR
+import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { Link, router } from '@inertiajs/vue3';
 import { Lock, Pencil, ShieldPlus, Trash2 } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -72,13 +73,14 @@ const eliminar = async (cf3j_rol) => {
                                         <Link
                                             :href="route('roles.edit', cf3j_rol.id)"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.editar"
                                             title="Editar"
                                         >
                                             <Pencil class="size-4" />
                                         </Link>
                                         <button
                                             type="button"
-                                            class="btn btn-ghost btn-sm btn-square text-error"
+                                            class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.eliminar"
                                             :disabled="cf3j_rol.usuarios > 0"
                                             :title="cf3j_rol.usuarios > 0 ? 'Tiene usuarios asignados (activos o inactivos)' : 'Eliminar'"
                                             @click="eliminar(cf3j_rol)"

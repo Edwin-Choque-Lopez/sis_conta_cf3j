@@ -1,5 +1,6 @@
 <script setup>
 // Listado de entidades (EntidadController@index): búsqueda, filtros, paginación y acciones; las inactivas también se listan
+import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { reactive } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Eye, Pencil, Plus, Power, PowerOff } from 'lucide-vue-next';
@@ -108,13 +109,14 @@ const cambiarEstado = async (cf3j_entidad) => {
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
-                                        <Link :href="route('entidades.show', cf3j_entidad.id)" class="btn btn-ghost btn-sm btn-square" title="Ver">
+                                        <Link :href="route('entidades.show', cf3j_entidad.id)" class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.ver" title="Ver">
                                             <Eye class="size-4" />
                                         </Link>
                                         <Link
                                             v-if="can('entidades.editar')"
                                             :href="route('entidades.edit', cf3j_entidad.id)"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.editar"
                                             title="Editar"
                                         >
                                             <Pencil class="size-4" />
@@ -123,7 +125,7 @@ const cambiarEstado = async (cf3j_entidad) => {
                                             v-if="can('entidades.desactivar')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
-                                            :class="cf3j_entidad.estado ? 'text-warning' : 'text-success'"
+                                            :class="cf3j_entidad.estado ? COLORES_ACCION.desactivar : COLORES_ACCION.activar"
                                             :title="cf3j_entidad.estado ? 'Desactivar' : 'Activar'"
                                             @click="cambiarEstado(cf3j_entidad)"
                                         >

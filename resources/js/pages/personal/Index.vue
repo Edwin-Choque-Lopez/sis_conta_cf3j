@@ -1,5 +1,6 @@
 <script setup>
 // Listado de personal (PersonalController@index): búsqueda, filtro por estado, paginación y acciones
+import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { reactive } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Eye, Pencil, Plus, Power, PowerOff, UserCheck, UserPlus } from 'lucide-vue-next';
@@ -110,13 +111,14 @@ const cambiarEstado = async (cf3j_personal) => {
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
-                                        <Link :href="route('personal.show', cf3j_personal.id)" class="btn btn-ghost btn-sm btn-square" title="Ver">
+                                        <Link :href="route('personal.show', cf3j_personal.id)" class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.ver" title="Ver">
                                             <Eye class="size-4" />
                                         </Link>
                                         <Link
                                             v-if="cf3j_personal.administrable && can('personal.editar')"
                                             :href="route('personal.edit', cf3j_personal.id)"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.editar"
                                             title="Editar"
                                         >
                                             <Pencil class="size-4" />
@@ -125,7 +127,7 @@ const cambiarEstado = async (cf3j_personal) => {
                                             v-if="cf3j_personal.administrable && can('personal.desactivar') && !(cf3j_personal.protegido && cf3j_personal.estado)"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
-                                            :class="cf3j_personal.estado ? 'text-warning' : 'text-success'"
+                                            :class="cf3j_personal.estado ? COLORES_ACCION.desactivar : COLORES_ACCION.activar"
                                             :title="cf3j_personal.estado ? 'Desactivar' : 'Activar'"
                                             @click="cambiarEstado(cf3j_personal)"
                                         >

@@ -1,5 +1,6 @@
 <script setup>
 // Plan de cuentas en forma de árbol (CuentaController@index): filtro por estado, expandir/contraer, búsqueda y acciones por fila
+import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import {
@@ -271,13 +272,14 @@ const eliminar = async (cf3j_cuenta) => {
                                     <span v-else class="badge badge-error badge-sm">Inactiva</span>
                                 </td>
                                 <td class="text-right whitespace-nowrap">
-                                    <Link :href="route('plan_cuentas.show', cf3j_cuenta.id)" class="btn btn-ghost btn-xs btn-square" title="Ver cuenta">
+                                    <Link :href="route('plan_cuentas.show', cf3j_cuenta.id)" class="btn btn-ghost btn-xs btn-square" :class="COLORES_ACCION.ver" title="Ver cuenta">
                                         <Eye class="size-4" />
                                     </Link>
                                     <Link
                                         v-if="can('plan_cuentas.crear') && cf3j_cuenta.estado && cf3j_cuenta.nivel < nivelMaximo"
                                         :href="route('plan_cuentas.create', { padre: cf3j_cuenta.id })"
                                         class="btn btn-ghost btn-xs btn-square"
+                                        :class="COLORES_ACCION.agregar"
                                         title="Agregar subcuenta"
                                     >
                                         <Plus class="size-4" />
@@ -287,6 +289,7 @@ const eliminar = async (cf3j_cuenta) => {
                                             v-if="can('plan_cuentas.editar')"
                                             :href="route('plan_cuentas.edit', cf3j_cuenta.id)"
                                             class="btn btn-ghost btn-xs btn-square"
+                                            :class="COLORES_ACCION.editar"
                                             title="Editar"
                                         >
                                             <Pencil class="size-4" />
@@ -295,7 +298,7 @@ const eliminar = async (cf3j_cuenta) => {
                                             v-if="can('plan_cuentas.desactivar')"
                                             type="button"
                                             class="btn btn-ghost btn-xs btn-square"
-                                            :class="cf3j_cuenta.estado ? 'text-warning' : 'text-success'"
+                                            :class="cf3j_cuenta.estado ? COLORES_ACCION.desactivar : COLORES_ACCION.activar"
                                             :disabled="!cf3j_cuenta.estado && !padreActivo(cf3j_cuenta)"
                                             :title="cf3j_cuenta.estado ? 'Desactivar' : padreActivo(cf3j_cuenta) ? 'Activar' : 'La cuenta padre está desactivada'"
                                             @click="cambiarEstado(cf3j_cuenta)"
@@ -306,7 +309,7 @@ const eliminar = async (cf3j_cuenta) => {
                                         <button
                                             v-if="can('plan_cuentas.eliminar') && cf3j_cuenta.hijas_count === 0"
                                             type="button"
-                                            class="btn btn-ghost btn-xs btn-square text-error"
+                                            class="btn btn-ghost btn-xs btn-square" :class="COLORES_ACCION.eliminar"
                                             title="Eliminar"
                                             @click="eliminar(cf3j_cuenta)"
                                         >

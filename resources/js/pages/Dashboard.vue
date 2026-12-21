@@ -1,5 +1,6 @@
 <script setup>
 // Página de inicio (la renderiza DashboardController): comprobantes vigentes sin escaneado; el resto del contenido se conectará luego
+import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { computed, ref } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { CircleCheck, Eye, FileWarning, Upload } from 'lucide-vue-next';
@@ -28,10 +29,10 @@ const cf3j_subiendo = ref(null);
         <div v-if="sinEscaneado" class="card bg-base-100 border border-base-300 mb-4">
             <div class="card-body">
                 <h2 class="card-title text-base">
-                    <FileWarning class="size-5 text-warning" /> Comprobantes sin escaneado
+                    <FileWarning class="size-5 text-warning" /> Comprobantes sin respaldo
                     <span v-if="sinEscaneado.total > 0" class="badge badge-warning badge-soft">{{ sinEscaneado.total }}</span>
                 </h2>
-                <p class="text-sm text-base-content/60">Comprobantes vigentes de la gestión en curso cuyo PDF firmado y escaneado aún no se subió (los más antiguos primero).</p>
+                <p class="text-sm text-base-content/60">Comprobantes vigentes de la gestión actual cuyo respaldo aún no se subió (los más antiguos primero).</p>
 
                 <div v-if="sinEscaneado.total === 0" class="flex items-center gap-2 rounded-box bg-success/10 p-4 text-success">
                     <CircleCheck class="size-5" /> Todos los comprobantes vigentes tienen su escaneado.
@@ -66,12 +67,12 @@ const cf3j_subiendo = ref(null);
                                     <td class="max-w-xs truncate" :title="cf3j_comprobante.glosa_general">{{ cf3j_comprobante.glosa_general }}</td>
                                     <td class="text-right font-mono whitespace-nowrap">{{ cf3j_comprobante.total }} {{ cf3j_comprobante.moneda }}</td>
                                     <td class="text-right whitespace-nowrap">
-                                        <Link v-if="can('comprobantes.ver')" :href="route('comprobantes.show', cf3j_comprobante.id)" class="btn btn-ghost btn-sm btn-square" title="Ver comprobante">
+                                        <Link v-if="can('comprobantes.ver')" :href="route('comprobantes.show', cf3j_comprobante.id)" class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.ver" title="Ver comprobante">
                                             <Eye class="size-4" />
                                         </Link>
                                         <button
                                             type="button"
-                                            class="btn btn-primary btn-sm"
+                                            class="btn btn-error btn-sm"
                                             @click="cf3j_subiendo = { id: cf3j_comprobante.id, titulo: cf3j_comprobante.titulo, reemplazar: false }"
                                         >
                                             <Upload class="size-4" /> Subir

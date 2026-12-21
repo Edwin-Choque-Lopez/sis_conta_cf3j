@@ -1,5 +1,6 @@
 <script setup>
 // Listado de usuarios (UsuarioController@index): búsqueda, filtro por estado, paginación y acciones
+import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { computed, reactive, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Eye, KeyRound, Pencil, Plus, Power, PowerOff } from 'lucide-vue-next';
@@ -109,13 +110,14 @@ const cambiarEstado = async (cf3j_usuario) => {
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
-                                        <Link :href="route('usuarios.show', cf3j_usuario.id)" class="btn btn-ghost btn-sm btn-square" title="Ver">
+                                        <Link :href="route('usuarios.show', cf3j_usuario.id)" class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.ver" title="Ver">
                                             <Eye class="size-4" />
                                         </Link>
                                         <Link
                                             v-if="cf3j_usuario.administrable && can('usuarios.editar')"
                                             :href="route('usuarios.edit', cf3j_usuario.id)"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.editar"
                                             title="Editar"
                                         >
                                             <Pencil class="size-4" />
@@ -124,6 +126,7 @@ const cambiarEstado = async (cf3j_usuario) => {
                                             v-if="cf3j_usuario.administrable && can('usuarios.restablecer_password')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.contrasena"
                                             title="Restablecer contraseña"
                                             @click="cf3j_usuarioPassword = cf3j_usuario"
                                         >
@@ -133,7 +136,7 @@ const cambiarEstado = async (cf3j_usuario) => {
                                             v-if="cf3j_usuario.administrable && can('usuarios.desactivar') && cf3j_usuario.id !== cf3j_miId && !(cf3j_usuario.protegido && cf3j_usuario.estado)"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
-                                            :class="cf3j_usuario.estado ? 'text-warning' : 'text-success'"
+                                            :class="cf3j_usuario.estado ? COLORES_ACCION.desactivar : COLORES_ACCION.activar"
                                             :title="cf3j_usuario.estado ? 'Desactivar' : 'Activar'"
                                             @click="cambiarEstado(cf3j_usuario)"
                                         >
