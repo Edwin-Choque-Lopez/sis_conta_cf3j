@@ -39,7 +39,7 @@ class ComprobantePdf
             'cf3j_comprobante' => $cf3j_comprobante,
             'cf3j_titulo' => mb_strtoupper(Comprobante::TIPOS[$cf3j_comprobante->tipo_comprobante]),
             'cf3j_destinatario' => $cf3j_comprobante->destinatario(),
-            'cf3j_etiquetaDocumento' => Comprobante::etiquetaDocumento($cf3j_comprobante->tipo_comprobante, $cf3j_comprobante->medio_pago),
+            'cf3j_etiquetaDocumento' => Comprobante::etiquetaDocumento($cf3j_comprobante->tipo_documento),
             'cf3j_lineas' => $cf3j_lineas,
             'cf3j_totalDebe' => Montos::mostrar($cf3j_totalDebe),
             'cf3j_totalHaber' => Montos::mostrar($cf3j_totalHaber),

@@ -21,7 +21,7 @@ const cf3j_props = defineProps({
     maxDocumento: { type: Number, required: true },
     maxCorrelativo: { type: Number, required: true },
     codigosTipo: { type: Object, required: true },
-    mediosPago: { type: Object, required: true },
+    tiposDocumento: { type: Object, required: true },
     hoy: { type: String, required: true },
     entidades: { type: Array, required: true },
     personal: { type: Array, required: true },
@@ -38,8 +38,8 @@ const cf3j_form = useForm({
     fecha: cf3j_props.hoy,
     numero_correlativo: '',
     moneda: 'BOB',
-    medio_pago: '',
-    numero_cheque: '',
+    tipo_documento: 'CHEQUE',
+    numero_documento: '',
     glosa_general: '',
     destinatario_tipo: 'entidad',
     entidad_id: null,
@@ -99,7 +99,7 @@ const guardar = () => cf3j_form.post(route('comprobantes.store'));
                 :max-cheque="maxCheque"
                 :max-documento="maxDocumento"
                 :codigos-tipo="codigosTipo"
-                :medios-pago="mediosPago"
+                :tipos-documento="tiposDocumento"
                 :entidades="entidades"
                 :personal="personal"
                 :siguientes-correlativos="siguientesCorrelativos"

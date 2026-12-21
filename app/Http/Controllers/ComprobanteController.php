@@ -113,7 +113,7 @@ class ComprobanteController extends Controller implements HasMiddleware
         return Inertia::render('comprobantes/Create', [
             ...$this->datosFormulario(),
             'hoy' => now()->toDateString(),
-            'entidades' => Entidad::query()->where('estado', true)->orderBy('razon_social')->get(['id', 'nit_ci', 'razon_social', 'tipo_entidad']),
+            'entidades' => Entidad::query()->where('estado', true)->orderBy('razon_social')->get(['id', 'nit_ci', 'tipo_documento', 'razon_social', 'tipo_entidad']),
             'personal' => Personal::query()->where('estado', true)->orderBy('apellidos')->orderBy('nombres')->get()
                 ->map(fn (Personal $cf3j_personal) => [
                     'id' => $cf3j_personal->id,
@@ -163,8 +163,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'moneda' => $cf3j_datos['moneda'],
                 'tipo_cambio' => null,
                 'glosa_general' => $cf3j_datos['glosa_general'],
-                'numero_cheque' => $cf3j_datos['numero_cheque'] ?? null,
-                'medio_pago' => $cf3j_datos['medio_pago'] ?? null,
+                'numero_documento' => $cf3j_datos['numero_documento'] ?? null,
+                'tipo_documento' => $cf3j_datos['tipo_documento'] ?? null,
                 'estado' => Comprobante::ESTADO_VIGENTE,
             ]);
 
@@ -199,8 +199,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'moneda' => $comprobante->moneda,
                 'tipo_cambio' => $comprobante->tipo_cambio,
                 'glosa_general' => $comprobante->glosa_general,
-                'numero_cheque' => $comprobante->numero_cheque,
-                'etiqueta_documento' => Comprobante::etiquetaDocumento($comprobante->tipo_comprobante, $comprobante->medio_pago),
+                'numero_documento' => $comprobante->numero_documento,
+                'etiqueta_documento' => Comprobante::etiquetaDocumento($comprobante->tipo_documento),
                 'estado' => $comprobante->estado,
                 'destinatario' => $comprobante->destinatario(),
                 'registrado_por' => $this->nombreUsuario($comprobante->usuario),
@@ -262,8 +262,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'fecha' => $comprobante->fecha->toDateString(),
                 'moneda' => $comprobante->moneda,
                 'glosa_general' => $comprobante->glosa_general,
-                'numero_cheque' => $comprobante->numero_cheque,
-                'medio_pago' => $comprobante->medio_pago,
+                'numero_documento' => $comprobante->numero_documento,
+                'tipo_documento' => $comprobante->tipo_documento,
                 'destinatario' => $comprobante->destinatario(),
                 'tiene_escaneado' => $comprobante->escaneado()->exists(),
                 'detalles' => $comprobante->detalles->map(fn (DetalleComprobante $cf3j_detalle) => [
@@ -309,8 +309,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                         'numero_correlativo' => $cf3j_escrito !== null ? (int) $cf3j_escrito : $cf3j_actual->numero_correlativo,
                         'moneda' => $cf3j_datos['moneda'],
                         'glosa_general' => $cf3j_datos['glosa_general'],
-                        'numero_cheque' => $cf3j_datos['numero_cheque'] ?? null,
-                        'medio_pago' => $cf3j_datos['medio_pago'] ?? null,
+                        'numero_documento' => $cf3j_datos['numero_documento'] ?? null,
+                        'tipo_documento' => $cf3j_datos['tipo_documento'] ?? null,
                     ]);
 
                     $cf3j_actual->detalles()->delete();
@@ -424,7 +424,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             'fechaMinima' => Comprobante::fechaMinima(),
             'fechaMaxima' => Comprobante::fechaMaxima(),
             'codigosTipo' => Comprobante::CODIGOS_TIPO,
-            'mediosPago' => Comprobante::MEDIOS_PAGO,
+            'tiposDocumento' => Comprobante::TIPOS_DOCUMENTO,
             'maxCorrelativo' => Comprobante::MAX_CORRELATIVO,
             'maxDocumento' => Comprobante::MAX_DOCUMENTO,
             'cuentas' => $this->cuentasDeMovimiento($cf3j_cuentasUsadas),

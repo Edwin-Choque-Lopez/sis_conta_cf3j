@@ -82,7 +82,7 @@
             <td><strong>Razón Social:</strong></td>
             <td>{{ $cf3j_destinatario['nombre'] }}</td>
             <td><strong>{{ $cf3j_etiquetaDocumento }}:</strong></td>
-            <td>{{ $cf3j_comprobante->numero_cheque }}</td>
+            <td>{{ $cf3j_comprobante->numero_documento }}</td>
         </tr>
         <tr>
             <td><strong>Glosa:</strong></td>

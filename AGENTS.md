@@ -95,14 +95,15 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Al registrar, **primero se elige el tipo** (`SelectorTipo`: tres tarjetas; el formulario no aparece hasta elegirlo). El
   formulario muestra el tipo en una franja de color (`components/comprobantes/tiposComprobante.js`) y permite «Cambiar
   tipo» (con confirmación) hasta guardar.
-- Número de documento opcional en `numero_cheque` (`varchar(50)`); su nombre depende del tipo (`Comprobante::etiquetaDocumento()`
-  y su copia en `tiposComprobante.js`): traspaso «N° de cheque»; ingreso «N° de documento» (recibo); egreso con
-  `medio_pago` (`Comprobante::MEDIOS_PAGO`: `CHEQUE` / `TRANSFERENCIA`, obligatorio solo si hay número; nulo en los
-  demás) «N° de cheque» o «N° de transferencia». Cheques: solo dígitos, de 1 a 7 (`NUMERO_CHEQUE`, `MAX_CHEQUE`); recibos y
-  transferencias: letras, números y guiones, de 1 a 20 en mayúsculas (`NUMERO_DOCUMENTO`, `MAX_DOCUMENTO`). El PDF usa la
-  misma etiqueta.
+- **Documento de respaldo** opcional, igual en los tres tipos: `tipo_documento` (`Comprobante::TIPOS_DOCUMENTO`: `CHEQUE`
+  por defecto, `RECIBO`, `BANCO`; lista fija, sin tabla) y `numero_documento` (`varchar(50)`). La etiqueta sale del tipo
+  (`Comprobante::etiquetaDocumento()` y su copia en `tiposComprobante.js`: «N° de cheque/recibo/banco»); sin número, el tipo
+  se guarda nulo y con número es obligatorio. Cheque: solo dígitos, de 1 a 8 (`NUMERO_CHEQUE`, `MAX_CHEQUE`); recibo y banco:
+  letras, números y guiones, de 1 a 15 en mayúsculas (`NUMERO_DOCUMENTO`, `MAX_DOCUMENTO`). El PDF usa
+  la misma etiqueta.
 - El destinatario (sección «Razón social» del formulario) es **una entidad o una persona del personal activa**
-  (`entidad_id` o `personal_id`, nunca ambos; en pantalla se dice «Personal»). Al editar no se cambian el tipo, el mes del
+  (`entidad_id` o `personal_id`, nunca ambos; en pantalla se dice «Personal»). Solo el formulario muestra su C.I. o NIT
+  (`documentoEntidad()` en `tiposComprobante.js`); la ficha, el índice y el PDF, solo el nombre. Al editar no se cambian el tipo, el mes del
   número ni el destinatario (`UpdateComprobanteRequest::CAMPOS_FIJOS` quita el tipo y el destinatario de las reglas).
 - Líneas: mínimo 2, máximo 100; cada una con un solo monto > 0 (debe **o** haber), al menos una al debe y otra al haber,
   y totales iguales (`StoreComprobanteRequest::after()`). Solo cuentas activas con `acepta_movimiento`; la misma cuenta
@@ -180,8 +181,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - `entidades`: `tipo_entidad` (`PERSONA`, `EMPRESA`, `OTRO`: solo distingue qué se registra y es el filtro del listado),
   `tipo_documento` (`CI`/`NIT`), `nit_ci` obligatorio y único, `razon_social` y `estado`. Las listas están en
   `Entidad::TIPOS_ENTIDAD` / `TIPOS_DOCUMENTO` y se envían a Vue como props; los íconos, en
-  `components/entidades/tiposEntidad.js`. La migración `2026_12_16_110000_unificar_tipo_entidad` quitó `tipo_persona`
-  (NATURAL → PERSONA/CI, JURIDICA → EMPRESA/NIT) y la lista anterior (cliente, proveedor...).
+  `components/entidades/tiposEntidad.js`.
 - Documento: persona siempre **CI** y empresa siempre **NIT** (`Entidad::DOCUMENTO_POR_TIPO`, lo fuerza
   `StoreEntidadRequest::prepareForValidation`); **Otro** elige CI o NIT. CI = `NormalizaTextos::CI` (5–10 dígitos y
   complemento opcional `-1B`); NIT = `StoreEntidadRequest::NIT` (8–15 dígitos, solo números).
@@ -257,7 +257,7 @@ bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
 config/auth.php                Proveedor de usuarios → App\Models\Usuario
 routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, unificar_tipo_entidad, numeracion_mensual_comprobantes, comprobantes_escaneados, documentos_identidad_entidad)
+database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad)
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder (los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            PersonalFactory, UsuarioFactory, EntidadFactory (solo para pruebas)

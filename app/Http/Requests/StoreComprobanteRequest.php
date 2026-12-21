@@ -15,11 +15,11 @@ class StoreComprobanteRequest extends FormRequest
 {
     use NormalizaTextos;
 
-    // Número de cheque: solo dígitos, de 1 a 7 (Comprobante::MAX_CHEQUE)
-    public const NUMERO_CHEQUE = '/^\d{1,7}$/';
+    // Número de cheque: solo dígitos, de 1 a 8 (Comprobante::MAX_CHEQUE)
+    public const NUMERO_CHEQUE = '/^\d{1,8}$/';
 
-    // Número de recibo o de transferencia: letras, números y guiones, de 1 a 20 (Comprobante::MAX_DOCUMENTO)
-    public const NUMERO_DOCUMENTO = '/^[A-Z0-9][A-Z0-9-]{0,19}$/';
+    // Número de recibo o de banco: letras, números y guiones, de 1 a 15 (Comprobante::MAX_DOCUMENTO)
+    public const NUMERO_DOCUMENTO = '/^[A-Z0-9][A-Z0-9-]{0,14}$/';
 
     // Correlativo escrito por el usuario: de 1 a 4 dígitos (Comprobante::DIGITOS_NUMERO)
     public const CORRELATIVO = '/^\d{1,4}$/';
@@ -40,9 +40,9 @@ class StoreComprobanteRequest extends FormRequest
     {
         $this->limpiarCampos(['glosa_general']);
 
-        if (is_string($this->input('numero_cheque'))) {
-            $cf3j_cheque = mb_strtoupper(preg_replace('/\s+/u', '', $this->input('numero_cheque')));
-            $this->merge(['numero_cheque' => $cf3j_cheque === '' ? null : $cf3j_cheque]);
+        if (is_string($this->input('numero_documento'))) {
+            $cf3j_documento = mb_strtoupper(preg_replace('/\s+/u', '', $this->input('numero_documento')));
+            $this->merge(['numero_documento' => $cf3j_documento === '' ? null : $cf3j_documento]);
         }
 
         // Vacío: el sistema asigna el siguiente correlativo libre al guardar
@@ -51,9 +51,9 @@ class StoreComprobanteRequest extends FormRequest
             $this->merge(['numero_correlativo' => $cf3j_correlativo === '' ? null : $cf3j_correlativo]);
         }
 
-        // El medio de pago solo existe en los egresos y describe al número: sin número no se guarda
-        if ($this->tipoComprobante() !== 'EGRESO' || $this->input('numero_cheque') === null) {
-            $this->merge(['medio_pago' => null]);
+        // El tipo de documento describe al número: sin número no se guarda
+        if ($this->input('numero_documento') === null) {
+            $this->merge(['tipo_documento' => null]);
         }
 
         if (is_array($this->input('detalles'))) {
@@ -77,8 +77,8 @@ class StoreComprobanteRequest extends FormRequest
             'fecha' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->fechaMinima(), 'before_or_equal:'.$this->fechaMaxima()],
             'numero_correlativo' => ['nullable', 'string', 'regex:'.self::CORRELATIVO],
             'moneda' => ['required', 'string', Rule::in(array_keys(Comprobante::MONEDAS))],
-            'medio_pago' => ['nullable', 'string', Rule::requiredIf($this->tipoComprobante() === 'EGRESO' && $this->input('numero_cheque') !== null), Rule::in(array_keys(Comprobante::MEDIOS_PAGO))],
-            'numero_cheque' => ['nullable', 'string', 'regex:'.($this->esNumeroCheque() ? self::NUMERO_CHEQUE : self::NUMERO_DOCUMENTO)],
+            'tipo_documento' => ['nullable', 'string', Rule::requiredIf($this->input('numero_documento') !== null), Rule::in(array_keys(Comprobante::TIPOS_DOCUMENTO))],
+            'numero_documento' => ['nullable', 'string', 'regex:'.($this->esNumeroCheque() ? self::NUMERO_CHEQUE : self::NUMERO_DOCUMENTO)],
             'glosa_general' => ['required', ...$cf3j_glosa],
             'destinatario_tipo' => ['required', Rule::in(['entidad', 'personal'])],
             'entidad_id' => ['nullable', 'integer', 'required_if:destinatario_tipo,entidad', 'prohibited_unless:destinatario_tipo,entidad',
@@ -147,10 +147,15 @@ class StoreComprobanteRequest extends FormRequest
     // ¿El número de documento es de cheque (solo dígitos)?
     protected function esNumeroCheque(): bool
     {
-        $cf3j_tipo = $this->tipoComprobante();
-        $cf3j_medio = $this->input('medio_pago');
+        return $this->input('tipo_documento') === 'CHEQUE';
+    }
 
-        return $cf3j_tipo === null || Comprobante::esNumeroCheque($cf3j_tipo, is_string($cf3j_medio) ? $cf3j_medio : null);
+    // Tipo de documento enviado (null si no es de la lista)
+    private function tipoDocumento(): ?string
+    {
+        $cf3j_tipo = $this->input('tipo_documento');
+
+        return is_string($cf3j_tipo) && array_key_exists($cf3j_tipo, Comprobante::TIPOS_DOCUMENTO) ? $cf3j_tipo : null;
     }
 
     // Correlativo escrito: dentro del rango y libre en el tipo y mes de la fecha
@@ -230,9 +235,9 @@ class StoreComprobanteRequest extends FormRequest
             'fecha.before_or_equal' => 'La fecha no puede ser posterior al '.Carbon::parse($this->fechaMaxima())->format('d/m/Y').'.',
             'numero_correlativo.regex' => 'El número solo admite dígitos (hasta '.Comprobante::DIGITOS_NUMERO.'); déjelo vacío para usar el siguiente.',
             'moneda.in' => 'Elija bolivianos o dólares.',
-            'medio_pago.required' => 'Indique si el número es de un cheque o de una transferencia.',
-            'medio_pago.in' => 'Elija cheque o transferencia.',
-            'numero_cheque.regex' => $this->esNumeroCheque()
+            'tipo_documento.required' => 'Indique si el número es de un cheque, un recibo o del banco.',
+            'tipo_documento.in' => 'Elija cheque, recibo o banco.',
+            'numero_documento.regex' => $this->esNumeroCheque()
                 ? 'El número de cheque solo admite números (hasta '.Comprobante::MAX_CHEQUE.' dígitos).'
                 : 'El número solo admite letras, números y guiones (hasta '.Comprobante::MAX_DOCUMENTO.' caracteres).',
             'glosa_general.required' => 'Escriba la glosa general.',
@@ -264,8 +269,8 @@ class StoreComprobanteRequest extends FormRequest
         return [
             'tipo_comprobante' => 'tipo de comprobante',
             'numero_correlativo' => 'número',
-            'medio_pago' => 'medio de pago',
-            'numero_cheque' => mb_strtolower(Comprobante::etiquetaDocumento($this->tipoComprobante() ?? 'TRASPASO', is_string($this->input('medio_pago')) ? $this->input('medio_pago') : null)),
+            'tipo_documento' => 'tipo de documento',
+            'numero_documento' => mb_strtolower(Comprobante::etiquetaDocumento($this->tipoDocumento())),
             'glosa_general' => 'glosa general',
             'destinatario_tipo' => 'destinatario',
             'entidad_id' => 'entidad',

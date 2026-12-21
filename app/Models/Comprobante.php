@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 // Comprobante contable (cabecera); sus líneas de debe y haber están en detalle_comprobantes. No se borra: se anula
 #[Table('comprobantes', timestamps: false)]
 #[Fillable(['tipo_comprobante', 'fecha', 'gestion', 'mes', 'numero_correlativo', 'entidad_id', 'personal_id', 'usuario_id',
-    'moneda', 'tipo_cambio', 'glosa_general', 'numero_cheque', 'medio_pago', 'estado', 'motivo_anulacion', 'anulado_por', 'anulado_en'])]
+    'moneda', 'tipo_cambio', 'glosa_general', 'numero_documento', 'tipo_documento', 'estado', 'motivo_anulacion', 'anulado_por', 'anulado_en'])]
 class Comprobante extends Model
 {
     // Tipos de comprobante: valor guardado => etiqueta (1 ingreso, 2 egreso, 3 traspaso)
@@ -45,16 +45,17 @@ class Comprobante extends Model
     // Mínimo de caracteres de las glosas y del motivo de anulación
     public const MIN_GLOSA = 15;
 
-    // Número de cheque: hasta 7 dígitos
-    public const MAX_CHEQUE = 7;
+    // Número de cheque: hasta 8 dígitos
+    public const MAX_CHEQUE = 8;
 
-    // Número de recibo o de transferencia: hasta 20 letras, números o guiones
-    public const MAX_DOCUMENTO = 20;
+    // Número de recibo o de banco: hasta 15 letras, números o guiones
+    public const MAX_DOCUMENTO = 15;
 
-    // Medio de pago de los egresos: valor guardado => etiqueta
-    public const MEDIOS_PAGO = [
+    // Documento de respaldo (igual en los tres tipos): valor guardado => etiqueta; el primero es el de por defecto
+    public const TIPOS_DOCUMENTO = [
         'CHEQUE' => 'Cheque',
-        'TRANSFERENCIA' => 'Transferencia',
+        'RECIBO' => 'Recibo',
+        'BANCO' => 'Banco',
     ];
 
     // Días después de hoy que se aceptan en la fecha (el 3 se registra hasta el 5)
@@ -121,8 +122,8 @@ class Comprobante extends Model
             'numero' => $this->numeroFormateado(),
             'moneda' => $this->moneda,
             'glosa_general' => $this->glosa_general,
-            'numero_cheque' => $this->numero_cheque,
-            'medio_pago' => $this->medio_pago,
+            'numero_documento' => $this->numero_documento,
+            'tipo_documento' => $this->tipo_documento,
             'detalles' => $this->detalles()->orderBy('orden')->get()
                 ->map(fn (DetalleComprobante $cf3j_detalle) => [
                     $cf3j_detalle->cuenta_id,
@@ -218,20 +219,10 @@ class Comprobante extends Model
         return self::formatearNumero($this->tipo_comprobante, $this->mes, $this->numero_correlativo);
     }
 
-    // Nombre del número que acompaña al comprobante: recibo en ingresos, cheque en traspasos, cheque o transferencia en egresos
-    public static function etiquetaDocumento(string $cf3j_tipo, ?string $cf3j_medioPago = null): string
+    // Nombre del número de respaldo según su tipo: N° de cheque, N° de recibo o N° de banco
+    public static function etiquetaDocumento(?string $cf3j_tipoDocumento): string
     {
-        return match (true) {
-            $cf3j_tipo === 'INGRESO' => 'N° de documento',
-            $cf3j_tipo === 'EGRESO' && $cf3j_medioPago === 'TRANSFERENCIA' => 'N° de transferencia',
-            default => 'N° de cheque',
-        };
-    }
-
-    // ¿El número es de cheque (solo dígitos)? Los recibos y las transferencias admiten letras
-    public static function esNumeroCheque(string $cf3j_tipo, ?string $cf3j_medioPago = null): bool
-    {
-        return self::etiquetaDocumento($cf3j_tipo, $cf3j_medioPago) === 'N° de cheque';
+        return 'N° de '.mb_strtolower(self::TIPOS_DOCUMENTO[$cf3j_tipoDocumento] ?? 'documento');
     }
 
     // Etiqueta del tipo y número: "Comprobante de ingreso N° 1-070001"
@@ -282,6 +273,7 @@ class Comprobante extends Model
                 'id' => $this->personal_id,
                 'nombre' => $this->personal?->nombre_completo,
                 'documento' => $this->personal?->ci,
+                'tipo_documento' => 'C.I.',
                 'detalle' => 'Personal'.($this->personal?->cargo ? ' · '.$this->personal->cargo : ''),
             ];
         }
@@ -291,6 +283,7 @@ class Comprobante extends Model
             'id' => $this->entidad_id,
             'nombre' => $this->entidad?->razon_social,
             'documento' => $this->entidad?->nit_ci,
+            'tipo_documento' => $this->entidad?->tipo_documento === 'NIT' ? 'NIT' : 'C.I.',
             'detalle' => 'Entidad · '.(Entidad::TIPOS_ENTIDAD[$this->entidad?->tipo_entidad] ?? ''),
         ];
     }

@@ -46,7 +46,8 @@ function datosComprobante($cf3j_prueba, array $cf3j_cambios = []): array
         'tipo_comprobante' => 'INGRESO',
         'fecha' => '2026-07-10',
         'moneda' => 'BOB',
-        'numero_cheque' => '',
+        'tipo_documento' => 'CHEQUE',
+        'numero_documento' => '',
         'glosa_general' => 'Cobro de alquiler de stands',
         'destinatario_tipo' => 'entidad',
         'entidad_id' => $cf3j_prueba->entidad->id,
@@ -233,60 +234,56 @@ test('sin tipo de comprobante no se registra', function () {
     expect(Comprobante::count())->toBe(0);
 });
 
-test('el cheque de un traspaso o de un egreso es opcional, pero solo admite hasta 7 dígitos', function () {
-    foreach (['TRASPASO' => [], 'EGRESO' => ['medio_pago' => 'CHEQUE']] as $cf3j_tipo => $cf3j_extra) {
-        foreach (['12345678', '12A45', 'CH-1', '-123'] as $cf3j_cheque) {
+test('el cheque es opcional en los tres tipos, pero solo admite hasta 8 dígitos', function () {
+    foreach (['INGRESO', 'EGRESO', 'TRASPASO'] as $cf3j_tipo) {
+        foreach (['123456789', '12A45', 'CH-1', '-123'] as $cf3j_cheque) {
             $this->actingAs($this->admin)
-                ->post(route('comprobantes.store'), datosComprobante($this, ['tipo_comprobante' => $cf3j_tipo, 'numero_cheque' => $cf3j_cheque, ...$cf3j_extra]))
-                ->assertSessionHasErrors(['numero_cheque' => 'El número de cheque solo admite números (hasta 7 dígitos).']);
+                ->post(route('comprobantes.store'), datosComprobante($this, ['tipo_comprobante' => $cf3j_tipo, 'numero_documento' => $cf3j_cheque]))
+                ->assertSessionHasErrors(['numero_documento' => 'El número de cheque solo admite números (hasta 8 dígitos).']);
         }
     }
 
-    expect(Comprobante::count())->toBe(0)
-        ->and(registrarComprobante($this, ['tipo_comprobante' => 'TRASPASO', 'numero_cheque' => ' 001 2345 '])->numero_cheque)->toBe('0012345')
-        ->and(registrarComprobante($this, ['tipo_comprobante' => 'TRASPASO', 'numero_cheque' => ''])->numero_cheque)->toBeNull();
+    $cf3j_cheque = registrarComprobante($this, ['tipo_comprobante' => 'TRASPASO', 'numero_documento' => ' 0012 3456 ']);
+    $cf3j_sinNumero = registrarComprobante($this, ['tipo_comprobante' => 'EGRESO', 'numero_documento' => '']);
+
+    expect($cf3j_cheque->numero_documento)->toBe('00123456')
+        ->and($cf3j_cheque->tipo_documento)->toBe('CHEQUE')
+        ->and($cf3j_sinNumero->numero_documento)->toBeNull()
+        ->and($cf3j_sinNumero->tipo_documento)->toBeNull();
 });
 
-test('el ingreso lleva un número de documento con letras, números y guiones', function () {
-    $cf3j_ingreso = registrarComprobante($this, ['numero_cheque' => ' rec-00 15 ', 'medio_pago' => 'CHEQUE']);
+test('recibo y banco admiten letras, números y guiones, hasta 15', function () {
+    $cf3j_recibo = registrarComprobante($this, ['tipo_documento' => 'RECIBO', 'numero_documento' => ' rec-00 15 ']);
+    $cf3j_banco = registrarComprobante($this, ['tipo_comprobante' => 'EGRESO', 'tipo_documento' => 'BANCO', 'numero_documento' => 'TR-99887766554']);
 
-    expect($cf3j_ingreso->numero_cheque)->toBe('REC-0015')
-        ->and($cf3j_ingreso->medio_pago)->toBeNull()
-        ->and(Comprobante::etiquetaDocumento('INGRESO'))->toBe('N° de documento');
+    expect($cf3j_recibo->numero_documento)->toBe('REC-0015')
+        ->and($cf3j_recibo->tipo_documento)->toBe('RECIBO')
+        ->and($cf3j_banco->tipo_documento)->toBe('BANCO')
+        ->and(Comprobante::etiquetaDocumento('RECIBO'))->toBe('N° de recibo')
+        ->and(Comprobante::etiquetaDocumento('BANCO'))->toBe('N° de banco')
+        ->and(Comprobante::etiquetaDocumento('CHEQUE'))->toBe('N° de cheque');
 
-    foreach (['REC 15/2', '-15', str_repeat('9', 21), 'Ñ15'] as $cf3j_documento) {
+    foreach (['REC 15/2', '-15', str_repeat('9', 16), 'Ñ15'] as $cf3j_documento) {
         $this->actingAs($this->admin)
-            ->post(route('comprobantes.store'), datosComprobante($this, ['numero_cheque' => $cf3j_documento]))
-            ->assertSessionHasErrors('numero_cheque');
+            ->post(route('comprobantes.store'), datosComprobante($this, ['tipo_documento' => 'BANCO', 'numero_documento' => $cf3j_documento]))
+            ->assertSessionHasErrors('numero_documento');
     }
+
+    $this->actingAs($this->admin)->get(route('comprobantes.show', $cf3j_banco))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.etiqueta_documento', 'N° de banco'));
+
+    $this->actingAs($this->admin)->get(route('comprobantes.pdf', $cf3j_banco))->assertOk();
 });
 
-test('el egreso indica si el número es de un cheque o de una transferencia', function () {
-    $cf3j_egreso = ['tipo_comprobante' => 'EGRESO'];
-
-    // Con número, el medio de pago es obligatorio y de la lista
+test('con número, el tipo de documento es obligatorio y de la lista', function () {
     $this->actingAs($this->admin)
-        ->post(route('comprobantes.store'), datosComprobante($this, [...$cf3j_egreso, 'numero_cheque' => '123']))
-        ->assertSessionHasErrors('medio_pago');
+        ->post(route('comprobantes.store'), datosComprobante($this, ['tipo_documento' => '', 'numero_documento' => '123']))
+        ->assertSessionHasErrors('tipo_documento');
     $this->actingAs($this->admin)
-        ->post(route('comprobantes.store'), datosComprobante($this, [...$cf3j_egreso, 'numero_cheque' => '123', 'medio_pago' => 'EFECTIVO']))
-        ->assertSessionHasErrors('medio_pago');
+        ->post(route('comprobantes.store'), datosComprobante($this, ['tipo_documento' => 'TRANSFERENCIA', 'numero_documento' => '123']))
+        ->assertSessionHasErrors('tipo_documento');
 
-    $cf3j_transferencia = registrarComprobante($this, [...$cf3j_egreso, 'numero_cheque' => 'TR-998877665544', 'medio_pago' => 'TRANSFERENCIA']);
-    $cf3j_cheque = registrarComprobante($this, [...$cf3j_egreso, 'numero_cheque' => '4567', 'medio_pago' => 'CHEQUE']);
-    $cf3j_sinNumero = registrarComprobante($this, [...$cf3j_egreso, 'numero_cheque' => '', 'medio_pago' => 'CHEQUE']);
-
-    expect($cf3j_transferencia->medio_pago)->toBe('TRANSFERENCIA')
-        ->and($cf3j_cheque->medio_pago)->toBe('CHEQUE')
-        ->and($cf3j_sinNumero->medio_pago)->toBeNull()
-        ->and(Comprobante::etiquetaDocumento('EGRESO', 'TRANSFERENCIA'))->toBe('N° de transferencia')
-        ->and(Comprobante::etiquetaDocumento('EGRESO', 'CHEQUE'))->toBe('N° de cheque')
-        ->and(Comprobante::etiquetaDocumento('TRASPASO'))->toBe('N° de cheque');
-
-    $this->actingAs($this->admin)->get(route('comprobantes.show', $cf3j_transferencia))
-        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('comprobante.etiqueta_documento', 'N° de transferencia'));
-
-    $this->actingAs($this->admin)->get(route('comprobantes.pdf', $cf3j_transferencia))->assertOk();
+    expect(Comprobante::count())->toBe(0);
 });
 
 test('la glosa general es obligatoria y las glosas escritas tienen al menos 15 caracteres', function () {
@@ -597,17 +594,6 @@ test('el formulario ofrece solo cuentas de movimiento activas con su ruta, y ent
 
     $this->actingAs($this->admin)->get(route('comprobantes.create'))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('siguientesCorrelativos.INGRESO.3', 41)->where('siguientesCorrelativos.INGRESO.7', 1));
-});
-
-test('la migración asigna el mes de su fecha a los comprobantes ya registrados', function () {
-    $cf3j_comprobante = registrarComprobante($this, ['fecha' => '2026-04-09']);
-    $cf3j_comprobante->update(['mes' => 1]);
-
-    $cf3j_migracion = require database_path('migrations/2026_12_18_100000_numeracion_mensual_comprobantes.php');
-    $cf3j_migracion->down();
-    $cf3j_migracion->up();
-
-    expect($cf3j_comprobante->refresh()->mes)->toBe(4);
 });
 
 // Sube un escaneado al comprobante como administrador y devuelve su ruta

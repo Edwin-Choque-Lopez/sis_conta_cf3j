@@ -19,7 +19,7 @@ const cf3j_props = defineProps({
     maxDocumento: { type: Number, required: true },
     maxCorrelativo: { type: Number, required: true },
     codigosTipo: { type: Object, required: true },
-    mediosPago: { type: Object, required: true },
+    tiposDocumento: { type: Object, required: true },
 });
 
 const cf3j_formulario = ref(null);
@@ -29,8 +29,8 @@ const cf3j_form = useForm({
     fecha: cf3j_props.comprobante.fecha,
     numero_correlativo: cf3j_props.comprobante.numero_correlativo,
     moneda: cf3j_props.comprobante.moneda,
-    medio_pago: cf3j_props.comprobante.medio_pago ?? '',
-    numero_cheque: cf3j_props.comprobante.numero_cheque ?? '',
+    tipo_documento: cf3j_props.comprobante.tipo_documento ?? 'CHEQUE',
+    numero_documento: cf3j_props.comprobante.numero_documento ?? '',
     glosa_general: cf3j_props.comprobante.glosa_general,
     detalles: cf3j_props.comprobante.detalles.map((cf3j_linea, cf3j_indice) => ({ clave: cf3j_indice + 1, ...cf3j_linea })),
 });
@@ -68,7 +68,7 @@ const guardar = () => cf3j_form.transform(({ tipo_comprobante: cf3j_tipo, ...cf3
                 :max-cheque="maxCheque"
                 :max-documento="maxDocumento"
                 :codigos-tipo="codigosTipo"
-                :medios-pago="mediosPago"
+                :tipos-documento="tiposDocumento"
                 :mes-fijo="comprobante.mes"
                 :destinatario-fijo="comprobante.destinatario"
             />

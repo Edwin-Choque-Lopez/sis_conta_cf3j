@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
             RolesPermisosSeeder::class,
             UsuariosSeeder::class,
             PlanCuentasSeeder::class,
+            PersonalEntidadesSeeder::class,
         ]);
     }
 }

@@ -38,13 +38,8 @@ export const formatearNumero = (codigo, mes, correlativo) =>
 // Mes (1-12) de una fecha "AAAA-MM-DD"; null si está vacía
 export const mesDeFecha = (fecha) => (/^\d{4}-\d{2}-\d{2}$/.test(fecha ?? '') ? Number(fecha.slice(5, 7)) : null);
 
-// Nombre del número que acompaña al comprobante (igual que Comprobante::etiquetaDocumento)
-export const etiquetaDocumento = (tipo, medioPago) => {
-    if (tipo === 'INGRESO') {
-        return 'N° de documento';
-    }
-    return tipo === 'EGRESO' && medioPago === 'TRANSFERENCIA' ? 'N° de transferencia' : 'N° de cheque';
-};
+// Nombre del número de respaldo según su tipo (igual que Comprobante::etiquetaDocumento)
+export const etiquetaDocumento = (tiposDocumento, tipoDocumento) => `N° de ${(tiposDocumento[tipoDocumento] ?? 'documento').toLowerCase()}`;
 
-// Los cheques llevan solo dígitos; los recibos y las transferencias, también letras y guiones
-export const esNumeroCheque = (tipo, medioPago) => etiquetaDocumento(tipo, medioPago) === 'N° de cheque';
+// C.I. o NIT delante del número de una entidad
+export const documentoEntidad = (entidad) => `${entidad.tipo_documento === 'NIT' ? 'NIT' : 'C.I.'} ${entidad.nit_ci}`;

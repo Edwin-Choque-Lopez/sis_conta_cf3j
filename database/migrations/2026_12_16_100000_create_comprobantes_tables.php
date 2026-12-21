@@ -14,21 +14,24 @@ return new class extends Migration
             $cf3j_tabla->id();
             $cf3j_tabla->string('tipo_comprobante', 20)->comment('INGRESO, EGRESO o TRASPASO');
             $cf3j_tabla->date('fecha')->index()->comment('Fecha contable: del día 1 de su mes hasta hoy');
-            $cf3j_tabla->unsignedSmallInteger('gestion')->comment('Año de la fecha; la numeración se reinicia cada gestión');
-            $cf3j_tabla->unsignedInteger('numero_correlativo')->comment('Correlativo por tipo y gestión (se muestra con 8 dígitos)');
+            $cf3j_tabla->unsignedSmallInteger('gestion')->comment('Año de la fecha');
+            $cf3j_tabla->unsignedTinyInteger('mes')->comment('Mes de la fecha; la numeración se reinicia cada mes');
+            $cf3j_tabla->unsignedInteger('numero_correlativo')->comment('Correlativo por tipo y mes (Nro. Doc. [tipo]-[mes][4 dígitos])');
             $cf3j_tabla->foreignId('entidad_id')->nullable()->constrained('entidades')->restrictOnDelete()->comment('Destinatario entidad (o personal_id)');
             $cf3j_tabla->foreignId('personal_id')->nullable()->constrained('personal')->restrictOnDelete()->comment('Destinatario personal (o entidad_id)');
             $cf3j_tabla->foreignId('usuario_id')->constrained('usuarios')->restrictOnDelete()->comment('Usuario que lo registró');
             $cf3j_tabla->string('moneda', 3)->default('BOB')->comment('BOB o USD');
             $cf3j_tabla->decimal('tipo_cambio', 10, 4)->nullable()->comment('Pendiente: se obtendrá de una API');
             $cf3j_tabla->string('glosa_general', 250);
-            $cf3j_tabla->string('numero_cheque', 50)->nullable();
+            $cf3j_tabla->string('tipo_documento', 15)->nullable()->comment('Documento de respaldo: CHEQUE, RECIBO o BANCO');
+            $cf3j_tabla->string('numero_documento', 50)->nullable();
             $cf3j_tabla->string('estado', 10)->default('VIGENTE')->comment('VIGENTE o ANULADO (no se borran)');
             $cf3j_tabla->string('motivo_anulacion', 250)->nullable();
             $cf3j_tabla->foreignId('anulado_por')->nullable()->constrained('usuarios')->restrictOnDelete();
             $cf3j_tabla->timestamp('anulado_en')->nullable();
 
-            $cf3j_tabla->unique(['tipo_comprobante', 'gestion', 'numero_correlativo']);
+            // Nombre corto: el automático pasa los 64 caracteres que admite MariaDB
+            $cf3j_tabla->unique(['tipo_comprobante', 'gestion', 'mes', 'numero_correlativo'], 'comprobantes_numero_mensual_unique');
             $cf3j_tabla->index(['gestion', 'estado']);
         });
 

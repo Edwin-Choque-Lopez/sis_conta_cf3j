@@ -105,9 +105,9 @@ onMounted(() => {
                             <dt class="text-sm text-base-content/60">Moneda / tipo de cambio</dt>
                             <dd>{{ monedas[comprobante.moneda] }} ({{ comprobante.moneda }}) · {{ comprobante.tipo_cambio ?? 'sin tipo de cambio' }}</dd>
                         </div>
-                        <div v-if="comprobante.numero_cheque">
+                        <div v-if="comprobante.numero_documento">
                             <dt class="text-sm text-base-content/60">{{ comprobante.etiqueta_documento }}</dt>
-                            <dd class="font-mono">{{ comprobante.numero_cheque }}</dd>
+                            <dd class="font-mono">{{ comprobante.numero_documento }}</dd>
                         </div>
                         <div>
                             <dt class="text-sm text-base-content/60">{{ comprobante.destinatario.tipo === 'personal' ? 'Personal' : 'Entidad' }}</dt>

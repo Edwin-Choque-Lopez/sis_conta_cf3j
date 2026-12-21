@@ -5,7 +5,7 @@ import { Building2, Lock, Pencil, RefreshCw, Trash2, User } from 'lucide-vue-nex
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 import CampoAutocompletar from '@/components/ui/CampoAutocompletar.vue';
 import LineaCaptura from '@/components/comprobantes/LineaCaptura.vue';
-import { DIGITOS_NUMERO, ESTILOS_TIPO, esNumeroCheque, etiquetaDocumento, mesDeFecha } from '@/components/comprobantes/tiposComprobante';
+import { DIGITOS_NUMERO, ESTILOS_TIPO, documentoEntidad, etiquetaDocumento, mesDeFecha } from '@/components/comprobantes/tiposComprobante';
 import { aCentavos, mostrarMonto } from '@/utils/montos';
 
 const cf3j_props = defineProps({
@@ -17,10 +17,10 @@ const cf3j_props = defineProps({
     cuentas: { type: Array, required: true },
     minGlosa: { type: Number, default: 15 },
     maxGlosa: { type: Number, default: 250 },
-    maxCheque: { type: Number, default: 7 },
-    maxDocumento: { type: Number, default: 20 },
+    maxCheque: { type: Number, default: 8 },
+    maxDocumento: { type: Number, default: 15 },
     codigosTipo: { type: Object, required: true },
-    mediosPago: { type: Object, required: true },
+    tiposDocumento: { type: Object, required: true },
     entidades: { type: Array, default: () => [] },
     personal: { type: Array, default: () => [] },
     // Solo al registrar: siguiente correlativo de cada tipo por mes ({ INGRESO: { 7: 3 } })
@@ -46,19 +46,18 @@ const limpiarCorrelativo = () => {
     cf3j_props.form.numero_correlativo = String(cf3j_props.form.numero_correlativo ?? '').replace(/\D/g, '').slice(0, DIGITOS_NUMERO);
 };
 
-// Número de cheque (solo dígitos), de recibo o de transferencia (letras, números y guiones) según el tipo y el medio de pago
-const cf3j_esEgreso = computed(() => cf3j_props.form.tipo_comprobante === 'EGRESO');
-const cf3j_etiquetaDocumento = computed(() => etiquetaDocumento(cf3j_props.form.tipo_comprobante, cf3j_props.form.medio_pago));
-const cf3j_esCheque = computed(() => esNumeroCheque(cf3j_props.form.tipo_comprobante, cf3j_props.form.medio_pago));
+// Documento de respaldo (igual en los tres tipos): cheque solo dígitos; recibo o banco, letras, números y guiones
+const cf3j_etiquetaDocumento = computed(() => etiquetaDocumento(cf3j_props.tiposDocumento, cf3j_props.form.tipo_documento));
+const cf3j_esCheque = computed(() => cf3j_props.form.tipo_documento === 'CHEQUE');
 const cf3j_maxNumeroDocumento = computed(() => (cf3j_esCheque.value ? cf3j_props.maxCheque : cf3j_props.maxDocumento));
 const limpiarDocumento = () => {
-    const cf3j_valor = String(cf3j_props.form.numero_cheque ?? '').toUpperCase();
-    cf3j_props.form.numero_cheque = (cf3j_esCheque.value ? cf3j_valor.replace(/\D/g, '') : cf3j_valor.replace(/[^A-Z0-9-]/g, '')).slice(0, cf3j_maxNumeroDocumento.value);
+    const cf3j_valor = String(cf3j_props.form.numero_documento ?? '').toUpperCase();
+    cf3j_props.form.numero_documento = (cf3j_esCheque.value ? cf3j_valor.replace(/\D/g, '') : cf3j_valor.replace(/[^A-Z0-9-]/g, '')).slice(0, cf3j_maxNumeroDocumento.value);
 };
 
-// Un egreso siempre indica su medio de pago (cheque por defecto); lo escrito se ajusta al tipo elegido
-if (cf3j_esEgreso.value && !cf3j_props.form.medio_pago) {
-    cf3j_props.form.medio_pago = 'CHEQUE';
+// Siempre hay un tipo de documento elegido (cheque por defecto); lo escrito se ajusta a él
+if (!cf3j_props.form.tipo_documento) {
+    cf3j_props.form.tipo_documento = 'CHEQUE';
 }
 limpiarDocumento();
 
@@ -185,28 +184,27 @@ defineExpose({
 
                     <CampoFormulario
                         :etiqueta="cf3j_etiquetaDocumento"
-                        :error="form.errors.numero_cheque || form.errors.medio_pago"
+                        :error="form.errors.numero_documento || form.errors.tipo_documento"
                         :ayuda="cf3j_esCheque ? `Solo números, hasta ${maxCheque} dígitos` : `Letras, números y guiones, hasta ${maxDocumento}`"
                         opcional
                     >
-                        <div :class="{ join: cf3j_esEgreso }" class="w-full">
-                            <!-- Egreso: se paga con cheque o con transferencia -->
+                        <div class="join w-full">
+                            <!-- Cheque, recibo o banco, en los tres tipos de comprobante -->
                             <select
-                                v-if="cf3j_esEgreso"
-                                v-model="form.medio_pago"
+                                v-model="form.tipo_documento"
                                 class="select join-item w-auto"
-                                :class="{ 'select-error': form.errors.medio_pago }"
-                                aria-label="Medio de pago"
+                                :class="{ 'select-error': form.errors.tipo_documento }"
+                                aria-label="Tipo de documento"
                                 @change="limpiarDocumento"
                             >
-                                <option v-for="(cf3j_etiqueta, cf3j_valor) in mediosPago" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
+                                <option v-for="(cf3j_etiqueta, cf3j_valor) in tiposDocumento" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
                             </select>
                             <input
-                                v-model="form.numero_cheque"
+                                v-model="form.numero_documento"
                                 type="text"
                                 :inputmode="cf3j_esCheque ? 'numeric' : 'text'"
-                                class="input w-full font-mono"
-                                :class="{ 'input-error': form.errors.numero_cheque, 'join-item': cf3j_esEgreso }"
+                                class="input join-item w-full font-mono"
+                                :class="{ 'input-error': form.errors.numero_documento }"
                                 :maxlength="cf3j_maxNumeroDocumento"
                                 :aria-label="cf3j_etiquetaDocumento"
                                 @input="limpiarDocumento"
@@ -240,7 +238,7 @@ defineExpose({
                 <div v-if="cf3j_esEdicion" class="flex items-center gap-3 rounded-box bg-base-200 p-3">
                     <Lock class="size-4 opacity-60" />
                     <div>
-                        <p class="font-medium">{{ destinatarioFijo.nombre }} <span class="font-mono text-sm opacity-70">({{ destinatarioFijo.documento }})</span></p>
+                        <p class="font-medium">{{ destinatarioFijo.nombre }} <span class="font-mono text-sm opacity-70">({{ destinatarioFijo.tipo_documento }} {{ destinatarioFijo.documento }})</span></p>
                         <p class="text-sm text-base-content/60">{{ destinatarioFijo.detalle }} · no se puede cambiar</p>
                     </div>
                 </div>
@@ -260,7 +258,7 @@ defineExpose({
                             v-model="form.entidad_id"
                             :opciones="entidades"
                             :buscar-en="(cf3j_entidad) => `${cf3j_entidad.nit_ci} ${cf3j_entidad.razon_social}`"
-                            :mostrar="(cf3j_entidad) => `${cf3j_entidad.razon_social} (${cf3j_entidad.nit_ci})`"
+                            :mostrar="(cf3j_entidad) => `${cf3j_entidad.razon_social} (${documentoEntidad(cf3j_entidad)})`"
                             :error="!!form.errors.entidad_id"
                             placeholder="NIT/CI o nombre de la entidad"
                         />
@@ -271,7 +269,7 @@ defineExpose({
                             v-model="form.personal_id"
                             :opciones="personal"
                             :buscar-en="(cf3j_personal) => `${cf3j_personal.ci} ${cf3j_personal.nombre} ${cf3j_personal.cargo ?? ''}`"
-                            :mostrar="(cf3j_personal) => `${cf3j_personal.nombre} (${cf3j_personal.ci})`"
+                            :mostrar="(cf3j_personal) => `${cf3j_personal.nombre} (C.I. ${cf3j_personal.ci})`"
                             :error="!!form.errors.personal_id"
                             placeholder="CI o nombre del personal"
                         />
