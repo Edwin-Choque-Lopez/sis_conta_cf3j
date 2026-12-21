@@ -24,6 +24,7 @@ const cf3j_filtros = reactive({
     buscar: cf3j_props.filtros.buscar ?? '',
     tipo_entidad: cf3j_props.filtros.tipo_entidad ?? '',
     estado: cf3j_props.filtros.estado ?? '',
+    por_pagina: cf3j_props.filtros.por_pagina ?? '',
 });
 
 // Envía solo los filtros con valor
@@ -79,6 +80,7 @@ const cambiarEstado = async (cf3j_entidad) => {
                     <table class="table table-zebra">
                         <thead>
                             <tr>
+                                <th class="w-12">N°</th>
                                 <th>NIT / CI</th>
                                 <th>Razón social / nombre</th>
                                 <th>Tipo</th>
@@ -87,7 +89,8 @@ const cambiarEstado = async (cf3j_entidad) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="cf3j_entidad in entidades.data" :key="cf3j_entidad.id" :class="{ 'opacity-60': !cf3j_entidad.estado }">
+                            <tr v-for="(cf3j_entidad, cf3j_indice) in entidades.data" :key="cf3j_entidad.id" :class="{ 'opacity-60': !cf3j_entidad.estado }">
+                                <td class="text-base-content/60">{{ entidades.from + cf3j_indice }}</td>
                                 <td class="font-mono whitespace-nowrap">
                                     <span class="badge badge-ghost badge-sm me-1">{{ tiposDocumento[cf3j_entidad.tipo_documento] }}</span>{{ cf3j_entidad.nit_ci }}
                                 </td>
@@ -131,7 +134,7 @@ const cambiarEstado = async (cf3j_entidad) => {
                                 </td>
                             </tr>
                             <tr v-if="entidades.data.length === 0">
-                                <td colspan="5" class="text-center text-base-content/60 py-8">No se encontraron entidades.</td>
+                                <td colspan="6" class="text-center text-base-content/60 py-8">No se encontraron entidades.</td>
                             </tr>
                         </tbody>
                     </table>

@@ -3,10 +3,12 @@
 import { Link, router } from '@inertiajs/vue3';
 import { Lock, Pencil, ShieldPlus, Trash2 } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
+import Paginacion from '@/components/ui/Paginacion.vue';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 
 defineProps({
-    roles: { type: Array, required: true },
+    roles: { type: Object, required: true }, // paginate() de Laravel
+    filtros: { type: Object, default: () => ({}) },
     totalPermisos: { type: Number, required: true },
 });
 
@@ -40,6 +42,7 @@ const eliminar = async (cf3j_rol) => {
                     <table class="table table-zebra">
                         <thead>
                             <tr>
+                                <th class="w-12">N°</th>
                                 <th>Rol</th>
                                 <th>Permisos</th>
                                 <th class="text-center">Usuarios</th>
@@ -47,7 +50,8 @@ const eliminar = async (cf3j_rol) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="cf3j_rol in roles" :key="cf3j_rol.id">
+                            <tr v-for="(cf3j_rol, cf3j_indice) in roles.data" :key="cf3j_rol.id">
+                                <td class="text-base-content/60">{{ roles.from + cf3j_indice }}</td>
                                 <td class="font-medium">
                                     <span class="flex items-center gap-2">
                                         <Lock v-if="cf3j_rol.protegido" class="size-4 text-base-content/50" title="Rol protegido" />
@@ -88,6 +92,8 @@ const eliminar = async (cf3j_rol) => {
                         </tbody>
                     </table>
                 </div>
+
+                <Paginacion :datos="roles" />
             </div>
         </div>
     </AppLayout>

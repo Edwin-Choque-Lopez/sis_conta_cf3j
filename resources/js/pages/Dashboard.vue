@@ -42,6 +42,7 @@ const cf3j_subiendo = ref(null);
                         <table class="table table-sm">
                             <thead>
                                 <tr>
+                                    <th class="w-12">N°</th>
                                     <th>Tipo</th>
                                     <th>Nro. Doc.</th>
                                     <th>Fecha</th>
@@ -52,7 +53,8 @@ const cf3j_subiendo = ref(null);
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="cf3j_comprobante in sinEscaneado.data" :key="cf3j_comprobante.id">
+                                <tr v-for="(cf3j_comprobante, cf3j_indice) in sinEscaneado.data" :key="cf3j_comprobante.id">
+                                    <td class="text-base-content/60">{{ sinEscaneado.from + cf3j_indice }}</td>
                                     <td>
                                         <span class="badge badge-sm badge-soft whitespace-nowrap" :class="ESTILOS_TIPO[cf3j_comprobante.tipo_comprobante]?.badge">
                                             {{ cf3j_comprobante.tipo_comprobante }}
@@ -79,7 +81,7 @@ const cf3j_subiendo = ref(null);
                             </tbody>
                         </table>
                     </div>
-                    <Paginacion :datos="sinEscaneado" />
+                    <Paginacion :datos="sinEscaneado" nombre-pagina="pagina" />
                 </template>
             </div>
         </div>

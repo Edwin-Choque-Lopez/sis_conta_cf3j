@@ -246,13 +246,13 @@ test('el Dashboard lista solo los vigentes de la gestión sin escaneado, los má
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('sinEscaneado.total', 1));
 });
 
-test('el Dashboard pagina de 10 en 10 y no muestra la tabla a quien no puede subir escaneados', function () {
-    foreach (range(1, 12) as $cf3j_vuelta) {
+test('el Dashboard pagina de 20 en 20 y no muestra la tabla a quien no puede subir escaneados', function () {
+    foreach (range(1, 22) as $cf3j_vuelta) {
         comprobanteEscaneado($this);
     }
 
     $this->actingAs($this->admin)->get(route('dashboard', ['pagina' => 2]))
-        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('sinEscaneado.total', 12)->has('sinEscaneado.data', 2));
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('sinEscaneado.total', 22)->has('sinEscaneado.data', 2));
 
     $cf3j_rol = Role::create(['name' => 'CONSULTA']);
     $cf3j_rol->syncPermissions(['comprobantes.ver']);

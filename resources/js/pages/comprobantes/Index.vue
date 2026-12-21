@@ -26,6 +26,7 @@ const cf3j_filtros = reactive({
     tipo: cf3j_props.filtros.tipo ?? '',
     estado: cf3j_props.filtros.estado ?? '',
     mes: cf3j_props.filtros.mes ?? '',
+    por_pagina: cf3j_props.filtros.por_pagina ?? '',
 });
 
 // Comprobante que se está anulando (null: modal cerrado)
@@ -81,6 +82,7 @@ const anular = (cf3j_comprobante) => {
                     <table class="table table-zebra">
                         <thead>
                             <tr>
+                                <th class="w-12">N°</th>
                                 <th>Tipo</th>
                                 <th>Nro. Doc.</th>
                                 <th>Fecha</th>
@@ -92,7 +94,8 @@ const anular = (cf3j_comprobante) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="cf3j_comprobante in comprobantes.data" :key="cf3j_comprobante.id" :class="{ 'opacity-60': cf3j_comprobante.estado === 'ANULADO' }">
+                            <tr v-for="(cf3j_comprobante, cf3j_indice) in comprobantes.data" :key="cf3j_comprobante.id" :class="{ 'opacity-60': cf3j_comprobante.estado === 'ANULADO' }">
+                                <td class="text-base-content/60">{{ comprobantes.from + cf3j_indice }}</td>
                                 <td>
                                     <span class="badge badge-soft badge-sm whitespace-nowrap" :class="ESTILOS_TIPO[cf3j_comprobante.tipo_comprobante]?.badge">
                                         {{ tipos[cf3j_comprobante.tipo_comprobante].replace('Comprobante de ', '') }}
@@ -171,7 +174,7 @@ const anular = (cf3j_comprobante) => {
                                 </td>
                             </tr>
                             <tr v-if="comprobantes.data.length === 0">
-                                <td colspan="8" class="text-center text-base-content/60 py-8">No hay comprobantes en la gestión {{ gestion }} con estos filtros.</td>
+                                <td colspan="9" class="text-center text-base-content/60 py-8">No hay comprobantes en la gestión {{ gestion }} con estos filtros.</td>
                             </tr>
                         </tbody>
                     </table>

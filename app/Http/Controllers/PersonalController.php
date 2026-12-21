@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\StorePersonalRequest;
 use App\Http\Requests\UpdatePersonalRequest;
 use App\Models\Personal;
@@ -16,6 +17,8 @@ use Inertia\Response;
 // Registro del personal del Campo Ferial (no se eliminan: se desactivan)
 class PersonalController extends Controller implements HasMiddleware
 {
+    use PaginaListados;
+
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
     {
@@ -46,7 +49,7 @@ class PersonalController extends Controller implements HasMiddleware
             ->when($cf3j_estado === 'inactivos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('apellidos')
             ->orderBy('nombres')
-            ->paginate(15)
+            ->paginate($this->porPagina($cf3j_peticion))
             ->withQueryString()
             ->through(fn (Personal $cf3j_personalFila) => [
                 ...$cf3j_personalFila->only('id', 'ci', 'nombres', 'apellidos', 'cargo', 'estado'),
@@ -59,7 +62,7 @@ class PersonalController extends Controller implements HasMiddleware
 
         return Inertia::render('personal/Index', [
             'personal' => $cf3j_listaPersonal,
-            'filtros' => ['buscar' => $cf3j_buscar, 'estado' => $cf3j_estado],
+            'filtros' => ['buscar' => $cf3j_buscar, 'estado' => $cf3j_estado, 'por_pagina' => $this->porPaginaElegido($cf3j_peticion)],
         ]);
     }
 

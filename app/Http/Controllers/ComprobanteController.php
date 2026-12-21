@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\ComprobantePdf;
+use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\AnularComprobanteRequest;
 use App\Http\Requests\StoreComprobanteRequest;
 use App\Http\Requests\UpdateComprobanteRequest;
@@ -30,6 +31,8 @@ use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 // Comprobantes contables de la gestión en curso: registrar, editar, anular e imprimir (numeración por tipo y mes)
 class ComprobanteController extends Controller implements HasMiddleware
 {
+    use PaginaListados;
+
     // Mensaje para los comprobantes de otro año
     public const ERROR_OTRA_GESTION = 'El comprobante pertenece a otra gestión: solo se consultan los de la gestión en curso.';
 
@@ -53,6 +56,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             'tipo' => $cf3j_peticion->string('tipo')->value(),
             'estado' => $cf3j_peticion->string('estado')->value(),
             'mes' => $cf3j_peticion->string('mes')->value(),
+            'por_pagina' => $this->porPaginaElegido($cf3j_peticion),
         ];
 
         $cf3j_comprobantes = Comprobante::query()
@@ -73,9 +77,12 @@ class ComprobanteController extends Controller implements HasMiddleware
             ->when(array_key_exists($cf3j_filtros['tipo'], Comprobante::TIPOS), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_comprobante', $cf3j_filtros['tipo']))
             ->when(in_array($cf3j_filtros['estado'], [Comprobante::ESTADO_VIGENTE, Comprobante::ESTADO_ANULADO], true), fn ($cf3j_consulta) => $cf3j_consulta->where('estado', $cf3j_filtros['estado']))
             ->when(array_key_exists((int) $cf3j_filtros['mes'], Comprobante::MESES), fn ($cf3j_consulta) => $cf3j_consulta->where('mes', (int) $cf3j_filtros['mes']))
+            // Del más reciente al más antiguo; en la misma fecha, por número (tipo, mes y correlativo)
             ->orderByDesc('fecha')
+            ->orderBy('tipo_comprobante')
+            ->orderByDesc('numero_correlativo')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate($this->porPagina($cf3j_peticion))
             ->withQueryString()
             ->through(fn (Comprobante $cf3j_comprobante) => [
                 'id' => $cf3j_comprobante->id,

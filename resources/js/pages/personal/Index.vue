@@ -21,7 +21,7 @@ const { confirmar } = useConfirmacion();
 const cf3j_filtros = reactive({ buscar: cf3j_props.filtros.buscar ?? '', estado: cf3j_props.filtros.estado ?? '' });
 
 const filtrar = () => {
-    router.get(route('personal.index'), { buscar: cf3j_filtros.buscar || undefined, estado: cf3j_filtros.estado || undefined }, {
+    router.get(route('personal.index'), { buscar: cf3j_filtros.buscar || undefined, estado: cf3j_filtros.estado || undefined, por_pagina: cf3j_props.filtros.por_pagina || undefined }, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -70,6 +70,7 @@ const cambiarEstado = async (cf3j_personal) => {
                     <table class="table table-zebra">
                         <thead>
                             <tr>
+                                <th class="w-12">N°</th>
                                 <th>CI</th>
                                 <th>Apellidos y nombres</th>
                                 <th>Cargo</th>
@@ -79,7 +80,8 @@ const cambiarEstado = async (cf3j_personal) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="cf3j_personal in personal.data" :key="cf3j_personal.id" :class="{ 'opacity-60': !cf3j_personal.estado }">
+                            <tr v-for="(cf3j_personal, cf3j_indice) in personal.data" :key="cf3j_personal.id" :class="{ 'opacity-60': !cf3j_personal.estado }">
+                                <td class="text-base-content/60">{{ personal.from + cf3j_indice }}</td>
                                 <td class="font-mono">{{ cf3j_personal.ci }}</td>
                                 <td>
                                     <Link :href="route('personal.show', cf3j_personal.id)" class="font-medium link link-hover">
@@ -134,7 +136,7 @@ const cambiarEstado = async (cf3j_personal) => {
                                 </td>
                             </tr>
                             <tr v-if="personal.data.length === 0">
-                                <td colspan="6" class="text-center text-base-content/60 py-8">No se encontró personal.</td>
+                                <td colspan="7" class="text-center text-base-content/60 py-8">No se encontró personal.</td>
                             </tr>
                         </tbody>
                     </table>

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\StoreRolRequest;
 use App\Http\Requests\UpdateRolRequest;
 use App\Models\Usuario;
 use App\Support\EtiquetasPermisos;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +20,8 @@ use Spatie\Permission\Models\Role;
 // Roles y sus permisos (Spatie); solo los administra el SUPER ADMINISTRADOR y su propio rol está protegido
 class RolController extends Controller implements HasMiddleware
 {
+    use PaginaListados;
+
     // Solo el SUPER ADMINISTRADOR administra los roles: no hay permisos roles.* que se puedan otorgar
     public static function middleware(): array
     {
@@ -27,13 +31,14 @@ class RolController extends Controller implements HasMiddleware
     }
 
     // Listado con la cantidad de permisos y de usuarios de cada rol
-    public function index(): Response
+    public function index(Request $cf3j_peticion): Response
     {
         $cf3j_roles = Role::query()
             ->withCount(['permissions', 'users'])
             ->orderBy('name')
-            ->get()
-            ->map(fn (Role $cf3j_rolListado) => [
+            ->paginate($this->porPagina($cf3j_peticion))
+            ->withQueryString()
+            ->through(fn (Role $cf3j_rolListado) => [
                 'id' => $cf3j_rolListado->id,
                 'nombre' => $cf3j_rolListado->name,
                 'permisos' => $cf3j_rolListado->name === Usuario::ROL_SUPER_ADMINISTRADOR ? Permission::count() : $cf3j_rolListado->permissions_count,
@@ -44,6 +49,7 @@ class RolController extends Controller implements HasMiddleware
         return Inertia::render('roles/Index', [
             'roles' => $cf3j_roles,
             'totalPermisos' => Permission::count(),
+            'filtros' => ['por_pagina' => $this->porPaginaElegido($cf3j_peticion)],
         ]);
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\StoreEntidadRequest;
 use App\Http\Requests\UpdateEntidadRequest;
 use App\Models\DocumentoIdentidad;
@@ -16,6 +17,8 @@ use Inertia\Response;
 // Registro de entidades (personas o empresas); no se eliminan, se desactivan y siguen en la lista
 class EntidadController extends Controller implements HasMiddleware
 {
+    use PaginaListados;
+
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
     {
@@ -34,6 +37,7 @@ class EntidadController extends Controller implements HasMiddleware
             'buscar' => $cf3j_peticion->string('buscar')->trim()->value(),
             'tipo_entidad' => $cf3j_peticion->string('tipo_entidad')->value(),
             'estado' => $cf3j_peticion->string('estado')->value(),
+            'por_pagina' => $this->porPaginaElegido($cf3j_peticion),
         ];
 
         $cf3j_entidades = Entidad::query()
@@ -44,7 +48,7 @@ class EntidadController extends Controller implements HasMiddleware
             ->when($cf3j_filtros['estado'] === 'activas', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
             ->when($cf3j_filtros['estado'] === 'inactivas', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('razon_social')
-            ->paginate(15)
+            ->paginate($this->porPagina($cf3j_peticion))
             ->withQueryString();
 
         return Inertia::render('entidades/Index', [

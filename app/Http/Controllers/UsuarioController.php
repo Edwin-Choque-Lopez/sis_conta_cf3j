@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\RestablecerPasswordRequest;
 use App\Http\Requests\StoreUsuarioRequest;
 use App\Http\Requests\UpdateUsuarioRequest;
@@ -21,6 +22,8 @@ use Spatie\Permission\Models\Role;
 // Cuentas de acceso de los personal registrados (no se eliminan: se desactivan)
 class UsuarioController extends Controller implements HasMiddleware
 {
+    use PaginaListados;
+
     // Error al elegir un rol que da más permisos de los que tiene quien lo asigna
     private const ROL_NO_PERMITIDO = 'No puede asignar un rol con permisos que usted no tiene.';
 
@@ -54,7 +57,7 @@ class UsuarioController extends Controller implements HasMiddleware
             ->when($cf3j_estado === 'activos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
             ->when($cf3j_estado === 'inactivos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('email')
-            ->paginate(15)
+            ->paginate($this->porPagina($cf3j_peticion))
             ->withQueryString()
             ->through(fn (Usuario $cf3j_usuarioFila) => [
                 'id' => $cf3j_usuarioFila->id,
@@ -75,7 +78,7 @@ class UsuarioController extends Controller implements HasMiddleware
 
         return Inertia::render('usuarios/Index', [
             'usuarios' => $cf3j_usuarios,
-            'filtros' => ['buscar' => $cf3j_buscar, 'estado' => $cf3j_estado],
+            'filtros' => ['buscar' => $cf3j_buscar, 'estado' => $cf3j_estado, 'por_pagina' => $this->porPaginaElegido($cf3j_peticion)],
         ]);
     }
 

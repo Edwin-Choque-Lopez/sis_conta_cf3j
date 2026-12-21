@@ -23,7 +23,7 @@ const cf3j_miId = computed(() => cf3j_pagina.props.auth.user?.id);
 const cf3j_filtros = reactive({ buscar: cf3j_props.filtros.buscar ?? '', estado: cf3j_props.filtros.estado ?? '' });
 
 const filtrar = () => {
-    router.get(route('usuarios.index'), { buscar: cf3j_filtros.buscar || undefined, estado: cf3j_filtros.estado || undefined }, {
+    router.get(route('usuarios.index'), { buscar: cf3j_filtros.buscar || undefined, estado: cf3j_filtros.estado || undefined, por_pagina: cf3j_props.filtros.por_pagina || undefined }, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -74,6 +74,7 @@ const cambiarEstado = async (cf3j_usuario) => {
                     <table class="table table-zebra">
                         <thead>
                             <tr>
+                                <th class="w-12">N°</th>
                                 <th>Personal</th>
                                 <th>Correo</th>
                                 <th>Rol</th>
@@ -82,7 +83,8 @@ const cambiarEstado = async (cf3j_usuario) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="cf3j_usuario in usuarios.data" :key="cf3j_usuario.id" :class="{ 'opacity-60': !cf3j_usuario.estado }">
+                            <tr v-for="(cf3j_usuario, cf3j_indice) in usuarios.data" :key="cf3j_usuario.id" :class="{ 'opacity-60': !cf3j_usuario.estado }">
+                                <td class="text-base-content/60">{{ usuarios.from + cf3j_indice }}</td>
                                 <td>
                                     <p>
                                         <Link :href="route('usuarios.show', cf3j_usuario.id)" class="font-medium link link-hover">{{ cf3j_usuario.personal.nombre }}</Link>
@@ -142,7 +144,7 @@ const cambiarEstado = async (cf3j_usuario) => {
                                 </td>
                             </tr>
                             <tr v-if="usuarios.data.length === 0">
-                                <td colspan="5" class="text-center text-base-content/60 py-8">No se encontraron usuarios.</td>
+                                <td colspan="6" class="text-center text-base-content/60 py-8">No se encontraron usuarios.</td>
                             </tr>
                         </tbody>
                     </table>

@@ -112,6 +112,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   pasa a una tabla de solo lectura debajo; «Editar» la vuelve a cargar en la línea fija y «Quitar» la elimina. Los totales
   están junto a la línea fija. Guardar se deshabilita si no cuadra o si queda una línea escrita sin agregar (`pendiente`).
 - No se eliminan: se **anulan** (`comprobantes.anular`) con motivo obligatorio de 15 a 250 caracteres; se guarda quién y cuándo.
+- El índice ordena del **más reciente al más antiguo** por `fecha` y, en la misma fecha, por tipo y correlativo descendente.
 - Solo se ve la **gestión en curso**: el índice filtra por `gestion = año actual` (y el mes por la columna `mes`) y la
   ficha, el PDF, la edición y la anulación de otros años redirigen con `ComprobanteController::ERROR_OTRA_GESTION`.
 - PDF (`App\Exports\ComprobantePdf`, vista `pdf/comprobante`): sigue el diseño de la empresa (`../Comprovante.md`): logo,
@@ -133,7 +134,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   `comprobantes.escaneado.historial`, permiso `comprobantes_escaneados.ver_historial`) y `Edit.vue` avisa con `tiene_escaneado`. Vale para vigentes y anulados de la gestión en curso; los de otra
   gestión redirigen con `ERROR_OTRA_GESTION`. En Vue, `ModalEscaneado` (Show, Index y Dashboard; `forceFormData`, barra
   de progreso). El índice envía `tiene_escaneado` y la ficha `escaneado` (`subido_por`). El Dashboard lista, para quien
-  tiene `comprobantes_escaneados.subir`, los **vigentes** de la gestión sin escaneado (más antiguos primero, `paginate(10)` con
+  tiene `comprobantes_escaneados.subir`, los **vigentes** de la gestión sin escaneado (más antiguos primero, 20/30/50 por página con
   `?pagina=`). Si el archivo supera `post_max_size` de PHP, `bootstrap/app.php` convierte el 413 en un regreso con aviso;
   `upload_max_filesize` y `post_max_size` deben ser de al menos 11M para aceptar los 10 MB.
 - En Vue, `SelectorCuenta` (con `CampoAutocompletar`, resaltado claro para que se lea la ruta) sugiere cuentas de
@@ -299,8 +300,11 @@ tests/Feature/                 Pruebas Pest (una por módulo)
 - **Desactivar en lugar de eliminar** (personal, usuarios, entidades, cuentas con historia): método
   `cambiarEstado`, ruta `PATCH /{modulo}/{param}/estado` con nombre `{modulo}.estado`, permiso
   `{modulo}.desactivar`, y en Vue confirmación con `useConfirmacion` y fila atenuada (`opacity-60`) con badge.
-- **Listados:** `paginate(15)->withQueryString()`, filtros devueltos en la prop `filtros`, y en Vue
-  `CampoBusqueda` + `Paginacion`. El plan de cuentas es la excepción: envía el árbol completo y filtra en Vue.
+- **Listados:** trait `Concerns\PaginaListados` y `paginate($this->porPagina($cf3j_peticion))->withQueryString()`: 20 por
+  defecto, 30 o 50 con `?por_pagina=` (`OPCIONES_POR_PAGINA`; otro valor vuelve a 20). Los filtros devueltos en la prop `filtros`
+  incluyen `por_pagina` (`porPaginaElegido()`) y cada Index lo reenvía al filtrar. En Vue, `CampoBusqueda` + `Paginacion` (con
+  el selector «Mostrar 20/30/50» y `nombre-pagina` si el `pageName` no es `page`) y una columna **N°** = `datos.from + índice`
+  (nunca el id). Así están comprobantes, entidades, personal, usuarios, roles y la tabla del Dashboard. El plan de cuentas es la excepción: envía el árbol completo y filtra en Vue.
 - **Validación:** siempre en Form Requests. `authorize()` devuelve `true` porque el permiso ya lo valida el middleware.
   Limpia los textos en `prepareForValidation()` con el trait `NormalizaTextos` y escribe los mensajes en español
   (`messages()` y `attributes()`).
@@ -328,7 +332,7 @@ tests/Feature/                 Pruebas Pest (una por módulo)
   `CampoFormulario` (fieldset + etiqueta + error + `ayuda`, que es una **prop**, no un slot), `CampoPassword`
   (contraseña con botón de ojo), `CampoBusqueda` (búsqueda con espera de 400 ms), `EncabezadoPagina`,
   `ModalConfirmacion` (vía `useConfirmacion().confirmar({...})`, **no** uses `window.confirm`; con `botones: [{ texto, valor, tipo }]` ofrece varias respuestas y devuelve el `valor` elegido), `MensajesFlash`,
-  `SelectorTema`, `Logo`, `EnConstruccion`, `Paginacion` (de un `paginate()` de Laravel), `BotonExportar`
+  `SelectorTema`, `Logo`, `EnConstruccion`, `Paginacion` (de un `paginate()` de Laravel, con selector 20/30/50), `BotonExportar`
   (descarga CSV/Excel/PDF desde una ruta `{formato}`) y `CampoAutocompletar` (texto con sugerencias que guarda el id;
   filtra sin tildes, flechas/Enter/Esc).
 - Montos de dinero en Vue: `@/utils/montos` (`aCentavos` con BigInt, `mostrarMonto`, `filtrarMonto`); nunca `parseFloat`.
