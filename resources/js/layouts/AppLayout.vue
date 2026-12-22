@@ -62,7 +62,7 @@ const alNavegar = () => {
 
         <div class="drawer-side z-40 is-drawer-close:overflow-visible">
             <label :for="ID_MENU" aria-label="Cerrar menú" class="drawer-overlay"></label>
-            <MenuLateral @navegar="alNavegar" />
+            <MenuLateral :plegado="!cf3j_menuAbierto" @navegar="alNavegar" @expandir="cf3j_menuAbierto = true" />
         </div>
     </div>
 

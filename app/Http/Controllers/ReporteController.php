@@ -28,17 +28,10 @@ class ReporteController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:reportes.libro_diario|reportes.libro_mayor', only: ['index']),
             new Middleware('permission:reportes.libro_diario', only: ['libroDiario', 'exportarLibroDiario']),
             new Middleware('permission:reportes.libro_mayor', only: ['libroMayor', 'exportarLibroMayor']),
             new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor']),
         ];
-    }
-
-    // Lista de reportes disponibles
-    public function index(): Response
-    {
-        return Inertia::render('reportes/Index');
     }
 
     // Libro Diario en pantalla, paginado por asientos; los totales son de todo el período

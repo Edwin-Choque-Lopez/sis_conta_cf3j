@@ -193,7 +193,6 @@ test('el permiso del Libro Mayor es independiente del Libro Diario', function ()
 
     $this->actingAs($cf3j_usuario)->get(route('reportes.libro_mayor'))->assertForbidden();
     $cf3j_rol->givePermissionTo('reportes.libro_mayor');
-    $this->get(route('reportes.index'))->assertOk();
     $this->get(route('reportes.libro_mayor'))->assertOk();
     $this->get(route('reportes.libro_diario'))->assertForbidden();
     $this->get(route('reportes.libro_mayor.exportar', 'pdf'))->assertForbidden();

@@ -1,9 +1,10 @@
 // Menú lateral del sistema. Para agregar un módulo, agrega un ítem a su grupo:
 //   { label: 'Texto', ruta: 'nombre.index', icono: IconoLucide, permiso: 'modulo.ver' }
-// Un ítem solo se muestra si su ruta existe (Ziggy), el usuario tiene el permiso (Spatie; con una lista, alguno de ellos) y, si lo indica, el rol (`rol`);
-// un grupo sin ítems visibles no se muestra. El backend valida siempre el permiso de cada ruta.
+// Un submenú lleva `hijos` en lugar de `ruta`: { label: 'Libros', icono: IconoLucide, hijos: [{ label, ruta, permiso }] }
+// Un ítem solo se muestra si su ruta existe (Ziggy), el usuario tiene el permiso (Spatie) y, si lo indica, el rol (`rol`);
+// un grupo o un submenú sin ítems visibles no se muestra. El backend valida siempre el permiso de cada ruta.
 import {
-    BookOpen, Building2, CalendarCheck, Coins, FileSpreadsheet, FileText, IdCard, LayoutDashboard, ShieldCheck, Users,
+    BookOpen, Building2, CalendarCheck, Coins, FileText, IdCard, LayoutDashboard, LibraryBig, ShieldCheck, Users,
 } from 'lucide-vue-next';
 import { ROL_SUPER_ADMINISTRADOR } from '@/composables/usePermission';
 
@@ -22,7 +23,19 @@ export const menu = [
             { label: 'Entidades', ruta: 'entidades.index', icono: Building2, permiso: 'entidades.ver' },
             { label: 'Cotizaciones', ruta: 'cotizaciones.index', icono: Coins, permiso: 'cotizaciones.ver' },
             { label: 'Gestiones', ruta: 'gestiones.index', icono: CalendarCheck, permiso: 'gestiones.ver' },
-            { label: 'Reportes', ruta: 'reportes.index', icono: FileSpreadsheet, permiso: ['reportes.libro_diario', 'reportes.libro_mayor'] },
+        ],
+    },
+    {
+        grupo: 'Reportes',
+        items: [
+            {
+                label: 'Libros',
+                icono: LibraryBig,
+                hijos: [
+                    { label: 'Libro Diario', ruta: 'reportes.libro_diario', permiso: 'reportes.libro_diario' },
+                    { label: 'Libro Mayor', ruta: 'reportes.libro_mayor', permiso: 'reportes.libro_mayor' },
+                ],
+            },
         ],
     },
     {

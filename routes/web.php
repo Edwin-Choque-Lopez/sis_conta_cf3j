@@ -73,7 +73,6 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->name('cotizaciones.obtener');
 
     // Reportes contables (solo lectura), con descarga en Excel y PDF
-    Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
     Route::get('/reportes/libro-diario', [ReporteController::class, 'libroDiario'])->name('reportes.libro_diario');
     Route::get('/reportes/libro-diario/exportar/{formato}', [ReporteController::class, 'exportarLibroDiario'])
         ->whereIn('formato', ['xlsx', 'pdf'])

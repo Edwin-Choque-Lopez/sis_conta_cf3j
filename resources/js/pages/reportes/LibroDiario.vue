@@ -2,7 +2,7 @@
 // Libro Diario (ReporteController@libroDiario): asientos del período con sus cuentas, totales y descarga en Excel y PDF
 import { computed, reactive, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, TriangleAlert } from 'lucide-vue-next';
+import { TriangleAlert } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import BotonExportar from '@/components/ui/BotonExportar.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
@@ -48,7 +48,6 @@ const cf3j_parametrosExportar = computed(() => parametros({ ...cf3j_props.filtro
 <template>
     <AppLayout titulo="Libro Diario" :subtitulo="`${descripcion} · En bolivianos`">
         <template #acciones>
-            <Link :href="route('reportes.index')" class="btn btn-ghost btn-sm"><ArrowLeft class="size-4" /> Reportes</Link>
             <BotonExportar v-if="can('reportes.exportar')" ruta="reportes.libro_diario.exportar" :parametros="cf3j_parametrosExportar" :formatos="['xlsx', 'pdf']" />
         </template>
 

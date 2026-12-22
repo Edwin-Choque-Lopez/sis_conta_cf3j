@@ -2,7 +2,7 @@
 // Libro Mayor (ReporteController@libroMayor): movimientos y saldo de una cuenta, o resumen de varias; descarga en Excel y PDF
 import { computed, reactive, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, TriangleAlert } from 'lucide-vue-next';
+import { TriangleAlert } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import BotonExportar from '@/components/ui/BotonExportar.vue';
 import CampoAutocompletar from '@/components/ui/CampoAutocompletar.vue';
@@ -61,7 +61,6 @@ const urlCuenta = (cf3j_id) => route('reportes.libro_mayor', parametros({ ...cf3
 <template>
     <AppLayout titulo="Libro Mayor" :subtitulo="`${descripcion} (Expresado en Bolivianos)`">
         <template #acciones>
-            <Link :href="route('reportes.index')" class="btn btn-ghost btn-sm"><ArrowLeft class="size-4" /> Reportes</Link>
             <BotonExportar v-if="can('reportes.exportar')" ruta="reportes.libro_mayor.exportar" :parametros="cf3j_parametrosExportar" :formatos="['xlsx', 'pdf']" />
         </template>
 

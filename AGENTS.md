@@ -23,7 +23,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
-| Reportes: Libro Diario y Libro Mayor (sin tabla propia) | Listos | `reportes.index`, `reportes.libro_diario`, `reportes.libro_mayor` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/exportar` |
+| Reportes: Libro Diario y Libro Mayor (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/exportar` |
 | Demás reportes, activos fijos, depreciación, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático) y `personas:repetidas` (lista los CI que
@@ -245,7 +245,9 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 
 ### Reglas de reportes
 - Solo leen comprobantes. La lógica está en `app/Reportes` (`Periodo`, `LibroDiario`, `LibroMayor`, trait `LeeAsientos`) y la usan la pantalla, el Excel y el PDF.
-  Se agregan de uno en uno, con aprobación del usuario; cada uno suma su tarjeta en `pages/reportes/Index.vue` y su permiso.
+  Se agregan de uno en uno, con aprobación del usuario; cada uno suma su permiso y su opción
+  en el grupo Reportes de `menu.js`: Libros, Balances (sumas y saldos, balance general), Estados financieros (resultados, evolución del patrimonio,
+  flujo de efectivo) y Análisis (notas, razones, gráficos). No hay página índice de reportes y los pendientes no se muestran.
 - **Período:** `?desde=&hasta=`, por defecto el mes actual; siempre dentro de una sola gestión visible (`Periodo::desdeFiltros()` corrige lo demás).
 - Los anulados nunca suman (el Diario los muestra si se piden) y los comprobantes en `USD` no se incluyen: `avisoDolares()` los nombra.
 - Los dos libros incluyen todas las clases de asiento, también `CIERRE`.
@@ -371,7 +373,7 @@ resources/views/app.blade.php  Plantilla raíz de Inertia (única vista Blade de
 resources/views/pdf/           Vistas Blade solo para generar PDF con DomPDF
 resources/css/app.css          Tailwind + daisyUI + temas "campoferial" (claro) y "campoferial-oscuro" (azul)
 resources/js/app.js            createInertiaApp + ZiggyVue
-resources/js/menu.js           Menú lateral (grupos e ítems con ruta, ícono y permiso)
+resources/js/menu.js           Menú lateral (grupos, ítems con ruta, ícono y permiso, y submenús con `hijos`)
 resources/js/pages/            Páginas (lo que renderiza Inertia::render) — solo páginas aquí
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)

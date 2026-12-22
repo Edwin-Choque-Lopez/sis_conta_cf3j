@@ -202,11 +202,10 @@ test('cada permiso habilita lo suyo', function () {
     $cf3j_rol = Role::create(['name' => 'CONSULTA']);
     $cf3j_usuario = Usuario::factory()->create()->assignRole($cf3j_rol);
 
-    $this->actingAs($cf3j_usuario)->get(route('reportes.index'))->assertForbidden();
+    $this->actingAs($cf3j_usuario)->get('/reportes')->assertNotFound(); // cada reporte se abre desde el menú
     $this->get(route('reportes.libro_diario'))->assertForbidden();
 
     $cf3j_rol->givePermissionTo('reportes.libro_diario');
-    $this->get(route('reportes.index'))->assertOk();
     $this->get(route('reportes.libro_diario'))->assertOk();
     $this->get(route('reportes.libro_diario.exportar', 'pdf'))->assertForbidden();
 });
