@@ -2,23 +2,23 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\FormatoReporte;
 use App\Models\Cuenta;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\Font;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 // Exporta el plan de cuentas (activas, desactivadas o todas) a CSV, Excel (xlsx) y PDF
 class PlanCuentasExportador
 {
+    use FormatoReporte;
+
     public const ALCANCE_ACTIVAS = 'activas';
 
     public const ALCANCE_INACTIVAS = 'inactivas';
@@ -37,9 +37,6 @@ class PlanCuentasExportador
 
     // Encabezados de las columnas (mismo orden que cada fila de filas())
     public const COLUMNAS = ['Cuenta', 'Nombre de la cuenta', 'Nivel', 'Mayor', 'Tipo'];
-
-    // Papel de todos los reportes del sistema (la orientación la elige cada reporte)
-    public const PAPEL = 'letter';
 
     // Orientación del plan de cuentas
     public const ORIENTACION = 'landscape';
@@ -134,23 +131,13 @@ class PlanCuentasExportador
         $cf3j_ultimaColumna = 'E';
 
         // Encabezado de la empresa
-        $cf3j_hoja->setCellValue('A1', config('empresa.nombre'));
-        $cf3j_hoja->setCellValue('A2', 'NIT: '.config('empresa.nit').'   ·   '.config('empresa.ciudad'));
-        $cf3j_hoja->setCellValue('A3', 'PLAN DE CUENTAS — '.mb_strtoupper(self::ALCANCES[$cf3j_alcance]).' — generado el '.now()->format('d/m/Y H:i'));
+        $this->encabezadoExcel($cf3j_hoja, 'PLAN DE CUENTAS — '.mb_strtoupper(self::ALCANCES[$cf3j_alcance]));
         if ($cf3j_alcance === self::ALCANCE_INACTIVAS) {
-            $cf3j_hoja->setCellValue('A4', self::NOTA_CONTEXTO);
-            $cf3j_hoja->getStyle('A4')->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
+            $this->notaExcel($cf3j_hoja, self::NOTA_CONTEXTO);
         }
-        $cf3j_hoja->getStyle('A1')->getFont()->setBold(true)->setSize(14);
-        $cf3j_hoja->getStyle('A3')->getFont()->setBold(true);
 
         // Fila de títulos de columna
-        $cf3j_hoja->fromArray(self::COLUMNAS, null, 'A5');
-        $cf3j_hoja->getStyle("A5:{$cf3j_ultimaColumna}5")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1D4ED8']],
-            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
-        ]);
+        $this->titulosExcel($cf3j_hoja, self::COLUMNAS, 5, $cf3j_ultimaColumna);
 
         // Datos: los textos se guardan como texto explícito (los códigos no pierden ceros y nada se vuelve fórmula)
         $cf3j_columnasTexto = ['A' => 'codigo', 'B' => 'nombre', 'D' => 'codigo_padre', 'E' => 'tipo'];
@@ -185,19 +172,9 @@ class PlanCuentasExportador
         $cf3j_hoja->setAutoFilter("A5:{$cf3j_ultimaColumna}{$cf3j_ultimaFila}");
         $cf3j_hoja->freezePane('A6');
 
-        // Impresión: carta horizontal, al ancho de la página y con los títulos en cada hoja
-        $cf3j_hoja->getPageSetup()
-            ->setPaperSize(PageSetup::PAPERSIZE_LETTER)
-            ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
-            ->setFitToWidth(1)
-            ->setFitToHeight(0)
-            ->setRowsToRepeatAtTopByStartAndEnd(5, 5);
+        $this->impresionExcel($cf3j_hoja, PageSetup::ORIENTATION_LANDSCAPE, 5);
 
-        return response()->streamDownload(
-            fn () => (new Xlsx($cf3j_libro))->save('php://output'),
-            $this->nombreArchivo('xlsx', $cf3j_alcance),
-            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-        );
+        return $this->descargarExcel($cf3j_libro, $this->nombreArchivo('xlsx', $cf3j_alcance));
     }
 
     // PDF horizontal tamaño carta con encabezado de la empresa y número de página
@@ -216,9 +193,7 @@ class PlanCuentasExportador
             'cf3j_estilos' => self::ESTILOS_NIVEL,
         ])->setPaper(self::PAPEL, self::ORIENTACION);
 
-        // Se dibuja antes de descargar para poder escribir "Página X de Y" en cada hoja
-        $cf3j_pdf->render();
-        $cf3j_pdf->getDomPDF()->getCanvas()->page_text(700, 585, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 7, [0.4, 0.4, 0.4]);
+        $this->numerarPaginas($cf3j_pdf, self::ORIENTACION);
 
         return $cf3j_pdf->download($this->nombreArchivo('pdf', $cf3j_alcance));
     }
@@ -239,13 +214,5 @@ class PlanCuentasExportador
         };
 
         return 'plan-de-cuentas'.$cf3j_sufijo.'-'.now()->format('Y-m-d').'.'.$cf3j_extension;
-    }
-
-    // Logo incrustado en el PDF (DomPDF no necesita acceder a archivos externos)
-    private function logoBase64(): ?string
-    {
-        $cf3j_ruta = public_path(config('empresa.logo'));
-
-        return is_file($cf3j_ruta) ? 'data:image/png;base64,'.base64_encode(file_get_contents($cf3j_ruta)) : null;
     }
 }

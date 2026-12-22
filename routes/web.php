@@ -10,6 +10,7 @@ use App\Http\Controllers\EntidadController;
 use App\Http\Controllers\EscaneadoController;
 use App\Http\Controllers\GestionController;
 use App\Http\Controllers\PersonalController;
+use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\UsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -70,6 +71,13 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->parameters(['cotizaciones' => 'cotizacion']);
     Route::post('/cotizaciones/obtener', [CotizacionController::class, 'obtener'])
         ->name('cotizaciones.obtener');
+
+    // Reportes contables (solo lectura), con descarga en Excel y PDF
+    Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
+    Route::get('/reportes/libro-diario', [ReporteController::class, 'libroDiario'])->name('reportes.libro_diario');
+    Route::get('/reportes/libro-diario/exportar/{formato}', [ReporteController::class, 'exportarLibroDiario'])
+        ->whereIn('formato', ['xlsx', 'pdf'])
+        ->name('reportes.libro_diario.exportar');
 
     // Entidades: personas o empresas (no se eliminan, se desactivan)
     Route::resource('entidades', EntidadController::class)

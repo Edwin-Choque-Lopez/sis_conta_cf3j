@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\FormatoReporte;
 use App\Models\Comprobante;
 use App\Models\Cotizacion;
 use App\Models\DetalleComprobante;
@@ -12,6 +13,8 @@ use Illuminate\Http\Response;
 // PDF de un comprobante para imprimir, firmar y luego subir escaneado
 class ComprobantePdf
 {
+    use FormatoReporte;
+
     // Genera el PDF y lo muestra en el navegador (no se guarda en disco)
     public function mostrar(Comprobante $cf3j_comprobante): Response
     {
@@ -51,7 +54,7 @@ class ComprobantePdf
             'cf3j_anuladoPor' => $cf3j_comprobante->anuladoPor?->personal?->nombre_completo ?? $cf3j_comprobante->anuladoPor?->email,
             'cf3j_empresa' => config('empresa'),
             'cf3j_logo' => $this->logoBase64(),
-        ])->setPaper('letter', 'portrait');
+        ])->setPaper(self::PAPEL, 'portrait');
 
         // Se dibuja antes de enviar para escribir "Página N" arriba a la derecha de cada hoja
         $cf3j_pdf->render();
@@ -64,13 +67,5 @@ class ComprobantePdf
     public function nombreArchivo(Comprobante $cf3j_comprobante): string
     {
         return 'comprobante-'.mb_strtolower($cf3j_comprobante->tipo_comprobante).'-'.$cf3j_comprobante->gestion.'-'.$cf3j_comprobante->numeroFormateado().'.pdf';
-    }
-
-    // Logo de la empresa incrustado en base64 (DomPDF no lee rutas externas)
-    private function logoBase64(): ?string
-    {
-        $cf3j_ruta = public_path(config('empresa.logo'));
-
-        return is_file($cf3j_ruta) ? 'data:image/png;base64,'.base64_encode(file_get_contents($cf3j_ruta)) : null;
     }
 }

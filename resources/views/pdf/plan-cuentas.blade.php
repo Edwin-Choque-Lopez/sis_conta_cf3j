@@ -4,45 +4,22 @@
 <head>
     <meta charset="utf-8">
     <title>Plan de cuentas</title>
+    @include('pdf.partes.estilos')
     <style>
-        @page { margin: 28px 28px 36px 28px; }
-        body { font-family: Helvetica, sans-serif; font-size: 8px; color: #111827; }
-        .encabezado { width: 100%; border-bottom: 2px solid #1d4ed8; margin-bottom: 8px; }
-        .encabezado td { vertical-align: middle; }
-        .empresa { font-size: 12px; font-weight: bold; }
-        .dato { color: #4b5563; }
-        .titulo { font-size: 13px; font-weight: bold; text-align: right; color: #1d4ed8; }
         table.cuentas { width: 100%; border-collapse: collapse; }
         table.cuentas thead { display: table-header-group; }
         table.cuentas th { background: #1d4ed8; color: #ffffff; text-align: left; padding: 4px; }
         table.cuentas td { padding: 3px 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
         table.cuentas tr.nivel-1 td { background: #f1f5f9; }
         table.cuentas tr.contexto td { color: #6b7280; font-style: italic; }
-        .nota { color: #6b7280; font-style: italic; margin-bottom: 6px; }
-        .codigo { font-family: Courier, monospace; white-space: nowrap; }
-        .centro { text-align: center; }
     </style>
 </head>
 <body>
-    {{-- Encabezado con logo y datos de la empresa --}}
-    <table class="encabezado">
-        <tr>
-            <td style="width: 50px;">
-                @if ($cf3j_logo)
-                    <img src="{{ $cf3j_logo }}" style="width: 44px; height: 44px;" alt="Logo">
-                @endif
-            </td>
-            <td>
-                <div class="empresa">{{ $cf3j_empresa['nombre'] }}</div>
-                <div class="dato">NIT: {{ $cf3j_empresa['nit'] }} · {{ $cf3j_empresa['ciudad'] }}</div>
-            </td>
-            <td class="titulo">
-                PLAN DE CUENTAS
-                <div style="font-size: 9px;">{{ mb_strtoupper($cf3j_titulo) }}</div>
-                <div class="dato" style="font-size: 8px; font-weight: normal;">Generado el {{ $cf3j_fecha }} · {{ $cf3j_filas->where('contexto', false)->count() }} cuentas</div>
-            </td>
-        </tr>
-    </table>
+    @include('pdf.partes.encabezado', [
+        'cf3j_tituloReporte' => 'PLAN DE CUENTAS',
+        'cf3j_subtitulo' => mb_strtoupper($cf3j_titulo),
+        'cf3j_detalle' => $cf3j_filas->where('contexto', false)->count().' cuentas',
+    ])
 
     @if ($cf3j_nota)
         <div class="nota">{{ $cf3j_nota }}</div>

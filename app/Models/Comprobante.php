@@ -306,7 +306,7 @@ class Comprobante extends Model
     // Nombre del número de respaldo según su tipo: N° de cheque, N° de recibo o N° de banco
     public static function etiquetaDocumento(?string $cf3j_tipoDocumento): string
     {
-        return 'N° de '.mb_strtolower(self::TIPOS_DOCUMENTO[$cf3j_tipoDocumento] ?? 'documento');
+        return 'N° de '.mb_strtolower(self::TIPOS_DOCUMENTO[$cf3j_tipoDocumento ?? ''] ?? 'documento');
     }
 
     // Etiqueta del tipo y número: "Comprobante de ingreso N° 1-070001"
