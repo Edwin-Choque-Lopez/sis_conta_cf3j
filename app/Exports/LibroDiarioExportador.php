@@ -135,10 +135,7 @@ class LibroDiarioExportador
     // PDF vertical tamaño carta: cada comprobante con su cabecera, sus líneas y su total
     public function pdf(): Response
     {
-        // DomPDF arma todo el documento en memoria: 900 comprobantes necesitan unos 800 MB y más de los 30 s por defecto
-        ini_set('memory_limit', '1G');
-        set_time_limit(180);
-        gc_disable(); // el recolector recorre todo el documento una y otra vez: sin él tarda la mitad
+        $this->prepararPdfLargo();
 
         $cf3j_pdf = Pdf::loadView('pdf.libro-diario', [
             'cf3j_asientos' => $this->diario->asientos(),
@@ -149,12 +146,7 @@ class LibroDiarioExportador
             'cf3j_logo' => $this->logoBase64(),
         ])->setPaper(self::PAPEL, self::ORIENTACION);
 
-        // Se dibuja antes de descargar para escribir arriba a la derecha de cada hoja la página y la fecha de generación
-        $cf3j_pdf->render();
-        $cf3j_lienzo = $cf3j_pdf->getDomPDF()->getCanvas();
-        $cf3j_lienzo->page_text(470, 26, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 9, [0, 0, 0]);
-        $cf3j_lienzo->page_text(470, 38, 'Fecha: '.now()->format('d/m/Y H:i'), null, 9, [0, 0, 0]);
-        gc_enable();
+        $this->dibujarLibro($cf3j_pdf, self::ORIENTACION);
 
         return $cf3j_pdf->download($this->nombreArchivo('pdf'));
     }

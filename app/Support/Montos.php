@@ -43,13 +43,17 @@ class Montos
     // Convierte centavos en el texto decimal que guarda la base de datos (105000 → "1050.00")
     public static function desdeCentavos(int $cf3j_centavos): string
     {
-        return intdiv($cf3j_centavos, 100).'.'.str_pad((string) ($cf3j_centavos % 100), 2, '0', STR_PAD_LEFT);
+        $cf3j_absoluto = abs($cf3j_centavos);
+
+        return ($cf3j_centavos < 0 ? '-' : '').intdiv($cf3j_absoluto, 100).'.'.str_pad((string) ($cf3j_absoluto % 100), 2, '0', STR_PAD_LEFT);
     }
 
-    // Formato para mostrar: coma de miles y punto decimal (1,050.00)
+    // Formato para mostrar: coma de miles y punto decimal (1,050.00; un saldo negativo, -1,050.00)
     public static function mostrar(int $cf3j_centavos): string
     {
-        return number_format(intdiv($cf3j_centavos, 100), 0, '.', ',').'.'.str_pad((string) ($cf3j_centavos % 100), 2, '0', STR_PAD_LEFT);
+        $cf3j_absoluto = abs($cf3j_centavos);
+
+        return ($cf3j_centavos < 0 ? '-' : '').number_format(intdiv($cf3j_absoluto, 100), 0, '.', ',').'.'.str_pad((string) ($cf3j_absoluto % 100), 2, '0', STR_PAD_LEFT);
     }
 
     // Literal del monto: 105050 centavos en BOB → "UN MIL CINCUENTA 50/100 BOLIVIANOS"

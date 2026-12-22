@@ -14,7 +14,7 @@ const cf3j_gruposVisibles = computed(() =>
     menu
         .map((cf3j_grupo) => ({
             ...cf3j_grupo,
-            items: cf3j_grupo.items.filter((cf3j_itemMenu) => route().has(cf3j_itemMenu.ruta) && (!cf3j_itemMenu.permiso || can(cf3j_itemMenu.permiso)) && (!cf3j_itemMenu.rol || hasRole(cf3j_itemMenu.rol))),
+            items: cf3j_grupo.items.filter((cf3j_itemMenu) => route().has(cf3j_itemMenu.ruta) && (!cf3j_itemMenu.permiso || [cf3j_itemMenu.permiso].flat().some(can)) && (!cf3j_itemMenu.rol || hasRole(cf3j_itemMenu.rol))),
         }))
         .filter((cf3j_grupo) => cf3j_grupo.items.length > 0),
 );

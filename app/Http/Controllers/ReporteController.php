@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Exports\LibroDiarioExportador;
+use App\Exports\LibroMayorExportador;
 use App\Http\Controllers\Concerns\PaginaListados;
 use App\Models\Comprobante;
+use App\Models\Cuenta;
 use App\Reportes\LibroDiario;
+use App\Reportes\LibroMayor;
 use App\Reportes\Periodo;
 use App\Support\Montos;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Inertia\Inertia;
@@ -24,8 +28,10 @@ class ReporteController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:reportes.libro_diario', only: ['index', 'libroDiario', 'exportarLibroDiario']),
-            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario']),
+            new Middleware('permission:reportes.libro_diario|reportes.libro_mayor', only: ['index']),
+            new Middleware('permission:reportes.libro_diario', only: ['libroDiario', 'exportarLibroDiario']),
+            new Middleware('permission:reportes.libro_mayor', only: ['libroMayor', 'exportarLibroMayor']),
+            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor']),
         ];
     }
 
@@ -78,9 +84,7 @@ class ReporteController extends Controller implements HasMiddleware
                 'anulados' => $cf3j_diario->conAnulados,
                 'por_pagina' => $this->porPaginaElegido($cf3j_peticion),
             ],
-            // Límites de las fechas: la gestión anterior y la en curso
-            'fechaMinima' => Periodo::fechaMinima()->toDateString(),
-            'fechaMaxima' => Periodo::fechaMaxima()->toDateString(),
+            ...$this->limitesFechas(),
             'tipos' => Comprobante::TIPOS,
         ]);
     }
@@ -99,16 +103,103 @@ class ReporteController extends Controller implements HasMiddleware
         return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
     }
 
+    // Libro Mayor en pantalla: el detalle de una cuenta, paginado, o el resumen de varias; los totales son de todo el período
+    public function libroMayor(Request $cf3j_peticion): Response
+    {
+        $cf3j_mayor = $this->mayor($cf3j_peticion);
+        $cf3j_cuentas = $cf3j_mayor->cuentas();
+        $cf3j_mostrar = fn (array $cf3j_fila) => [...$cf3j_fila, ...array_map(Montos::mostrar(...), array_intersect_key($cf3j_fila, array_flip(['anterior', 'debe', 'haber', 'saldo'])))];
+
+        return Inertia::render('reportes/LibroMayor', [
+            'cuentas' => $cf3j_cuentas->map($cf3j_mostrar),
+            'movimientos' => $cf3j_mayor->esDeUnaCuenta() ? $this->movimientosPaginados($cf3j_peticion, $cf3j_mayor, $cf3j_cuentas->first(), $cf3j_mostrar) : null,
+            'totales' => [
+                'debe' => Montos::mostrar($cf3j_cuentas->sum('debe')),
+                'haber' => Montos::mostrar($cf3j_cuentas->sum('haber')),
+            ],
+            'fechaAnterior' => $cf3j_mayor->fechaAnterior()->format('d/m/Y'),
+            'descripcion' => $cf3j_mayor->periodo->textoLargo(),
+            'aviso' => $cf3j_mayor->avisoExcluidos(),
+            'filtros' => [
+                'cuenta' => $cf3j_mayor->cuenta?->id,
+                'desde' => $cf3j_mayor->periodo->desde->toDateString(),
+                'hasta' => $cf3j_mayor->periodo->hasta->toDateString(),
+                'por_pagina' => $this->porPaginaElegido($cf3j_peticion),
+            ],
+            ...$this->limitesFechas(),
+            // Todas las cuentas, también las desactivadas (pueden tener movimientos); las que agrupan incluyen a sus subcuentas
+            'opcionesCuentas' => Cuenta::query()->withExists('hijas')->orderBy('codigo_cuenta')->get()
+                ->map(fn (Cuenta $cf3j_cuenta) => [
+                    'id' => $cf3j_cuenta->id,
+                    'codigo' => $cf3j_cuenta->codigo_cuenta,
+                    'nombre' => $cf3j_cuenta->nombre_cuenta,
+                    'agrupa' => (bool) $cf3j_cuenta->hijas_exists,
+                ]),
+        ]);
+    }
+
+    // Descarga el Libro Mayor con los mismos filtros de la pantalla
+    public function exportarLibroMayor(Request $cf3j_peticion, string $formato): RespuestaHttp
+    {
+        $cf3j_exportador = new LibroMayorExportador($this->mayor($cf3j_peticion));
+
+        if ($formato === 'pdf' && $cf3j_error = $cf3j_exportador->errorPdf()) {
+            Inertia::flash('error', $cf3j_error);
+
+            return to_route('reportes.libro_mayor', $cf3j_peticion->query());
+        }
+
+        return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Una página de movimientos de la cuenta; el saldo sigue desde las páginas anteriores
+    private function movimientosPaginados(Request $cf3j_peticion, LibroMayor $cf3j_mayor, array $cf3j_cuenta, callable $cf3j_mostrar): LengthAwarePaginator
+    {
+        $cf3j_pagina = $cf3j_mayor->consulta($cf3j_cuenta['id'])->paginate($this->porPagina($cf3j_peticion))->withQueryString();
+        $cf3j_previas = ($cf3j_pagina->currentPage() - 1) * $cf3j_pagina->perPage();
+        $cf3j_saldo = $cf3j_cuenta['anterior'];
+
+        if ($cf3j_previas > 0) {
+            foreach ($cf3j_mayor->consulta($cf3j_cuenta['id'])->without(['comprobante'])->limit($cf3j_previas)->get() as $cf3j_linea) {
+                $cf3j_saldo += $cf3j_mayor->saldo($cf3j_cuenta['deudora'], Montos::aCentavos($cf3j_linea->debe), Montos::aCentavos($cf3j_linea->haber));
+            }
+        }
+
+        return $cf3j_pagina->setCollection($cf3j_mayor->conSaldo($cf3j_pagina->getCollection(), $cf3j_cuenta['deudora'], $cf3j_saldo)
+            ->map(fn (array $cf3j_movimiento) => [...$cf3j_mostrar($cf3j_movimiento), 'fecha' => $cf3j_movimiento['fecha']->format('d/m/Y')])
+            ->collect());
+    }
+
+    // Libro Mayor según los filtros de la dirección; una cuenta que no existe equivale a todas
+    private function mayor(Request $cf3j_peticion): LibroMayor
+    {
+        $cf3j_cuentaId = $this->textoFiltro($cf3j_peticion, 'cuenta');
+
+        return new LibroMayor($this->periodo($cf3j_peticion), ctype_digit($cf3j_cuentaId) ? Cuenta::find((int) $cf3j_cuentaId) : null);
+    }
+
+    // Período de las fechas de la dirección (por defecto, el mes actual)
+    private function periodo(Request $cf3j_peticion): Periodo
+    {
+        return Periodo::desdeFiltros($this->textoFiltro($cf3j_peticion, 'desde'), $this->textoFiltro($cf3j_peticion, 'hasta'));
+    }
+
+    // Límites de los campos de fecha: la gestión anterior y la en curso
+    private function limitesFechas(): array
+    {
+        return [
+            'fechaMinima' => Periodo::fechaMinima()->toDateString(),
+            'fechaMaxima' => Periodo::fechaMaxima()->toDateString(),
+        ];
+    }
+
     // Libro Diario según los filtros de la dirección
     private function diario(Request $cf3j_peticion): LibroDiario
     {
         $cf3j_tipo = $this->textoFiltro($cf3j_peticion, 'tipo');
 
         return new LibroDiario(
-            Periodo::desdeFiltros(
-                $this->textoFiltro($cf3j_peticion, 'desde'),
-                $this->textoFiltro($cf3j_peticion, 'hasta'),
-            ),
+            $this->periodo($cf3j_peticion),
             array_key_exists($cf3j_tipo, Comprobante::TIPOS) ? $cf3j_tipo : null,
             $this->textoFiltro($cf3j_peticion, 'anulados') === '1',
         );

@@ -4,17 +4,8 @@
 <head>
     <meta charset="utf-8">
     <title>Libro Diario</title>
+    @include('pdf.partes.estilos-libro')
     <style>
-        @page { margin: 154px 40px 40px 40px; }
-        body { font-family: Helvetica, sans-serif; font-size: 11px; color: #000000; }
-        table { width: 100%; border-collapse: collapse; }
-        td, th { vertical-align: top; text-align: left; }
-        /* Encabezado que se repite en cada hoja */
-        .fijo { position: fixed; top: -122px; left: 0; right: 0; }
-        .encabezado td { vertical-align: middle; }
-        .empresa { font-size: 14px; font-weight: bold; }
-        h1 { text-align: center; font-size: 18px; margin: 4px 0 2px 0; }
-        .subtitulo { text-align: center; }
         /* Cada comprobante: recuadro de cabecera y recuadro de cuerpo, sin partirse entre hojas si cabe en una */
         .comprobante { page-break-inside: avoid; margin-bottom: 14px; }
         .cabecera { border: 1px solid #000000; }
@@ -30,26 +21,7 @@
     </style>
 </head>
 <body>
-    {{-- Logo y datos de la empresa; la página y la fecha de generación se escriben arriba a la derecha al dibujar --}}
-    <div class="fijo">
-        <table class="encabezado">
-            <tr>
-                <td style="width: 9%;">
-                    @if ($cf3j_logo)
-                        <img src="{{ $cf3j_logo }}" style="width: 50px; height: 50px;" alt="Logo">
-                    @endif
-                </td>
-                <td style="width: 91%;">
-                    <div class="empresa">{{ $cf3j_empresa['nombre'] }}</div>
-                    <div>NIT: {{ $cf3j_empresa['nit'] }}</div>
-                    <div>{{ mb_strtoupper($cf3j_empresa['ciudad']) }}</div>
-                </td>
-            </tr>
-        </table>
-        <h1>LIBRO DIARIO</h1>
-        <div class="subtitulo">{{ $cf3j_descripcion }}</div>
-        <div class="subtitulo">(Expresado en Bolivianos)</div>
-    </div>
+    @include('pdf.partes.encabezado-libro', ['cf3j_tituloLibro' => 'LIBRO DIARIO', 'cf3j_subtitulo' => $cf3j_descripcion])
 
     @if ($cf3j_aviso)
         <p style="margin: 0 0 8px 0;">{{ $cf3j_aviso }}</p>

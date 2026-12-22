@@ -23,7 +23,8 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
-| Reportes, activos fijos, depreciación, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
+| Reportes: Libro Diario y Libro Mayor (sin tabla propia) | Listos | `reportes.index`, `reportes.libro_diario`, `reportes.libro_mayor` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/exportar` |
+| Demás reportes, activos fijos, depreciación, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático) y `personas:repetidas` (lista los CI que
 están a la vez en Personal y en Entidades; solo consulta).
@@ -242,6 +243,17 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Reemplazar un valor guardado exige `cotizaciones.editar`. Corregir una cotización no cambia los comprobantes ya registrados.
 - Al cambiar la fecha del comprobante, Vue pide `?fecha_cotizacion=` (`router.reload` solo de `cotizacion`) y respeta el valor escrito a mano.
 
+### Reglas de reportes
+- Solo leen comprobantes. La lógica está en `app/Reportes` (`Periodo`, `LibroDiario`, `LibroMayor`, trait `LeeAsientos`) y la usan la pantalla, el Excel y el PDF.
+  Se agregan de uno en uno, con aprobación del usuario; cada uno suma su tarjeta en `pages/reportes/Index.vue` y su permiso.
+- **Período:** `?desde=&hasta=`, por defecto el mes actual; siempre dentro de una sola gestión visible (`Periodo::desdeFiltros()` corrige lo demás).
+- Los anulados nunca suman (el Diario los muestra si se piden) y los comprobantes en `USD` no se incluyen: `avisoDolares()` los nombra.
+- Los dos libros incluyen todas las clases de asiento, también `CIERRE`.
+- **Libro Mayor:** el saldo crece con el debe en ACTIVO y EGRESOS, y con el haber en las demás (`RAICES_DEUDORAS`). El saldo anterior suma solo lo de la
+  misma gestión: los saldos iniciales vienen del asiento de apertura. Una cuenta agrupadora incluye sus subcuentas; sin cuenta, todas.
+- **PDF:** letra y encabezado del comprobante (`pdf/partes/estilos-libro` y `encabezado-libro`), todo en negro. DomPDF gasta mucha memoria: una tabla por
+  asiento o por hoja (nunca una sola larga), `prepararPdfLargo()` y un tope `MAX_FILAS_PDF` con aviso.
+
 ### Reglas de entidades
 - `entidades`: `tipo_entidad` (`PERSONA`, `EMPRESA`, `OTRO`: solo distingue qué se registra y es el filtro del listado),
   `tipo_documento` (`CI`/`NIT`), `nit_ci` obligatorio y único, `razon_social` y `estado`. Las listas están en
@@ -342,7 +354,8 @@ app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + r
 app/Models/                    Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
 app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
 app/Support/                   Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV) y EtiquetasPermisos
-app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
+app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor)
+app/Exports/                   Exportadores (CSV, Excel, PDF); Concerns/FormatoReporte tiene el formato común
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo; limitador del login
 bootstrap/app.php              Registro de middleware (cabeceras, Inertia), alias de Spatie y `activo`, errores 413 y 419
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
@@ -499,7 +512,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
   (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`),
-  `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
+  `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
   (nombres, cheques y personas repetidas); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.

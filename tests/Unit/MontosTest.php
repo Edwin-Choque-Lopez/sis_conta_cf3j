@@ -19,6 +19,8 @@ class MontosTest extends TestCase
         $this->assertSame(30, Montos::aCentavos('0.1') + Montos::aCentavos('0.2'));
         $this->assertSame('1050.00', Montos::desdeCentavos(105000));
         $this->assertSame('1,234,567.89', Montos::mostrar(123456789));
+        $this->assertSame('-1,050.05', Montos::mostrar(-105005));
+        $this->assertSame('-0.50', Montos::desdeCentavos(-50));
     }
 
     // Rechaza formatos que no son montos

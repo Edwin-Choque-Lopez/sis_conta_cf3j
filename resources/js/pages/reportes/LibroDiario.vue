@@ -6,6 +6,8 @@ import { ArrowLeft, TriangleAlert } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import BotonExportar from '@/components/ui/BotonExportar.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
+import CamposFechas from '@/components/reportes/CamposFechas.vue';
+import { errorFechas } from '@/components/reportes/fechasReporte';
 import { ESTILOS_TIPO } from '@/components/comprobantes/tiposComprobante';
 import { usePermission } from '@/composables/usePermission';
 
@@ -32,15 +34,7 @@ watch(() => cf3j_props.filtros, () => Object.assign(cf3j_filtros, copiarFiltros(
 const parametros = (cf3j_valores) =>
     Object.fromEntries(Object.entries({ ...cf3j_valores, anulados: cf3j_valores.anulados ? 1 : '' }).filter(([, cf3j_valor]) => cf3j_valor));
 
-// Qué falta corregir en las fechas (vacío si están bien): mientras tanto no se consulta
-const cf3j_errorFechas = computed(() => {
-    const { desde: cf3j_desde, hasta: cf3j_hasta } = cf3j_filtros;
-    if (!cf3j_desde || !cf3j_hasta) return 'Elija las dos fechas.';
-    if (cf3j_desde < cf3j_props.fechaMinima || cf3j_hasta > cf3j_props.fechaMaxima) return 'Solo se consultan la gestión en curso y la anterior.';
-    if (cf3j_desde > cf3j_hasta) return 'La fecha inicial no puede ser posterior a la final.';
-    if (cf3j_desde.slice(0, 4) !== cf3j_hasta.slice(0, 4)) return 'Las dos fechas deben ser de la misma gestión (año).';
-    return '';
-});
+const cf3j_errorFechas = computed(() => errorFechas(cf3j_filtros.desde, cf3j_filtros.hasta, cf3j_props.fechaMinima, cf3j_props.fechaMaxima));
 
 const filtrar = () => {
     if (cf3j_errorFechas.value) return;
@@ -67,14 +61,7 @@ const cf3j_parametrosExportar = computed(() => parametros({ ...cf3j_props.filtro
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
                 <div class="flex flex-wrap items-center gap-2">
-                    <label class="input w-full sm:w-56">
-                        <span class="label">Desde</span>
-                        <input v-model="cf3j_filtros.desde" type="date" :min="fechaMinima" :max="fechaMaxima" @change="filtrar" />
-                    </label>
-                    <label class="input w-full sm:w-56">
-                        <span class="label">Hasta</span>
-                        <input v-model="cf3j_filtros.hasta" type="date" :min="fechaMinima" :max="fechaMaxima" @change="filtrar" />
-                    </label>
+                    <CamposFechas v-model:desde="cf3j_filtros.desde" v-model:hasta="cf3j_filtros.hasta" :minima="fechaMinima" :maxima="fechaMaxima" @cambiar="filtrar" />
                     <select v-model="cf3j_filtros.tipo" class="select w-full sm:w-56" aria-label="Tipo de comprobante" @change="filtrar">
                         <option value="">Todos los tipos</option>
                         <option v-for="(cf3j_etiqueta, cf3j_valor) in tipos" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>

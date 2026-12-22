@@ -5,6 +5,7 @@ namespace App\Reportes;
 use App\Models\Comprobante;
 use App\Models\Cotizacion;
 use App\Models\DetalleComprobante;
+use App\Reportes\Concerns\LeeAsientos;
 use App\Support\Montos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\LazyCollection;
@@ -12,14 +13,7 @@ use Illuminate\Support\LazyCollection;
 // Libro Diario: los asientos de un período en orden de fecha, con sus cuentas, debe y haber (lo usan la pantalla, el Excel y el PDF)
 class LibroDiario
 {
-    // Moneda del reporte: los comprobantes en otra moneda no se suman hasta definir su conversión
-    public const MONEDA = 'BOB';
-
-    // Orden dentro de la misma fecha: la apertura primero y el cierre al final
-    private const ORDEN_CLASE = "case clase_asiento when 'APERTURA' then 0 when 'CIERRE' then 2 else 1 end";
-
-    // Después, por tipo como en el Nro. Doc.: 1 ingreso, 2 egreso, 3 traspaso
-    private const ORDEN_TIPO = "case tipo_comprobante when 'INGRESO' then 1 when 'EGRESO' then 2 else 3 end";
+    use LeeAsientos;
 
     public function __construct(
         public readonly Periodo $periodo,
@@ -30,15 +24,10 @@ class LibroDiario
     // Comprobantes en bolivianos del período, ordenados y con lo necesario para mostrarlos
     public function consulta(): Builder
     {
-        return $this->filtrados()
+        return $this->ordenar($this->filtrados())
             ->where('moneda', self::MONEDA)
             ->when(! $this->conAnulados, fn (Builder $cf3j_consulta) => $cf3j_consulta->where('estado', Comprobante::ESTADO_VIGENTE))
-            ->with(['entidad', 'personal', 'detalles.cuenta:id,codigo_cuenta,nombre_cuenta'])
-            ->orderBy('fecha')
-            ->orderByRaw(self::ORDEN_CLASE)
-            ->orderByRaw(self::ORDEN_TIPO)
-            ->orderBy('numero_correlativo')
-            ->orderBy('id');
+            ->with(['entidad', 'personal', 'detalles.cuenta:id,codigo_cuenta,nombre_cuenta']);
     }
 
     // Todos los asientos del período, leídos por partes para no cargar el año entero en memoria
@@ -117,22 +106,7 @@ class LibroDiario
     // Aviso con los comprobantes vigentes en dólares que el reporte no incluye; null si no hay
     public function avisoExcluidos(): ?string
     {
-        $cf3j_excluidos = $this->filtrados()
-            ->where('moneda', '!=', self::MONEDA)
-            ->where('estado', Comprobante::ESTADO_VIGENTE)
-            ->orderBy('fecha')->orderBy('id')
-            ->get(['id', 'tipo_comprobante', 'mes', 'numero_correlativo']);
-
-        if ($cf3j_excluidos->isEmpty()) {
-            return null;
-        }
-
-        // Se nombran hasta cinco; del resto, solo cuántos son
-        $cf3j_lista = $cf3j_excluidos->take(5)->map(fn (Comprobante $cf3j_comprobante) => $cf3j_comprobante->numeroFormateado())->implode(', ');
-        $cf3j_resto = $cf3j_excluidos->count() - 5;
-
-        return ($cf3j_excluidos->count() === 1 ? 'No incluye 1 comprobante en dólares: ' : "No incluye {$cf3j_excluidos->count()} comprobantes en dólares: ")
-            .$cf3j_lista.($cf3j_resto > 0 ? " y {$cf3j_resto} más" : '').'.';
+        return $this->avisoDolares($this->filtrados());
     }
 
     // Filtros en palabras para el encabezado: "Del 01/07/2026 al 31/07/2026 · Solo ingresos"

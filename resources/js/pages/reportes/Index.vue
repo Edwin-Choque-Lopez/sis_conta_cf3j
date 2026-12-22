@@ -2,7 +2,7 @@
 // Lista de reportes contables (ReporteController@index). Para agregar uno, añada su tarjeta: { titulo, descripcion, ruta, icono, permiso }
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { NotebookText } from 'lucide-vue-next';
+import { BookOpenText, NotebookText } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { usePermission } from '@/composables/usePermission';
 
@@ -15,6 +15,13 @@ const cf3j_reportes = [
         ruta: 'reportes.libro_diario',
         icono: NotebookText,
         permiso: 'reportes.libro_diario',
+    },
+    {
+        titulo: 'Libro Mayor',
+        descripcion: 'Movimientos de cada cuenta, con su saldo anterior y su saldo acumulado.',
+        ruta: 'reportes.libro_mayor',
+        icono: BookOpenText,
+        permiso: 'reportes.libro_mayor',
     },
 ];
 

@@ -48,15 +48,18 @@ trait FormatoReporte
         ]);
     }
 
-    // Impresión del Excel: carta, al ancho de la página y con los títulos de columna en cada hoja
-    protected function impresionExcel(Worksheet $cf3j_hoja, string $cf3j_orientacion, int $cf3j_filaTitulos): void
+    // Impresión del Excel: carta, al ancho de la página y, si se indica su fila, con los títulos de columna en cada hoja
+    protected function impresionExcel(Worksheet $cf3j_hoja, string $cf3j_orientacion, ?int $cf3j_filaTitulos = null): void
     {
         $cf3j_hoja->getPageSetup()
             ->setPaperSize(PageSetup::PAPERSIZE_LETTER)
             ->setOrientation($cf3j_orientacion)
             ->setFitToWidth(1)
-            ->setFitToHeight(0)
-            ->setRowsToRepeatAtTopByStartAndEnd($cf3j_filaTitulos, $cf3j_filaTitulos);
+            ->setFitToHeight(0);
+
+        if ($cf3j_filaTitulos !== null) {
+            $cf3j_hoja->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd($cf3j_filaTitulos, $cf3j_filaTitulos);
+        }
     }
 
     // Descarga el libro como archivo .xlsx
@@ -76,6 +79,26 @@ trait FormatoReporte
 
         $cf3j_pdf->render();
         $cf3j_pdf->getDomPDF()->getCanvas()->page_text($cf3j_horizontal, $cf3j_vertical, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 7, [0.4, 0.4, 0.4]);
+    }
+
+    // DomPDF arma todo el documento en memoria: un libro largo necesita unos 800 MB y más de los 30 s por defecto
+    protected function prepararPdfLargo(): void
+    {
+        ini_set('memory_limit', '1G');
+        set_time_limit(180);
+        gc_disable(); // el recolector recorre todo el documento una y otra vez: sin él tarda la mitad
+    }
+
+    // Dibuja el PDF de un libro y escribe arriba a la derecha de cada hoja la página y la fecha de generación
+    protected function dibujarLibro(DocumentoPdf $cf3j_pdf, string $cf3j_orientacion): void
+    {
+        $cf3j_horizontal = $cf3j_orientacion === 'landscape' ? 650 : 470;
+
+        $cf3j_pdf->render();
+        $cf3j_lienzo = $cf3j_pdf->getDomPDF()->getCanvas();
+        $cf3j_lienzo->page_text($cf3j_horizontal, 26, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 9, [0, 0, 0]);
+        $cf3j_lienzo->page_text($cf3j_horizontal, 38, 'Fecha: '.now()->format('d/m/Y H:i'), null, 9, [0, 0, 0]);
+        gc_enable();
     }
 
     // Logo incrustado en el PDF (DomPDF no necesita acceder a archivos externos)

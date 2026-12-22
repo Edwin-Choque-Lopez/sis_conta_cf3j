@@ -2,6 +2,7 @@
 
 namespace App\Reportes;
 
+use App\Models\Comprobante;
 use App\Models\Gestion;
 use Illuminate\Support\Carbon;
 use Throwable;
@@ -51,6 +52,14 @@ class Periodo
     public function texto(): string
     {
         return 'Del '.$this->desde->format('d/m/Y').' al '.$this->hasta->format('d/m/Y');
+    }
+
+    // Texto con los meses en letras: "Del 1 de Enero de 2026 al 10 de Diciembre de 2026"
+    public function textoLargo(): string
+    {
+        $cf3j_enLetras = fn (Carbon $cf3j_fecha) => $cf3j_fecha->day.' de '.Comprobante::MESES[$cf3j_fecha->month].' de '.$cf3j_fecha->year;
+
+        return 'Del '.$cf3j_enLetras($this->desde).' al '.$cf3j_enLetras($this->hasta);
     }
 
     // Parte del nombre del archivo: "2026-04-05-a-2026-05-13"
