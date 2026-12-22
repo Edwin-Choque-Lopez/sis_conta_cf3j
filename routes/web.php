@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ComprobanteController;
+use App\Http\Controllers\CotizacionController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentoIdentidadController;
@@ -62,6 +63,13 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->name('comprobantes.escaneado.reemplazar');
     Route::get('/comprobantes/{comprobante}/escaneado/historial/{historial}', [EscaneadoController::class, 'verHistorial'])
         ->name('comprobantes.escaneado.historial');
+
+    // Cotizaciones del dólar y la UFV: de la API o registradas a mano (no se eliminan)
+    Route::resource('cotizaciones', CotizacionController::class)
+        ->only(['index', 'store', 'update'])
+        ->parameters(['cotizaciones' => 'cotizacion']);
+    Route::post('/cotizaciones/obtener', [CotizacionController::class, 'obtener'])
+        ->name('cotizaciones.obtener');
 
     // Entidades: personas o empresas (no se eliminan, se desactivan)
     Route::resource('entidades', EntidadController::class)

@@ -13,6 +13,8 @@ import { useGuardado } from '@/composables/useGuardado';
 const cf3j_props = defineProps({
     tipos: { type: Object, required: true },
     monedas: { type: Object, required: true },
+    clasesAsiento: { type: Object, required: true },
+    cotizacion: { type: Object, default: null }, // diferida: dólar de la fecha del formulario
     fechaMinima: { type: String, required: true },
     fechaMaxima: { type: String, required: true },
     cuentas: { type: Array, required: true },
@@ -39,7 +41,9 @@ const cf3j_form = useForm({
     tipo_comprobante: '',
     fecha: cf3j_props.hoy,
     numero_correlativo: '',
+    clase_asiento: 'NORMAL',
     moneda: 'BOB',
+    tipo_cambio: '',
     tipo_documento: 'CHEQUE',
     numero_documento: '',
     glosa_general: '',
@@ -96,6 +100,8 @@ const guardar = () => guardarFormulario(cf3j_form, 'post', route('comprobantes.s
                 :form="cf3j_form"
                 :tipos="tipos"
                 :monedas="monedas"
+                :clases-asiento="clasesAsiento"
+                :cotizacion="cotizacion"
                 :fecha-minima="fechaMinima"
                 :fecha-maxima="fechaMaxima"
                 :cuentas="cuentas"

@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\Comprobante;
+use App\Models\Cotizacion;
 use App\Models\DetalleComprobante;
 use App\Support\Montos;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -45,7 +46,7 @@ class ComprobantePdf
             'cf3j_totalHaber' => Montos::mostrar($cf3j_totalHaber),
             'cf3j_literal' => Montos::literal($cf3j_totalDebe, $cf3j_comprobante->moneda),
             // Tipo de cambio sin ceros de sobra: 6.9600 → 6.96
-            'cf3j_tipoCambio' => $cf3j_comprobante->tipo_cambio === null ? '' : preg_replace('/(\.\d{2}\d*?)0+$/', '$1', $cf3j_comprobante->tipo_cambio),
+            'cf3j_tipoCambio' => Cotizacion::sinCeros($cf3j_comprobante->tipo_cambio),
             'cf3j_simbolo' => Comprobante::SIMBOLOS_MONEDA[$cf3j_comprobante->moneda],
             'cf3j_anuladoPor' => $cf3j_comprobante->anuladoPor?->personal?->nombre_completo ?? $cf3j_comprobante->anuladoPor?->email,
             'cf3j_empresa' => config('empresa'),

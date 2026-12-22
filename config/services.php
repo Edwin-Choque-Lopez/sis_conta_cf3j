@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // Dólar oficial y UFV: API gratuita de cucu (sin clave) que republica los datos del BCB
+    'cotizaciones' => [
+        'url' => env('COTIZACIONES_API_URL', 'https://apibcb.cucu.bo/api/v1'),
+    ],
+
 ];

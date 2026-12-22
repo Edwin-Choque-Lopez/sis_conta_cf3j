@@ -1,17 +1,21 @@
 <script setup>
 // Campos del comprobante (cabecera, destinatario y líneas), compartido por Create.vue y Edit.vue; el backend vuelve a validar todo
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { router } from '@inertiajs/vue3';
 import { Building2, Lock, Pencil, RefreshCw, Trash2, User } from 'lucide-vue-next';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 import CampoAutocompletar from '@/components/ui/CampoAutocompletar.vue';
 import LineaCaptura from '@/components/comprobantes/LineaCaptura.vue';
-import { DIGITOS_NUMERO, ESTILOS_TIPO, documentoEntidad, etiquetaDocumento, mesDeFecha, periodoDeFecha } from '@/components/comprobantes/tiposComprobante';
-import { aCentavos, mostrarMonto } from '@/utils/montos';
+import { AYUDAS_CLASE, DIGITOS_NUMERO, ESTILOS_TIPO, documentoEntidad, etiquetaDocumento, mesDeFecha, periodoDeFecha } from '@/components/comprobantes/tiposComprobante';
+import { aCentavos, filtrarCotizacion, mostrarMonto } from '@/utils/montos';
 
 const cf3j_props = defineProps({
     form: { type: Object, required: true },
     tipos: { type: Object, required: true },
     monedas: { type: Object, required: true },
+    clasesAsiento: { type: Object, required: true },
+    // Dólar de la fecha del formulario ({ fecha, valor_usd }); llega después de abrir la página y al cambiar la fecha
+    cotizacion: { type: Object, default: null },
     fechaMinima: { type: String, required: true },
     fechaMaxima: { type: String, required: true },
     cuentas: { type: Array, required: true },
@@ -47,6 +51,59 @@ const cf3j_sugerido = computed(() => {
 const limpiarCorrelativo = () => {
     cf3j_props.form.numero_correlativo = String(cf3j_props.form.numero_correlativo ?? '').replace(/\D/g, '').slice(0, DIGITOS_NUMERO);
 };
+
+// Tipo de cambio: se llena con el dólar de la fecha mientras el usuario no escriba otro valor
+let cf3j_ultimoSugerido = '';
+let cf3j_esperaFecha = null;
+let cf3j_fechaCambiada = false;
+const cf3j_consultandoDolar = ref(cf3j_props.cotizacion === null);
+const cf3j_dolarFecha = computed(() => (cf3j_props.cotizacion?.fecha === cf3j_props.form.fecha ? cf3j_props.cotizacion.valor_usd : ''));
+
+watch(
+    () => cf3j_props.cotizacion,
+    (cf3j_nueva, cf3j_anterior) => {
+        // Una respuesta de una fecha que ya se cambió no se usa
+        if (!cf3j_nueva || cf3j_nueva.fecha !== cf3j_props.form.fecha) return;
+        cf3j_consultandoDolar.value = false;
+        // Al abrir la edición se respeta lo guardado, aunque esté vacío
+        const cf3j_abriendoEdicion = cf3j_esEdicion.value && !cf3j_anterior && !cf3j_fechaCambiada;
+        if (!cf3j_abriendoEdicion && ['', cf3j_ultimoSugerido].includes(cf3j_props.form.tipo_cambio)) {
+            cf3j_props.form.tipo_cambio = cf3j_nueva.valor_usd;
+        }
+        cf3j_ultimoSugerido = cf3j_nueva.valor_usd;
+    },
+    { immediate: true },
+);
+
+// Al cambiar la fecha se pide su dólar (con una espera corta: la fecha se escribe por partes)
+watch(
+    () => cf3j_props.form.fecha,
+    (cf3j_fecha) => {
+        clearTimeout(cf3j_esperaFecha);
+        cf3j_fechaCambiada = true;
+        // El valor de la otra fecha ya no sirve; si el usuario escribió uno propio, se conserva
+        if (cf3j_props.form.tipo_cambio === cf3j_ultimoSugerido) cf3j_props.form.tipo_cambio = '';
+        cf3j_consultandoDolar.value = false;
+        if (!periodoDeFecha(cf3j_fecha) || cf3j_fecha < cf3j_props.fechaMinima || cf3j_fecha > cf3j_props.fechaMaxima) return;
+        cf3j_consultandoDolar.value = true;
+        cf3j_esperaFecha = setTimeout(() => {
+            router.reload({
+                only: ['cotizacion'],
+                data: { fecha_cotizacion: cf3j_fecha },
+                onFinish: () => {
+                    if (cf3j_props.form.fecha === cf3j_fecha) cf3j_consultandoDolar.value = false;
+                },
+            });
+        }, 400);
+    },
+);
+onBeforeUnmount(() => clearTimeout(cf3j_esperaFecha));
+
+const cf3j_ayudaCambio = computed(() => {
+    if (cf3j_consultandoDolar.value) return 'Consultando el dólar de la fecha…';
+    if (cf3j_dolarFecha.value) return `Dólar oficial de la fecha: ${cf3j_dolarFecha.value}`;
+    return `Sin cotización para la fecha: escríbalo${cf3j_props.form.moneda === 'USD' ? '' : ' o déjelo vacío'}`;
+});
 
 // Documento de respaldo (igual en los tres tipos): cheque solo dígitos; recibo o banco, letras, números y guiones
 const cf3j_etiquetaDocumento = computed(() => etiquetaDocumento(cf3j_props.tiposDocumento, cf3j_props.form.tipo_documento));
@@ -178,9 +235,15 @@ defineExpose({
                 <p v-if="form.errors.tipo_comprobante" class="text-error text-sm">{{ form.errors.tipo_comprobante }}</p>
                 <p v-if="form.errors.numero_correlativo" class="text-error text-sm">{{ form.errors.numero_correlativo }}</p>
 
-                <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-4">
+                <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-4">
                     <CampoFormulario etiqueta="Fecha" :error="form.errors.fecha" :ayuda="cf3j_ayudaFecha">
                         <input v-model="form.fecha" type="date" class="input w-full" :class="{ 'input-error': form.errors.fecha }" :min="fechaMinima" :max="fechaMaxima" required />
+                    </CampoFormulario>
+
+                    <CampoFormulario etiqueta="Clase de asiento" :error="form.errors.clase_asiento" :ayuda="AYUDAS_CLASE[form.clase_asiento]">
+                        <select v-model="form.clase_asiento" class="select w-full" :class="{ 'select-error': form.errors.clase_asiento }">
+                            <option v-for="(cf3j_etiqueta, cf3j_valor) in clasesAsiento" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
+                        </select>
                     </CampoFormulario>
 
                     <CampoFormulario etiqueta="Moneda" :error="form.errors.moneda">
@@ -189,11 +252,32 @@ defineExpose({
                         </select>
                     </CampoFormulario>
 
-                    <CampoFormulario etiqueta="Tipo de cambio" ayuda="Se obtendrá automáticamente (pendiente)">
-                        <input type="text" class="input w-full" value="" placeholder="—" disabled />
+                    <CampoFormulario etiqueta="Tipo de cambio" :error="form.errors.tipo_cambio" :ayuda="cf3j_ayudaCambio" :opcional="form.moneda !== 'USD'">
+                        <div class="join w-full">
+                            <input
+                                v-model="form.tipo_cambio"
+                                type="text"
+                                inputmode="decimal"
+                                class="input join-item w-full font-mono"
+                                :class="{ 'input-error': form.errors.tipo_cambio }"
+                                placeholder="0.00"
+                                :required="form.moneda === 'USD'"
+                                @input="form.tipo_cambio = filtrarCotizacion(form.tipo_cambio, 4)"
+                            />
+                            <button
+                                v-if="cf3j_dolarFecha && form.tipo_cambio !== cf3j_dolarFecha"
+                                type="button"
+                                class="btn join-item"
+                                title="Usar el dólar oficial de la fecha"
+                                @click="form.tipo_cambio = cf3j_dolarFecha"
+                            >
+                                Usar {{ cf3j_dolarFecha }}
+                            </button>
+                        </div>
                     </CampoFormulario>
 
                     <CampoFormulario
+                        class="lg:col-span-2"
                         :etiqueta="cf3j_etiquetaDocumento"
                         :error="form.errors.numero_documento || form.errors.tipo_documento"
                         :ayuda="cf3j_esCheque ? `Solo números, hasta ${maxCheque} dígitos` : `Letras, números y guiones, hasta ${maxDocumento}`"
@@ -203,7 +287,7 @@ defineExpose({
                             <!-- Cheque, recibo o banco, en los tres tipos de comprobante -->
                             <select
                                 v-model="form.tipo_documento"
-                                class="select join-item w-auto"
+                                class="select join-item w-32 shrink-0"
                                 :class="{ 'select-error': form.errors.tipo_documento }"
                                 aria-label="Tipo de documento"
                                 @change="limpiarDocumento"

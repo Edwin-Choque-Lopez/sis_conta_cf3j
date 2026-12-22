@@ -22,7 +22,8 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/ver_historial/subir/reemplazar` |
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
-| Reportes, activos fijos, depreciación, cotizaciones, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
+| Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
+| Reportes, activos fijos, depreciación, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático) y `personas:repetidas` (lista los CI que
 están a la vez en Personal y en Entidades; solo consulta).
@@ -94,7 +95,12 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 
 ### Reglas de comprobantes
 - `comprobantes` (cabecera) y `detalle_comprobantes` (líneas, relación muchos a muchos con `plan_cuentas`). Tipos en
-  `Comprobante::TIPOS`: `INGRESO`, `EGRESO`, `TRASPASO`; monedas `BOB`/`USD`; `tipo_cambio` queda **nulo** hasta tener la API.
+  `Comprobante::TIPOS`: `INGRESO`, `EGRESO`, `TRASPASO`; monedas `BOB`/`USD`.
+- **Tipo de cambio** (`tipo_cambio`): el formulario lo llena con el dólar de la fecha (ver «Reglas de cotizaciones») y el usuario puede
+  cambiarlo; obligatorio en `USD`, opcional en `BOB`. Queda fijo en el comprobante y sale impreso (T.C.), así que está en
+  `datosImpresos()`. Los montos **no** se convierten a bolivianos: pendiente de saber si la empresa trabaja en dólares.
+- **Clase de asiento** (`clase_asiento`, `Comprobante::CLASES_ASIENTO`: `NORMAL` por defecto, `APERTURA`, `AJUSTE`, `CIERRE`): es del
+  asiento, no de la cuenta, y se puede corregir al editar. No sale impresa. Los reportes de saldos y resultados deberán excluir `CIERRE`.
 - **Dinero sin float:** `debe`/`haber` son `decimal(15,2)` con cast `decimal:2` (texto). Toda suma o comparación usa
   centavos enteros: `App\Support\Montos` en PHP (`aCentavos`, `desdeCentavos`, `mostrar`, `literal`) y
   `resources/js/utils/montos.js` en Vue (BigInt). Se muestran con **coma de miles y punto decimal** (`1,500.00`); al escribir, solo el punto es decimal y la coma se descarta (`filtrarMonto`).
@@ -226,6 +232,16 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   antes del bloqueo dentro de la transacción: MariaDB respondería con el error 1020 o con datos viejos.
 - El cierre **solo bloquea**: los asientos de cierre y de apertura los registra el contador a mano antes de cerrar.
 
+### Reglas de cotizaciones
+- Una fila por `fecha` (única) con `valor_usd` (4 decimales), `valor_ufv` (5) y `origen` (`API`/`MANUAL`). No se eliminan.
+- `App\Support\CotizacionesApi` consulta la API gratuita de cucu (`config/services.php`, `COTIZACIONES_API_URL`; no es oficial: republica
+  datos del BCB, 120 consultas por hora) y rechaza valores nulos, desactualizados o de otra fecha.
+- `Cotizacion::delDia($fecha)` devuelve la guardada o la pide a la API **una sola vez** y la guarda; si falla devuelve `null` y no insiste en 5
+  minutos. Nunca lo llames dentro de una transacción. Las páginas la reciben con `Inertia::defer`, para abrir aunque la API demore.
+- El dólar es flexible desde el **29/06/2026**; antes la API solo tiene el de compra, así que esas fechas se registran a mano.
+- Reemplazar un valor guardado exige `cotizaciones.editar`. Corregir una cotización no cambia los comprobantes ya registrados.
+- Al cambiar la fecha del comprobante, Vue pide `?fecha_cotizacion=` (`router.reload` solo de `cotizacion`) y respeta el valor escrito a mano.
+
 ### Reglas de entidades
 - `entidades`: `tipo_entidad` (`PERSONA`, `EMPRESA`, `OTRO`: solo distingue qué se registra y es el filtro del listado),
   `tipo_documento` (`CI`/`NIT`), `nit_ci` obligatorio y único, `razon_social` y `estado`. Las listas están en
@@ -323,9 +339,9 @@ app/Http/Requests/Concerns/    NormalizaTextos (limpieza y regex: SOLO_LETRAS, C
 app/Http/Middleware/CabecerasSeguridad.php      Cabeceras de seguridad en todas las respuestas
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
-app/Models/                    Comprobante, ComprobanteEscaneado, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
+app/Models/                    Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
 app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
-app/Support/                   Montos (centavos enteros y total en letras) y EtiquetasPermisos
+app/Support/                   Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV) y EtiquetasPermisos
 app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo; limitador del login
 bootstrap/app.php              Registro de middleware (cabeceras, Inertia), alias de Spatie y `activo`, errores 413 y 419
@@ -334,7 +350,7 @@ config/auth.php                Proveedor de usuarios → App\Models\Usuario
 config/inertia.php             Historial cifrado (el resto, valores del paquete)
 routes/web.php                 Todas las rutas (no hay routes/api.php)
 routes/console.php             Comandos propios
-database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial y gestiones); una por tabla o módulo
+database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial, gestiones y cotizaciones); una por tabla o módulo
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder, PersonalEntidadesSeeder (datos de ejemplo de personal sin usuario y entidades; los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            PersonalFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
@@ -483,7 +499,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
   (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`),
-  `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
+  `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
   (nombres, cheques y personas repetidas); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
@@ -546,7 +562,7 @@ Después de `php artisan migrate:fresh --seed`:
 
 ## Pendientes conocidos
 
-- Comprobantes: tipo de cambio desde una API y el formato final del PDF según el cliente.
+- Comprobantes: convertir a bolivianos los montos en dólares (si la empresa los usa) y el formato final del PDF según el cliente.
 - Módulo Auditoría (`auditoria_registros`, `auditoria_detalles`): quién editó cada comprobante y el historial de reaperturas de
   gestiones (hoy solo se guarda el último motivo). Conviene hacerlo antes de usar datos reales.
 - `UsuariosSeeder` reinicia contraseñas si se vuelve a ejecutar (Auditoría 2, hallazgo 4: diferido por el usuario).

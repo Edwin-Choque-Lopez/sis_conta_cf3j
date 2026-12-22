@@ -11,6 +11,8 @@ const cf3j_props = defineProps({
     comprobante: { type: Object, required: true },
     tipos: { type: Object, required: true },
     monedas: { type: Object, required: true },
+    clasesAsiento: { type: Object, required: true },
+    cotizacion: { type: Object, default: null }, // diferida: dólar de la fecha del formulario
     fechaMinima: { type: String, required: true },
     fechaMaxima: { type: String, required: true },
     cuentas: { type: Array, required: true },
@@ -29,7 +31,9 @@ const cf3j_form = useForm({
     tipo_comprobante: cf3j_props.comprobante.tipo_comprobante,
     fecha: cf3j_props.comprobante.fecha,
     numero_correlativo: cf3j_props.comprobante.numero_correlativo,
+    clase_asiento: cf3j_props.comprobante.clase_asiento,
     moneda: cf3j_props.comprobante.moneda,
+    tipo_cambio: cf3j_props.comprobante.tipo_cambio,
     tipo_documento: cf3j_props.comprobante.tipo_documento ?? 'CHEQUE',
     numero_documento: cf3j_props.comprobante.numero_documento ?? '',
     glosa_general: cf3j_props.comprobante.glosa_general,
@@ -63,6 +67,8 @@ const guardar = () =>
                 :form="cf3j_form"
                 :tipos="tipos"
                 :monedas="monedas"
+                :clases-asiento="clasesAsiento"
+                :cotizacion="cotizacion"
                 :fecha-minima="fechaMinima"
                 :fecha-maxima="fechaMaxima"
                 :cuentas="cuentas"

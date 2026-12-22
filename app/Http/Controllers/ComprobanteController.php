@@ -10,6 +10,7 @@ use App\Http\Requests\UpdateComprobanteRequest;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
 use App\Models\ComprobanteEscaneadoHistorial;
+use App\Models\Cotizacion;
 use App\Models\Cuenta;
 use App\Models\DetalleComprobante;
 use App\Models\Entidad;
@@ -24,6 +25,7 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
+use Inertia\DeferProp;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
@@ -102,6 +104,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'moneda' => $cf3j_comprobante->moneda,
                 'total' => Montos::mostrar($cf3j_comprobante->totalCentavos()),
                 'estado' => $cf3j_comprobante->estado,
+                // Solo las que no son normales llevan etiqueta en la lista
+                'clase_asiento' => $cf3j_comprobante->clase_asiento === Comprobante::CLASE_NORMAL ? null : Comprobante::CLASES_ASIENTO[$cf3j_comprobante->clase_asiento],
                 // Todos son de la misma gestión: se consulta una sola vez si está cerrada
                 'modificable' => ! $cf3j_comprobante->esAnulado() && ! $cf3j_cerrada,
                 'tiene_escaneado' => (bool) $cf3j_comprobante->escaneado_exists,
@@ -123,10 +127,11 @@ class ComprobanteController extends Controller implements HasMiddleware
     }
 
     // Formulario de registro
-    public function create(): Response
+    public function create(Request $cf3j_peticion): Response
     {
         return Inertia::render('comprobantes/Create', [
             ...$this->datosFormulario(),
+            'cotizacion' => $this->cotizacionDiferida($cf3j_peticion, now()->toDateString()),
             'hoy' => now()->toDateString(),
             'entidades' => Entidad::query()->where('estado', true)->orderBy('razon_social')->get(['id', 'nit_ci', 'tipo_documento', 'razon_social', 'tipo_entidad']),
             'personal' => Personal::query()->where('estado', true)->orderBy('apellidos')->orderBy('nombres')->get()
@@ -176,6 +181,7 @@ class ComprobanteController extends Controller implements HasMiddleware
 
             $cf3j_comprobante = Comprobante::create([
                 'tipo_comprobante' => $cf3j_datos['tipo_comprobante'],
+                'clase_asiento' => $cf3j_datos['clase_asiento'] ?? Comprobante::CLASE_NORMAL,
                 'fecha' => $cf3j_datos['fecha'],
                 'gestion' => $cf3j_fecha->year,
                 'mes' => $cf3j_fecha->month,
@@ -184,7 +190,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'personal_id' => $cf3j_datos['destinatario_tipo'] === 'personal' ? $cf3j_datos['personal_id'] : null,
                 'usuario_id' => $cf3j_peticion->user()->id,
                 'moneda' => $cf3j_datos['moneda'],
-                'tipo_cambio' => null,
+                'tipo_cambio' => $cf3j_datos['tipo_cambio'] ?? null,
                 'glosa_general' => $cf3j_datos['glosa_general'],
                 'numero_documento' => $cf3j_datos['numero_documento'] ?? null,
                 'tipo_documento' => $cf3j_datos['tipo_documento'] ?? null,
@@ -220,7 +226,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'fecha' => $comprobante->fecha->format('d/m/Y'),
                 'gestion' => $comprobante->gestion,
                 'moneda' => $comprobante->moneda,
-                'tipo_cambio' => $comprobante->tipo_cambio,
+                'tipo_cambio' => Cotizacion::sinCeros($comprobante->tipo_cambio),
+                'clase_asiento' => Comprobante::CLASES_ASIENTO[$comprobante->clase_asiento],
                 'glosa_general' => $comprobante->glosa_general,
                 'numero_documento' => $comprobante->numero_documento,
                 'etiqueta_documento' => Comprobante::etiquetaDocumento($comprobante->tipo_documento),
@@ -265,7 +272,7 @@ class ComprobanteController extends Controller implements HasMiddleware
     }
 
     // Formulario de edición (vigente y de la gestión en curso; la fecha no sale de su mes)
-    public function edit(Comprobante $comprobante): Response|RedirectResponse
+    public function edit(Request $cf3j_peticion, Comprobante $comprobante): Response|RedirectResponse
     {
         if ($cf3j_bloqueo = $this->bloqueo($comprobante, cf3j_modificar: true)) {
             return $cf3j_bloqueo;
@@ -276,6 +283,7 @@ class ComprobanteController extends Controller implements HasMiddleware
 
         return Inertia::render('comprobantes/Edit', [
             ...$this->datosFormulario($comprobante->detalles->pluck('cuenta_id')->all()),
+            'cotizacion' => $this->cotizacionDiferida($cf3j_peticion, $comprobante->fecha->toDateString()),
             'fechaMinima' => $cf3j_fechaMinima,
             'fechaMaxima' => $cf3j_fechaMaxima,
             'comprobante' => [
@@ -287,6 +295,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'numero_correlativo' => str_pad((string) $comprobante->numero_correlativo, Comprobante::DIGITOS_NUMERO, '0', STR_PAD_LEFT),
                 'fecha' => $comprobante->fecha->toDateString(),
                 'moneda' => $comprobante->moneda,
+                'tipo_cambio' => Cotizacion::sinCeros($comprobante->tipo_cambio),
+                'clase_asiento' => $comprobante->clase_asiento,
                 'glosa_general' => $comprobante->glosa_general,
                 'numero_documento' => $comprobante->numero_documento,
                 'tipo_documento' => $comprobante->tipo_documento,
@@ -334,7 +344,9 @@ class ComprobanteController extends Controller implements HasMiddleware
                     $cf3j_actual->update([
                         'fecha' => $cf3j_datos['fecha'],
                         'numero_correlativo' => $cf3j_escrito !== null ? (int) $cf3j_escrito : $cf3j_actual->numero_correlativo,
+                        'clase_asiento' => $cf3j_datos['clase_asiento'] ?? $cf3j_actual->clase_asiento,
                         'moneda' => $cf3j_datos['moneda'],
+                        'tipo_cambio' => $cf3j_datos['tipo_cambio'] ?? null,
                         'glosa_general' => $cf3j_datos['glosa_general'],
                         'numero_documento' => $cf3j_datos['numero_documento'] ?? null,
                         'tipo_documento' => $cf3j_datos['tipo_documento'] ?? null,
@@ -496,6 +508,7 @@ class ComprobanteController extends Controller implements HasMiddleware
         return [
             'tipos' => Comprobante::TIPOS,
             'monedas' => Comprobante::MONEDAS,
+            'clasesAsiento' => Comprobante::CLASES_ASIENTO,
             'fechaMinima' => Comprobante::fechaMinima(),
             'fechaMaxima' => Comprobante::fechaMaxima(),
             'codigosTipo' => Comprobante::CODIGOS_TIPO,
@@ -507,6 +520,19 @@ class ComprobanteController extends Controller implements HasMiddleware
             'minGlosa' => Comprobante::MIN_GLOSA,
             'maxCheque' => Comprobante::MAX_CHEQUE,
         ];
+    }
+
+    // Dólar de la fecha del formulario (?fecha_cotizacion=, que Vue envía al cambiarla). Diferida: si la API demora, el formulario ya está abierto
+    private function cotizacionDiferida(Request $cf3j_peticion, string $cf3j_defecto): DeferProp
+    {
+        $cf3j_pedida = $this->textoFiltro($cf3j_peticion, 'fecha_cotizacion');
+        $cf3j_valida = Carbon::canBeCreatedFromFormat($cf3j_pedida, 'Y-m-d') && $cf3j_pedida >= Gestion::anioAnterior().'-01-01';
+        $cf3j_fecha = $cf3j_valida ? $cf3j_pedida : $cf3j_defecto;
+
+        return Inertia::defer(fn () => [
+            'fecha' => $cf3j_fecha,
+            'valor_usd' => Cotizacion::sinCeros(Cotizacion::delDia($cf3j_fecha)?->valor_usd),
+        ]);
     }
 
     // Cuentas activas que aceptan movimiento, con la ruta de sus padres; incluye las ya usadas aunque ya no estén disponibles

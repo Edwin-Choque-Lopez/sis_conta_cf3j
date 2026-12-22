@@ -40,7 +40,7 @@ class StoreComprobanteRequest extends FormRequest
     // Limpia los textos, el número de documento (sin espacios, en mayúsculas; vacío → null), el correlativo y los montos
     protected function prepareForValidation(): void
     {
-        $this->limpiarCampos(['glosa_general']);
+        $this->limpiarCampos(['glosa_general', 'tipo_cambio']);
 
         if (is_string($this->input('numero_documento'))) {
             $cf3j_documento = mb_strtoupper(preg_replace('/\s+/u', '', $this->input('numero_documento')));
@@ -75,10 +75,14 @@ class StoreComprobanteRequest extends FormRequest
 
         return [
             'tipo_comprobante' => ['required', 'string', Rule::in(array_keys(Comprobante::TIPOS))],
+            // Sin enviarla: normal al registrar y la que ya tenía al editar
+            'clase_asiento' => ['sometimes', 'required', 'string', Rule::in(array_keys(Comprobante::CLASES_ASIENTO))],
             // De la gestión en curso y hasta Comprobante::DIAS_MARGEN días después de hoy
             'fecha' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->fechaMinima(), 'before_or_equal:'.$this->fechaMaxima()],
             'numero_correlativo' => ['nullable', 'string', 'regex:'.self::CORRELATIVO],
             'moneda' => ['required', 'string', Rule::in(array_keys(Comprobante::MONEDAS))],
+            // En dólares es obligatorio: sin él no se podría pasar a bolivianos
+            'tipo_cambio' => ['nullable', 'required_if:moneda,USD', 'string', 'regex:'.StoreCotizacionRequest::VALOR_USD],
             'tipo_documento' => ['nullable', 'string', Rule::requiredIf($this->input('numero_documento') !== null), Rule::in(array_keys(Comprobante::TIPOS_DOCUMENTO))],
             'numero_documento' => ['nullable', 'string', 'regex:'.($this->esNumeroCheque() ? self::NUMERO_CHEQUE : self::NUMERO_DOCUMENTO)],
             'glosa_general' => ['required', ...$cf3j_glosa],
@@ -254,6 +258,9 @@ class StoreComprobanteRequest extends FormRequest
             'fecha.before_or_equal' => 'La fecha no puede ser posterior al '.Carbon::parse($this->fechaMaxima())->format('d/m/Y').'.',
             'numero_correlativo.regex' => 'El número solo admite dígitos (hasta '.Comprobante::DIGITOS_NUMERO.'); déjelo vacío para usar el siguiente.',
             'moneda.in' => 'Elija bolivianos o dólares.',
+            'clase_asiento.in' => 'Elija una clase de asiento de la lista.',
+            'tipo_cambio.required_if' => 'Escriba el tipo de cambio: es obligatorio en los comprobantes en dólares.',
+            'tipo_cambio.regex' => 'Escriba un valor mayor a cero con hasta 4 decimales (ej.: 11.71).',
             'tipo_documento.required' => 'Indique si el número es de un cheque, un recibo o del banco.',
             'tipo_documento.in' => 'Elija cheque, recibo o banco.',
             'numero_documento.regex' => $this->esNumeroCheque()
@@ -288,6 +295,8 @@ class StoreComprobanteRequest extends FormRequest
         return [
             'tipo_comprobante' => 'tipo de comprobante',
             'numero_correlativo' => 'número',
+            'clase_asiento' => 'clase de asiento',
+            'tipo_cambio' => 'tipo de cambio',
             'tipo_documento' => 'tipo de documento',
             'numero_documento' => mb_strtolower(Comprobante::etiquetaDocumento($this->tipoDocumento())),
             'glosa_general' => 'glosa general',

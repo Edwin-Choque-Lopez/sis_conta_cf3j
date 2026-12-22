@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
 
 // Comprobante contable (cabecera); sus líneas de debe y haber están en detalle_comprobantes. No se borra: se anula
 #[Table('comprobantes', timestamps: false)]
-#[Fillable(['tipo_comprobante', 'fecha', 'gestion', 'mes', 'numero_correlativo', 'entidad_id', 'personal_id', 'usuario_id',
+#[Fillable(['tipo_comprobante', 'clase_asiento', 'fecha', 'gestion', 'mes', 'numero_correlativo', 'entidad_id', 'personal_id', 'usuario_id',
     'moneda', 'tipo_cambio', 'glosa_general', 'numero_documento', 'tipo_documento', 'estado', 'motivo_anulacion', 'anulado_por', 'anulado_en'])]
 class Comprobante extends Model
 {
@@ -24,6 +24,16 @@ class Comprobante extends Model
         'EGRESO' => 'Comprobante de egreso',
         'TRASPASO' => 'Comprobante de traspaso',
     ];
+
+    // Clase de asiento: valor guardado => etiqueta; los reportes de resultados y saldos no toman en cuenta los de cierre
+    public const CLASES_ASIENTO = [
+        'NORMAL' => 'Normal',
+        'APERTURA' => 'Apertura',
+        'AJUSTE' => 'Ajuste',
+        'CIERRE' => 'Cierre',
+    ];
+
+    public const CLASE_NORMAL = 'NORMAL';
 
     // Monedas: código ISO => etiqueta
     public const MONEDAS = [
@@ -123,6 +133,7 @@ class Comprobante extends Model
             'fecha' => $this->fecha->toDateString(),
             'numero' => $this->numeroFormateado(),
             'moneda' => $this->moneda,
+            'tipo_cambio' => $this->tipo_cambio,
             'glosa_general' => $this->glosa_general,
             'numero_documento' => $this->numero_documento,
             'tipo_documento' => $this->tipo_documento,

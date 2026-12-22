@@ -121,6 +121,7 @@ const anular = (cf3j_comprobante) => {
                                     <span class="badge badge-soft badge-sm whitespace-nowrap" :class="ESTILOS_TIPO[cf3j_comprobante.tipo_comprobante]?.badge">
                                         {{ tipos[cf3j_comprobante.tipo_comprobante].replace('Comprobante de ', '') }}
                                     </span>
+                                    <span v-if="cf3j_comprobante.clase_asiento" class="badge badge-neutral badge-soft badge-sm ml-1">{{ cf3j_comprobante.clase_asiento }}</span>
                                 </td>
                                 <td>
                                     <Link :href="route('comprobantes.show', cf3j_comprobante.id)" class="font-mono link link-hover">{{ cf3j_comprobante.numero }}</Link>

@@ -28,6 +28,14 @@ export const ESTILOS_TIPO = {
     },
 };
 
+// Para qué sirve cada clase de asiento (Comprobante::CLASES_ASIENTO)
+export const AYUDAS_CLASE = {
+    NORMAL: 'Operaciones de todos los días',
+    APERTURA: 'Saldos con los que empieza la gestión',
+    AJUSTE: 'Correcciones antes de cerrar; cuentan en los reportes',
+    CIERRE: 'Deja las cuentas en cero al terminar el año; los reportes de resultados y saldos no lo suman',
+};
+
 // Dígitos del correlativo dentro del Nro. Doc. (Comprobante::DIGITOS_NUMERO)
 export const DIGITOS_NUMERO = 4;
 
