@@ -3,8 +3,10 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizaTextos;
+use App\Models\Entidad;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 // Validación al registrar un personal (UpdatePersonalRequest reutiliza estas reglas)
 class StorePersonalRequest extends FormRequest
@@ -35,6 +37,23 @@ class StorePersonalRequest extends FormRequest
             'nombres' => ['required', 'string', 'max:35', 'regex:'.self::SOLO_LETRAS],
             'apellidos' => ['required', 'string', 'max:35', 'regex:'.self::SOLO_LETRAS],
             'cargo' => ['required', 'string', 'max:40', 'regex:'.self::SOLO_LETRAS],
+        ];
+    }
+
+    // Una persona no se registra dos veces: si está activa en Entidades, no se repite en Personal
+    public function after(): array
+    {
+        return [
+            function (Validator $cf3j_validador) {
+                // Los repetidos que ya existían se pueden seguir editando
+                if ($this->route('personal')?->ci === $this->input('ci') || $cf3j_validador->errors()->has('ci')) {
+                    return;
+                }
+
+                if ($cf3j_entidad = Entidad::activaConCi($this->input('ci'))) {
+                    $cf3j_validador->errors()->add('ci', "Este CI ya está en Entidades ({$cf3j_entidad->razon_social}): desactive esa entidad antes de registrar a la persona en Personal.");
+                }
+            },
         ];
     }
 

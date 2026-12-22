@@ -4,6 +4,7 @@ import { Link, useForm } from '@inertiajs/vue3';
 import { Save } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import EntidadForm from '@/components/entidades/EntidadForm.vue';
+import { useGuardado } from '@/composables/useGuardado';
 
 const cf3j_props = defineProps({
     entidad: { type: Object, required: true },
@@ -18,7 +19,9 @@ const cf3j_form = useForm({
     razon_social: cf3j_props.entidad.razon_social,
 });
 
-const guardar = () => cf3j_form.put(route('entidades.update', cf3j_props.entidad.id));
+// Si el nombre ya sale en comprobantes, el servidor pide confirmarlo
+const { guardar: guardarFormulario } = useGuardado();
+const guardar = () => guardarFormulario(cf3j_form, 'put', route('entidades.update', cf3j_props.entidad.id));
 </script>
 
 <template>

@@ -13,7 +13,6 @@ return new class extends Migration
         Schema::create('comprobantes_escaneados_historial', function (Blueprint $cf3j_tabla) {
             $cf3j_tabla->id();
             $cf3j_tabla->foreignId('comprobante_id')->constrained('comprobantes')->restrictOnDelete()->comment('Comprobante al que perteneció');
-            $cf3j_tabla->unsignedSmallInteger('gestion')->index()->comment('Año del comprobante, para buscarlo fácil');
             $cf3j_tabla->foreignId('usuario_id')->constrained('usuarios')->restrictOnDelete()->comment('Usuario que lo había subido');
             $cf3j_tabla->foreignId('desvinculado_por')->constrained('usuarios')->restrictOnDelete()->comment('Usuario que editó el comprobante o reemplazó el PDF');
             $cf3j_tabla->dateTime('desvinculado_en')->comment('Cuándo dejó de ser el escaneado vigente');

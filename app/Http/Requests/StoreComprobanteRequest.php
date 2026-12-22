@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizaTextos;
+use App\Http\Requests\Concerns\PideConfirmacion;
 use App\Models\Comprobante;
 use App\Models\Gestion;
 use App\Support\Montos;
@@ -14,7 +15,7 @@ use Illuminate\Validation\Validator;
 // Validación al registrar un comprobante (UpdateComprobanteRequest reutiliza estas reglas)
 class StoreComprobanteRequest extends FormRequest
 {
-    use NormalizaTextos;
+    use NormalizaTextos, PideConfirmacion;
 
     // Número de cheque: solo dígitos, de 1 a 8 (Comprobante::MAX_CHEQUE)
     public const NUMERO_CHEQUE = '/^\d{1,8}$/';
@@ -221,7 +222,22 @@ class StoreComprobanteRequest extends FormRequest
                         .Montos::mostrar($cf3j_totalHaber).'). Diferencia: '.Montos::mostrar(abs($cf3j_totalDebe - $cf3j_totalHaber)).'.');
                 }
             },
+            fn (Validator $cf3j_validador) => $this->pedirConfirmacion($cf3j_validador, fn () => $this->avisoCheque()),
         ];
+    }
+
+    // Aviso si el cheque de un egreso ya está en otro egreso vigente (al editar, solo si el número cambió)
+    private function avisoCheque(): ?string
+    {
+        $cf3j_numero = $this->input('numero_documento');
+        $cf3j_actual = $this->comprobanteActual();
+
+        if ($this->tipoComprobante() !== 'EGRESO' || ! $this->esNumeroCheque() || $cf3j_numero === null
+            || ($cf3j_actual?->tipo_documento === 'CHEQUE' && $cf3j_actual->numero_documento === $cf3j_numero)) {
+            return null;
+        }
+
+        return Comprobante::avisoChequeRepetido($cf3j_numero, $cf3j_actual?->id);
     }
 
     // Mensajes propios

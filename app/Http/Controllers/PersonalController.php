@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\StorePersonalRequest;
 use App\Http\Requests\UpdatePersonalRequest;
+use App\Models\Entidad;
 use App\Models\Personal;
 use App\Models\Usuario;
 use Illuminate\Http\RedirectResponse;
@@ -33,8 +34,8 @@ class PersonalController extends Controller implements HasMiddleware
     // Listado con búsqueda, filtro por estado y paginación
     public function index(Request $cf3j_peticion): Response
     {
-        $cf3j_buscar = $cf3j_peticion->string('buscar')->trim()->value();
-        $cf3j_estado = $cf3j_peticion->string('estado')->value();
+        $cf3j_buscar = $this->textoFiltro($cf3j_peticion, 'buscar');
+        $cf3j_estado = $this->textoFiltro($cf3j_peticion, 'estado');
 
         $cf3j_usuarioActual = $cf3j_peticion->user();
 
@@ -147,6 +148,13 @@ class PersonalController extends Controller implements HasMiddleware
         // Nadie bloquea ni devuelve el acceso a un usuario con más permisos que él
         if (! $this->puedeModificar($cf3j_peticion->user(), $personal)) {
             Inertia::flash('error', 'No puede cambiar el estado de esta persona: su usuario tiene más permisos que usted.');
+
+            return back();
+        }
+
+        // Al activar tampoco se repite una persona que ya está activa en Entidades
+        if (! $personal->estado && Entidad::activaConCi($personal->ci)) {
+            Inertia::flash('error', 'No se puede activar: esa persona ya está activa en Entidades con el mismo CI. Desactive primero esa entidad.');
 
             return back();
         }

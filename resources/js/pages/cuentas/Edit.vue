@@ -4,6 +4,7 @@ import { Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CuentaForm from '@/components/cuentas/CuentaForm.vue';
 import CampoCodigoCuenta from '@/components/cuentas/CampoCodigoCuenta.vue';
+import { useGuardado } from '@/composables/useGuardado';
 
 const cf3j_props = defineProps({
     cuenta: { type: Object, required: true },
@@ -21,11 +22,12 @@ const cf3j_form = useForm({
     descripcion_uso: cf3j_props.cuenta.descripcion_uso ?? '',
 });
 
-// El correlativo solo se envía si la cuenta permite cambiar su código
+// El correlativo solo se envía si la cuenta permite cambiar su código; si el nombre ya sale en comprobantes, el servidor pide confirmarlo
+const { guardar: guardarFormulario } = useGuardado();
 const guardar = () =>
-    cf3j_form
-        .transform(({ correlativo: cf3j_correlativo, ...cf3j_datos }) => (cf3j_props.puedeCambiarCodigo ? { ...cf3j_datos, correlativo: cf3j_correlativo } : cf3j_datos))
-        .put(route('plan_cuentas.update', cf3j_props.cuenta.id));
+    guardarFormulario(cf3j_form, 'put', route('plan_cuentas.update', cf3j_props.cuenta.id), ({ correlativo: cf3j_correlativo, ...cf3j_datos }) =>
+        cf3j_props.puedeCambiarCodigo ? { ...cf3j_datos, correlativo: cf3j_correlativo } : cf3j_datos,
+    );
 </script>
 
 <template>

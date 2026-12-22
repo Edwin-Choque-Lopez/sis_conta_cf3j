@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CabecerasSeguridad;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\VerificarUsuarioActivo;
 use Illuminate\Foundation\Application;
@@ -19,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $cf3j_middleware): void {
+        // Cabeceras de seguridad en todas las respuestas (también en las de error)
+        $cf3j_middleware->append(CabecerasSeguridad::class);
+
         // Inertia: se ejecuta en cada petición web y comparte datos con Vue
         $cf3j_middleware->web(append: [
             HandleInertiaRequests::class,

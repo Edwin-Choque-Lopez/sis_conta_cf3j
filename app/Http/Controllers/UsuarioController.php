@@ -42,8 +42,8 @@ class UsuarioController extends Controller implements HasMiddleware
     // Listado con búsqueda por correo, CI o nombre del personal, filtro por estado y paginación
     public function index(Request $cf3j_peticion): Response
     {
-        $cf3j_buscar = $cf3j_peticion->string('buscar')->trim()->value();
-        $cf3j_estado = $cf3j_peticion->string('estado')->value();
+        $cf3j_buscar = $this->textoFiltro($cf3j_peticion, 'buscar');
+        $cf3j_estado = $this->textoFiltro($cf3j_peticion, 'estado');
         $cf3j_usuarioActual = $cf3j_peticion->user();
 
         $cf3j_usuarios = Usuario::query()

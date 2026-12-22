@@ -2,6 +2,7 @@
 
 // Pruebas de los seeders de roles, permisos y usuarios iniciales
 
+use App\Models\Cuenta;
 use App\Models\Usuario;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\RolesPermisosSeeder;
@@ -49,7 +50,7 @@ test('el contador inicia sesión y ve el plan de cuentas pero no puede eliminar'
         ->assertRedirect('/dashboard');
 
     $this->get(route('plan_cuentas.index'))->assertOk();
-    $this->delete(route('plan_cuentas.destroy', 2))->assertForbidden();
+    $this->delete(route('plan_cuentas.destroy', Cuenta::where('nivel', 2)->first()))->assertForbidden();
 });
 
 test('volver a ejecutar los seeders no duplica datos', function () {

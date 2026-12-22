@@ -44,6 +44,12 @@ class Entidad extends Model
         ];
     }
 
+    // Entidad activa (Persona u Otro) con ese CI (para no registrarla también en Personal)
+    public static function activaConCi(string $cf3j_ci): ?self
+    {
+        return static::query()->where('tipo_documento', 'CI')->where('nit_ci', $cf3j_ci)->where('estado', true)->first();
+    }
+
     // Comprobantes emitidos a nombre de la entidad
     public function comprobantes(): HasMany
     {

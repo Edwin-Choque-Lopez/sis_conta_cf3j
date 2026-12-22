@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\GuardaArchivos;
 use App\Http\Requests\SubirDocumentoIdentidadRequest;
 use App\Models\DocumentoIdentidad;
 use App\Models\Entidad;
@@ -18,6 +19,8 @@ use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 // Documentos de identidad escaneados de una entidad (CI o NIT): subir varios, ver, descargar y reemplazar; no se eliminan
 class DocumentoIdentidadController extends Controller implements HasMiddleware
 {
+    use GuardaArchivos;
+
     // Mensaje cuando el PDF ya no está en el disco
     public const ERROR_ARCHIVO_PERDIDO = 'No se encontró el archivo en el servidor: vuelva a subirlo con «Reemplazar».';
 
@@ -121,6 +124,6 @@ class DocumentoIdentidadController extends Controller implements HasMiddleware
     {
         $cf3j_nombre = Str::lower($cf3j_tipo).'-'.Str::lower(Str::random(10)).'.pdf';
 
-        return $cf3j_archivo->storeAs(DocumentoIdentidad::CARPETA.'/'.$cf3j_entidad->id, $cf3j_nombre, DocumentoIdentidad::DISCO);
+        return $this->guardarEnDisco($cf3j_archivo, DocumentoIdentidad::CARPETA.'/'.$cf3j_entidad->id, $cf3j_nombre, DocumentoIdentidad::DISCO);
     }
 }

@@ -73,6 +73,15 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Inicios de sesión, fallos, bloqueos y salidas (App\Listeners\RegistrarAccesos): un archivo por día
+        'seguridad' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/seguridad.log'),
+            'level' => 'info',
+            'max_files' => env('LOG_SEGURIDAD_DIAS', 180),
+            'replace_placeholders' => true,
+        ],
+
         'monthly' => [
             'driver' => 'monthly',
             'path' => storage_path('logs/laravel.log'),

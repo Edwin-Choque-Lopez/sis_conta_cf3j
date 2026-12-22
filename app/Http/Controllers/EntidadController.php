@@ -7,6 +7,7 @@ use App\Http\Requests\StoreEntidadRequest;
 use App\Http\Requests\UpdateEntidadRequest;
 use App\Models\DocumentoIdentidad;
 use App\Models\Entidad;
+use App\Models\Personal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -34,9 +35,9 @@ class EntidadController extends Controller implements HasMiddleware
     public function index(Request $cf3j_peticion): Response
     {
         $cf3j_filtros = [
-            'buscar' => $cf3j_peticion->string('buscar')->trim()->value(),
-            'tipo_entidad' => $cf3j_peticion->string('tipo_entidad')->value(),
-            'estado' => $cf3j_peticion->string('estado')->value(),
+            'buscar' => $this->textoFiltro($cf3j_peticion, 'buscar'),
+            'tipo_entidad' => $this->textoFiltro($cf3j_peticion, 'tipo_entidad'),
+            'estado' => $this->textoFiltro($cf3j_peticion, 'estado'),
             'por_pagina' => $this->porPaginaElegido($cf3j_peticion),
         ];
 
@@ -114,6 +115,13 @@ class EntidadController extends Controller implements HasMiddleware
     // Activa o desactiva la entidad (nunca se elimina)
     public function cambiarEstado(Entidad $entidad): RedirectResponse
     {
+        // Al activar tampoco se repite una persona que ya está activa en Personal
+        if (! $entidad->estado && $entidad->tipo_documento === 'CI' && Personal::activoConCi($entidad->nit_ci)) {
+            Inertia::flash('error', 'No se puede activar: esa persona ya está activa en Personal con el mismo CI.');
+
+            return back();
+        }
+
         $entidad->update(['estado' => ! $entidad->estado]);
 
         Inertia::flash('success', $entidad->estado

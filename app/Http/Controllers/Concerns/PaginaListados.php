@@ -4,13 +4,21 @@ namespace App\Http\Controllers\Concerns;
 
 use Illuminate\Http\Request;
 
-// Cantidad de registros por página de los listados: solo 20, 30 o 50 (?por_pagina=); cualquier otro valor usa 20
+// Lectura de los filtros de los listados y cantidad de registros por página: solo 20, 30 o 50 (?por_pagina=); cualquier otro valor usa 20
 trait PaginaListados
 {
     // Opciones que el usuario puede elegir (las mismas que muestra Paginacion.vue)
     public const OPCIONES_POR_PAGINA = [20, 30, 50];
 
     public const POR_PAGINA_DEFECTO = 20;
+
+    // Filtro de texto de la dirección, sin espacios sobrantes; si llega como arreglo (?buscar[]=x) se ignora
+    protected function textoFiltro(Request $cf3j_peticion, string $cf3j_clave): string
+    {
+        $cf3j_valor = $cf3j_peticion->query($cf3j_clave);
+
+        return is_string($cf3j_valor) ? trim($cf3j_valor) : '';
+    }
 
     // Registros por página pedidos, limitados a las opciones permitidas
     protected function porPagina(Request $cf3j_peticion): int

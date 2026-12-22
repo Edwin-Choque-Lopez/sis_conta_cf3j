@@ -106,12 +106,15 @@ class Gestion extends Model
         return static::query()->firstOrCreate(['anio' => $cf3j_anio], ['estado' => self::ESTADO_ABIERTA]);
     }
 
-    // Fila de la gestión bloqueada hasta el fin de la transacción (cerrar, reabrir y guardar comprobantes se esperan entre sí)
-    public static function bloquear(int $cf3j_anio): self
+    // Ejecuta la acción en una transacción con la fila de la gestión bloqueada y se la entrega recién leída: cerrar, reabrir,
+    // registrar, editar, anular y subir escaneados se esperan entre sí. El bloqueo va primero: leer antes dejaría ver datos viejos
+    public static function conBloqueo(int $cf3j_anio, callable $cf3j_accion): mixed
     {
-        self::delAnio($cf3j_anio);
+        self::delAnio($cf3j_anio); // fuera de la transacción: la fila ya existe cuando se bloquea
 
-        return static::query()->where('anio', $cf3j_anio)->lockForUpdate()->firstOrFail();
+        return DB::transaction(fn () => $cf3j_accion(
+            static::query()->where('anio', $cf3j_anio)->lockForUpdate()->firstOrFail(),
+        ));
     }
 
     // Mensaje para las gestiones cerradas
@@ -174,9 +177,7 @@ class Gestion extends Model
             ->pluck('anio');
 
         foreach ($cf3j_pendientes as $cf3j_anio) {
-            DB::transaction(function () use ($cf3j_anio, &$cf3j_cerradas) {
-                $cf3j_gestion = self::bloquear($cf3j_anio);
-
+            self::conBloqueo($cf3j_anio, function (self $cf3j_gestion) use ($cf3j_anio, &$cf3j_cerradas) {
                 if (! $cf3j_gestion->esCerrada() && now()->greaterThanOrEqualTo($cf3j_gestion->fechaCierreAutomatico())) {
                     $cf3j_gestion->cerrar('AUTOMATICO');
                     $cf3j_cerradas[] = $cf3j_anio;

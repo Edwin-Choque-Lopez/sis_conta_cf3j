@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\GuardaArchivos;
 use App\Http\Requests\SubirEscaneadoRequest;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
@@ -12,7 +13,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -21,6 +21,8 @@ use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 // Comprobante escaneado y firmado (tabla comprobantes_escaneados): subir, ver y reemplazar; uno por comprobante, vigente o anulado; en una gestión cerrada solo se ve
 class EscaneadoController extends Controller implements HasMiddleware
 {
+    use GuardaArchivos;
+
     // Mensajes de error
     public const ERROR_YA_TIENE = 'El comprobante ya tiene su escaneado: use «Reemplazar escaneado» para cambiarlo.';
 
@@ -42,7 +44,7 @@ class EscaneadoController extends Controller implements HasMiddleware
     // Sube el primer escaneado del comprobante
     public function subir(SubirEscaneadoRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
     {
-        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, cf3j_modificar: true)) {
             return $cf3j_bloqueo;
         }
 
@@ -54,14 +56,27 @@ class EscaneadoController extends Controller implements HasMiddleware
 
         $cf3j_ruta = $this->guardarArchivo($cf3j_peticion->file('archivo'), $comprobante);
 
-        // Si otra persona lo subió a la vez, el índice único lo impide: se borra el archivo que sobra
+        // Con la gestión bloqueada se revisa otra vez que siga abierta; si otra persona lo subió a la vez, el índice único lo impide
         try {
-            ComprobanteEscaneado::create(['comprobante_id' => $comprobante->id, 'usuario_id' => $cf3j_peticion->user()->id, 'ruta_archivo' => $cf3j_ruta]);
-        } catch (UniqueConstraintViolationException) {
-            Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_ruta);
-            Inertia::flash('error', self::ERROR_YA_TIENE);
+            $cf3j_error = Gestion::conBloqueo($comprobante->gestion, function (Gestion $cf3j_gestion) use ($comprobante, $cf3j_peticion, $cf3j_ruta) {
+                if ($cf3j_gestion->esCerrada()) {
+                    return Gestion::errorCerrada($cf3j_gestion->anio);
+                }
 
-            return back();
+                ComprobanteEscaneado::create(['comprobante_id' => $comprobante->id, 'usuario_id' => $cf3j_peticion->user()->id, 'ruta_archivo' => $cf3j_ruta]);
+
+                return null;
+            });
+        } catch (UniqueConstraintViolationException) {
+            $cf3j_error = self::ERROR_YA_TIENE;
+        } catch (\Throwable $cf3j_excepcion) {
+            Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_ruta);
+
+            throw $cf3j_excepcion;
+        }
+
+        if ($cf3j_error !== null) {
+            return $this->descartarArchivo($cf3j_ruta, $cf3j_error);
         }
 
         Inertia::flash('success', 'Escaneado de '.mb_strtolower($comprobante->titulo()).' subido.');
@@ -69,10 +84,10 @@ class EscaneadoController extends Controller implements HasMiddleware
         return back();
     }
 
-    // Reemplaza el escaneado por otro PDF; el anterior se borra del servidor
+    // Reemplaza el escaneado por otro PDF; el anterior pasa al historial
     public function reemplazar(SubirEscaneadoRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
     {
-        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, cf3j_modificar: true)) {
             return $cf3j_bloqueo;
         }
 
@@ -88,17 +103,32 @@ class EscaneadoController extends Controller implements HasMiddleware
 
         // El PDF anterior no se borra: pasa al historial con el motivo «Escaneado reemplazado»
         try {
-            DB::transaction(function () use ($comprobante, $cf3j_ruta, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
-                $cf3j_archivo = ComprobanteEscaneado::query()->where('comprobante_id', $comprobante->id)->lockForUpdate()->firstOrFail();
+            $cf3j_error = Gestion::conBloqueo($comprobante->gestion, function (Gestion $cf3j_gestion) use ($comprobante, $cf3j_ruta, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
+                if ($cf3j_gestion->esCerrada()) {
+                    return Gestion::errorCerrada($cf3j_gestion->anio);
+                }
+
+                // Pudo pasar al historial mientras tanto, si otra persona editó el comprobante
+                $cf3j_archivo = ComprobanteEscaneado::query()->where('comprobante_id', $comprobante->id)->lockForUpdate()->first();
+                if ($cf3j_archivo === null) {
+                    return self::ERROR_SIN_ESCANEADO;
+                }
+
                 $cf3j_rutaOriginal = $cf3j_archivo->ruta_archivo;
                 $cf3j_archivado = ComprobanteEscaneadoHistorial::archivar($cf3j_archivo, $comprobante, $cf3j_peticion->user()->id, ComprobanteEscaneadoHistorial::MOTIVO_REEMPLAZADO);
                 $cf3j_archivo->update(['ruta_archivo' => $cf3j_ruta, 'usuario_id' => $cf3j_peticion->user()->id]);
+
+                return null;
             });
-        } catch (\Throwable $cf3j_error) {
+        } catch (\Throwable $cf3j_excepcion) {
             $cf3j_archivado?->deshacerMovimiento($cf3j_rutaOriginal);
             Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_ruta);
 
-            throw $cf3j_error;
+            throw $cf3j_excepcion;
+        }
+
+        if ($cf3j_error !== null) {
+            return $this->descartarArchivo($cf3j_ruta, $cf3j_error);
         }
 
         Inertia::flash('success', 'Escaneado de '.mb_strtolower($comprobante->titulo()).' reemplazado; el anterior quedó en el historial.');
@@ -151,11 +181,20 @@ class EscaneadoController extends Controller implements HasMiddleware
     {
         $cf3j_nombre = $cf3j_comprobante->numeroFormateado().'-'.Str::lower(Str::random(10)).'.pdf';
 
-        return $cf3j_archivo->storeAs(ComprobanteEscaneado::CARPETA.'/'.$cf3j_comprobante->gestion, $cf3j_nombre, ComprobanteEscaneado::DISCO);
+        return $this->guardarEnDisco($cf3j_archivo, ComprobanteEscaneado::CARPETA.'/'.$cf3j_comprobante->gestion, $cf3j_nombre, ComprobanteEscaneado::DISCO);
+    }
+
+    // Borra el PDF recién subido que ya no corresponde y vuelve con el motivo
+    private function descartarArchivo(string $cf3j_ruta, string $cf3j_motivo): RedirectResponse
+    {
+        Storage::disk(ComprobanteEscaneado::DISCO)->delete($cf3j_ruta);
+        Inertia::flash('error', $cf3j_motivo);
+
+        return back();
     }
 
     // Los comprobantes de gestiones antiguas no se consultan; en una gestión cerrada no se sube ni se reemplaza el escaneado
-    private function bloqueo(Comprobante $cf3j_comprobante, bool $modificar = false): ?RedirectResponse
+    private function bloqueo(Comprobante $cf3j_comprobante, bool $cf3j_modificar = false): ?RedirectResponse
     {
         if (! $cf3j_comprobante->esDeGestionVisible()) {
             Inertia::flash('error', ComprobanteController::ERROR_OTRA_GESTION);
@@ -163,7 +202,7 @@ class EscaneadoController extends Controller implements HasMiddleware
             return to_route('comprobantes.index');
         }
 
-        if ($modificar && $cf3j_comprobante->esDeGestionCerrada()) {
+        if ($cf3j_modificar && $cf3j_comprobante->esDeGestionCerrada()) {
             Inertia::flash('error', Gestion::errorCerrada($cf3j_comprobante->gestion));
 
             return back();

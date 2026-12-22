@@ -8,6 +8,7 @@ import ComprobanteForm from '@/components/comprobantes/ComprobanteForm.vue';
 import SelectorTipo from '@/components/comprobantes/SelectorTipo.vue';
 import { formatearNumero, mesDeFecha, periodoDeFecha } from '@/components/comprobantes/tiposComprobante';
 import { useConfirmacion } from '@/composables/useConfirmacion';
+import { useGuardado } from '@/composables/useGuardado';
 
 const cf3j_props = defineProps({
     tipos: { type: Object, required: true },
@@ -80,7 +81,9 @@ const cambiarTipo = async () => {
     }
 };
 
-const guardar = () => cf3j_form.post(route('comprobantes.store'));
+// Si el cheque ya está en otro egreso, el servidor pide confirmarlo
+const { guardar: guardarFormulario } = useGuardado();
+const guardar = () => guardarFormulario(cf3j_form, 'post', route('comprobantes.store'));
 </script>
 
 <template>

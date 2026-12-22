@@ -19,6 +19,7 @@ class VerificarUsuarioActivo
             Auth::guard('web')->logout();
             $cf3j_peticion->session()->invalidate();
             $cf3j_peticion->session()->regenerateToken();
+            Inertia::clearHistory();
 
             Inertia::flash('error', 'Su cuenta fue desactivada. Comuníquese con el administrador.');
 

@@ -42,10 +42,15 @@ class RolesPermisosSeeder extends Seeder
 
         // Crea cada permiso si todavía no existe
         $cf3j_nombres = [];
+        $cf3j_nuevos = [];
         foreach (self::PERMISOS as $cf3j_modulo => $cf3j_acciones) {
             foreach ($cf3j_acciones as $cf3j_accion) {
                 $cf3j_nombres[] = "{$cf3j_modulo}.{$cf3j_accion}";
-                Permission::firstOrCreate(['name' => "{$cf3j_modulo}.{$cf3j_accion}"]);
+                $cf3j_permiso = Permission::firstOrCreate(['name' => "{$cf3j_modulo}.{$cf3j_accion}"]);
+
+                if ($cf3j_permiso->wasRecentlyCreated) {
+                    $cf3j_nuevos[] = $cf3j_permiso->name;
+                }
             }
         }
 
@@ -61,7 +66,11 @@ class RolesPermisosSeeder extends Seeder
             ->reject(fn (Permission $cf3j_permiso) => in_array(strtok($cf3j_permiso->name, '.'), self::MODULOS_SOLO_ADMINISTRADOR)
                 || in_array($cf3j_permiso->name, self::PERMISOS_SOLO_ADMINISTRADOR));
 
-        Role::firstOrCreate(['name' => Usuario::ROL_CONTADOR])
-            ->syncPermissions($cf3j_permisosContador);
+        $cf3j_contador = Role::firstOrCreate(['name' => Usuario::ROL_CONTADOR]);
+
+        // Si el rol ya existía, solo recibe los permisos nuevos: se respeta lo que el SUPER ADMINISTRADOR cambió en Roles
+        $cf3j_contador->givePermissionTo($cf3j_contador->wasRecentlyCreated
+            ? $cf3j_permisosContador
+            : $cf3j_permisosContador->whereIn('name', $cf3j_nuevos));
     }
 }

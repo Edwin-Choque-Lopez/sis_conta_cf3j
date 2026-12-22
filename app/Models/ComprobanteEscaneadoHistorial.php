@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 // Escaneado anterior de un comprobante: el PDF firmado que dejó de valer al editar el comprobante o al reemplazarlo
 #[Table('comprobantes_escaneados_historial', timestamps: false)]
-#[Fillable(['comprobante_id', 'gestion', 'usuario_id', 'desvinculado_por', 'desvinculado_en', 'motivo', 'ruta_archivo'])]
+#[Fillable(['comprobante_id', 'usuario_id', 'desvinculado_por', 'desvinculado_en', 'motivo', 'ruta_archivo'])]
 class ComprobanteEscaneadoHistorial extends Model
 {
     // Motivos por los que un escaneado pasa al historial
@@ -48,7 +48,6 @@ class ComprobanteEscaneadoHistorial extends Model
         try {
             return self::create([
                 'comprobante_id' => $cf3j_comprobante->id,
-                'gestion' => $cf3j_comprobante->gestion,
                 'usuario_id' => $cf3j_escaneado->usuario_id,
                 'desvinculado_por' => $cf3j_usuarioId,
                 'desvinculado_en' => now(),

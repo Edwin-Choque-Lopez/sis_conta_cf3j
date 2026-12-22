@@ -3,7 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizaTextos;
+use App\Http\Requests\Concerns\PideConfirmacion;
 use App\Http\Requests\Concerns\ValidaCorrelativo;
+use App\Models\Comprobante;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -11,7 +13,7 @@ use Illuminate\Validation\Validator;
 // Validación al editar una cuenta: nombre, descripción y, si no tiene subcuentas ni movimientos, el correlativo del código
 class UpdateCuentaRequest extends FormRequest
 {
-    use NormalizaTextos, ValidaCorrelativo;
+    use NormalizaTextos, PideConfirmacion, ValidaCorrelativo;
 
     // El permiso ya lo valida el middleware del controlador
     public function authorize(): bool
@@ -63,6 +65,13 @@ class UpdateCuentaRequest extends FormRequest
 
                 $this->validarCorrelativo($cf3j_validador, $cf3j_cuenta->padre, $cf3j_cuenta);
             },
+            // Si cambia el nombre, avisa en cuántos comprobantes se verá
+            fn (Validator $cf3j_validador) => $this->pedirConfirmacion($cf3j_validador, function () {
+                $cf3j_cuenta = $this->route('cuenta');
+
+                return $this->input('nombre_cuenta') === $cf3j_cuenta->nombre_cuenta ? null
+                    : Comprobante::avisoCambioNombre(Comprobante::query()->whereHas('detalles', fn ($cf3j_detalle) => $cf3j_detalle->where('cuenta_id', $cf3j_cuenta->id)));
+            }),
         ];
     }
 

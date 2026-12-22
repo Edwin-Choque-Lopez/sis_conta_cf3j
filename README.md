@@ -76,14 +76,15 @@ Revisa también `APP_TIMEZONE` (por defecto `America/La_Paz`).
 php artisan migrate --seed
 ```
 
-Esto crea las tablas, los roles (Administrador, Contador, Auxiliar contable, Consulta) con sus permisos
-y el usuario administrador:
+Esto crea las tablas, los permisos, los roles SUPER ADMINISTRADOR y CONTADOR, el plan de cuentas inicial, datos de
+ejemplo de personal y entidades, y estos usuarios:
 
-| Correo | Contraseña |
-|---|---|
-| `admin@campoferial.test` | `password` |
+| Correo | Contraseña | Rol |
+|---|---|---|
+| `admin@campoferial3dejulio.com` | `admin123` | SUPER ADMINISTRADOR |
+| `contador@campoferial3dejulio.com` | `contador123` | CONTADOR |
 
-> ⚠️ Cambia esta contraseña en cualquier entorno que no sea de desarrollo.
+> ⚠️ Estas contraseñas son solo para desarrollo: cámbialas en cualquier otro entorno.
 
 ### 6. Ejecutar en desarrollo
 
@@ -101,6 +102,22 @@ npm run dev          # terminal 2
 
 ---
 
+## Instalación segura (servidor definitivo)
+
+1. En `.env`: `APP_ENV=production`, `APP_DEBUG=false` y `APP_URL` con la dirección real. Con `APP_DEBUG=true`, un error
+   muestra rutas, consultas y configuración a cualquiera.
+2. Usa HTTPS y agrega `SESSION_SECURE_COOKIE=true`. Sin HTTPS, la contraseña viaja sin cifrar y el navegador no puede
+   cifrar las páginas guardadas en su historial.
+3. Conecta con un usuario propio de MariaDB (paso 4), nunca con `root`.
+4. El servidor web debe publicar solo la carpeta `public/`. Los PDF están en `storage/app/private` y salen por el sistema.
+5. `upload_max_filesize` y `post_max_size` de PHP: al menos `11M`, para aceptar escaneados de 10 MB.
+6. Cambia las contraseñas iniciales antes de cargar datos reales y no vuelvas a ejecutar `UsuariosSeeder`: las reinicia.
+7. Ejecuta `composer install --no-dev --optimize-autoloader`, `npm run build` y `php artisan optimize`.
+8. Respalda cada día la base de datos **y** `storage/app/private`: uno sin el otro no sirve.
+9. Cada mes ejecuta `composer audit` y `npm audit`. Los accesos quedan en `storage/logs/seguridad-AAAA-MM-DD.log`.
+
+---
+
 ## Comandos útiles
 
 | Comando | Descripción |
@@ -111,6 +128,8 @@ npm run dev          # terminal 2
 | `php artisan route:list --except-vendor` | Lista las rutas del sistema |
 | `php artisan migrate:fresh --seed` | Reconstruye la base de datos (⚠️ borra todos los datos) |
 | `php artisan permission:cache-reset` | Limpia la caché de roles y permisos |
+| `php artisan personas:repetidas` | Lista a las personas que están en Personal y en Entidades (solo consulta) |
+| `composer audit` y `npm audit` | Buscan fallos de seguridad conocidos en las dependencias |
 | `php artisan optimize:clear` | Limpia todas las cachés |
 
 ---
@@ -123,7 +142,7 @@ app/Http/Requests/        Validaciones
 app/Models/               Modelos Eloquent
 routes/web.php            Rutas
 database/migrations/      Estructura de la base de datos
-database/seeders/         Datos iniciales (roles, permisos, administrador)
+database/seeders/         Datos iniciales (roles, permisos, usuarios, plan de cuentas)
 resources/views/app.blade.php   Plantilla raíz (única vista Blade)
 resources/js/pages/       Páginas Vue (una carpeta por módulo)
 resources/js/layouts/     Layouts (menú lateral, login)

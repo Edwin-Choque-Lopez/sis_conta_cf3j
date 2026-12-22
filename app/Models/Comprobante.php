@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\Montos;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -229,6 +230,65 @@ class Comprobante extends Model
     public function numeroFormateado(): string
     {
         return self::formatearNumero($this->tipo_comprobante, $this->mes, $this->numero_correlativo);
+    }
+
+    // Egresos vigentes de las gestiones visibles que ya usan el cheque (0123 y 123 son el mismo; $cf3j_ignorar: el que se edita)
+    public static function egresosConCheque(string $cf3j_numero, ?int $cf3j_ignorar = null): Builder
+    {
+        $cf3j_sinCeros = ltrim($cf3j_numero, '0') ?: '0';
+
+        return static::query()
+            ->where('tipo_comprobante', 'EGRESO')
+            ->where('estado', self::ESTADO_VIGENTE)
+            ->whereIn('gestion', Gestion::aniosVisibles())
+            ->where('tipo_documento', 'CHEQUE')
+            ->whereIn('numero_documento', array_map(
+                fn (int $cf3j_largo) => str_pad($cf3j_sinCeros, $cf3j_largo, '0', STR_PAD_LEFT),
+                range(strlen($cf3j_sinCeros), max(self::MAX_CHEQUE, strlen($cf3j_sinCeros))),
+            ))
+            ->when($cf3j_ignorar, fn ($cf3j_consulta) => $cf3j_consulta->whereKeyNot($cf3j_ignorar))
+            ->orderByDesc('fecha')
+            ->orderByDesc('id');
+    }
+
+    // Aviso si el cheque ya está en otro egreso vigente; null si no. No se rechaza: el sistema no guarda de qué banco es
+    public static function avisoChequeRepetido(string $cf3j_numero, ?int $cf3j_ignorar = null): ?string
+    {
+        $cf3j_egresos = self::egresosConCheque($cf3j_numero, $cf3j_ignorar)->get(['id', 'tipo_comprobante', 'mes', 'numero_correlativo', 'fecha']);
+
+        if ($cf3j_egresos->isEmpty()) {
+            return null;
+        }
+
+        // Se nombran hasta tres; del resto, solo cuántos son
+        $cf3j_lista = $cf3j_egresos->take(3)
+            ->map(fn (self $cf3j_egreso) => $cf3j_egreso->numeroFormateado().' ('.$cf3j_egreso->fecha->format('d/m/Y').')')
+            ->implode(', ');
+        $cf3j_resto = $cf3j_egresos->count() - 3;
+
+        return "El cheque {$cf3j_numero} ya está en ".($cf3j_egresos->count() === 1 ? 'el egreso ' : 'los egresos ').$cf3j_lista
+            .($cf3j_resto > 0 ? " y {$cf3j_resto} más" : '').'. Continúe solo si es otro cheque (por ejemplo, de otro banco).';
+    }
+
+    // Aviso al renombrar algo que ya sale en comprobantes (entidad, personal o cuenta); null si no está en ninguno
+    public static function avisoCambioNombre(Builder $cf3j_comprobantes): ?string
+    {
+        $cf3j_porGestion = $cf3j_comprobantes->toBase()
+            ->selectRaw('gestion, count(*) as total')
+            ->groupBy('gestion')
+            ->pluck('total', 'gestion');
+        $cf3j_total = (int) $cf3j_porGestion->sum();
+
+        if ($cf3j_total === 0) {
+            return null;
+        }
+
+        $cf3j_cerradas = Gestion::query()->where('estado', Gestion::ESTADO_CERRADA)->pluck('anio')->all();
+        $cf3j_enCerradas = (int) $cf3j_porGestion->only($cf3j_cerradas)->sum();
+
+        return "El nombre nuevo se verá en {$cf3j_total} ".($cf3j_total === 1 ? 'comprobante ya registrado' : 'comprobantes ya registrados')
+            .($cf3j_enCerradas > 0 ? ", {$cf3j_enCerradas} de una gestión cerrada" : '')
+            .'. Los escaneados firmados conservan el nombre anterior.';
     }
 
     // Nombre del número de respaldo según su tipo: N° de cheque, N° de recibo o N° de banco

@@ -33,7 +33,7 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            'serve' => false, // sin ruta /storage: los PDF solo salen por los controladores, que revisan el permiso
             'throw' => false,
             'report' => false,
         ],

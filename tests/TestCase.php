@@ -3,6 +3,7 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Monolog\Handler\NullHandler;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -12,5 +13,8 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         $this->withoutVite();
+
+        // Las pruebas de login no escriben en el registro de seguridad real
+        config(['logging.channels.seguridad' => ['driver' => 'monolog', 'handler' => NullHandler::class]]);
     }
 }

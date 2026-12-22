@@ -40,10 +40,10 @@ Route::middleware(['auth', 'activo'])->group(function () {
     // Gestiones (años contables): la anterior se cierra a mano o sola el 1 de julio, y se puede reabrir
     Route::get('/gestiones', [GestionController::class, 'index'])->name('gestiones.index');
     Route::patch('/gestiones/{anio}/cerrar', [GestionController::class, 'cerrar'])
-        ->whereNumber('anio')
+        ->where('anio', '[0-9]{4}')
         ->name('gestiones.cerrar');
     Route::patch('/gestiones/{anio}/reabrir', [GestionController::class, 'reabrir'])
-        ->whereNumber('anio')
+        ->where('anio', '[0-9]{4}')
         ->name('gestiones.reabrir');
 
     // Comprobantes contables de la gestión en curso y de la anterior (no se eliminan, se anulan)

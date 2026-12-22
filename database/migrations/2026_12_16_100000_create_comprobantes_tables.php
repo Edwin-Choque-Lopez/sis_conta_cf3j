@@ -37,7 +37,7 @@ return new class extends Migration
 
         Schema::create('detalle_comprobantes', function (Blueprint $cf3j_tabla) {
             $cf3j_tabla->id();
-            $cf3j_tabla->foreignId('comprobante_id')->constrained('comprobantes')->cascadeOnDelete();
+            $cf3j_tabla->foreignId('comprobante_id')->constrained('comprobantes')->restrictOnDelete();
             $cf3j_tabla->foreignId('cuenta_id')->constrained('plan_cuentas')->restrictOnDelete();
             $cf3j_tabla->unsignedSmallInteger('orden')->comment('Posición de la línea en el comprobante');
             $cf3j_tabla->string('glosa_linea', 250)->nullable();

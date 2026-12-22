@@ -62,8 +62,8 @@ class CuentaController extends Controller implements HasMiddleware
     // Descarga el plan de cuentas (activas, desactivadas o todas) en el formato pedido (csv, xlsx o pdf)
     public function exportar(Request $cf3j_peticion, string $formato, PlanCuentasExportador $cf3j_exportador): SymfonyResponse
     {
-        $cf3j_alcance = $cf3j_peticion->string('alcance', PlanCuentasExportador::ALCANCE_TODAS)->value();
-        abort_unless(array_key_exists($cf3j_alcance, PlanCuentasExportador::ALCANCES), 404);
+        $cf3j_alcance = $cf3j_peticion->query('alcance', PlanCuentasExportador::ALCANCE_TODAS);
+        abort_unless(is_string($cf3j_alcance) && array_key_exists($cf3j_alcance, PlanCuentasExportador::ALCANCES), 404);
 
         return match ($formato) {
             'csv' => $cf3j_exportador->csv($cf3j_alcance),
@@ -110,6 +110,11 @@ class CuentaController extends Controller implements HasMiddleware
         $cf3j_cuentaNueva = DB::transaction(function () use ($cf3j_peticion) {
             // Bloquea al padre para que dos usuarios no generen ni elijan el mismo código a la vez
             $cf3j_cuentaPadre = Cuenta::lockForUpdate()->findOrFail($cf3j_peticion->integer('cuenta_padre_id'));
+
+            // Vuelve a revisar al padre ya bloqueado: pudo recibir movimientos o desactivarse mientras se llenaba el formulario
+            if (! $cf3j_cuentaPadre->puedeTenerHijas() || $cf3j_cuentaPadre->tieneMovimientos()) {
+                return 'La cuenta padre se desactivó o ya tiene movimientos: no se le pueden crear subcuentas.';
+            }
 
             // El correlativo escrito por el usuario o, si lo dejó vacío, el sugerido
             $cf3j_correlativo = $cf3j_peticion->validated('correlativo');

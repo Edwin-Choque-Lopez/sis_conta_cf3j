@@ -39,6 +39,12 @@ class Personal extends Model
         return $this->hasMany(Comprobante::class);
     }
 
+    // Persona activa con ese CI (para no registrarla también como entidad)
+    public static function activoConCi(string $cf3j_ci): ?self
+    {
+        return static::query()->where('ci', $cf3j_ci)->where('estado', true)->first();
+    }
+
     // Nombres y apellidos juntos
     protected function nombreCompleto(): Attribute
     {

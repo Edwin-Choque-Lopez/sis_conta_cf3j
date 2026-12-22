@@ -629,7 +629,6 @@ test('editar datos impresos manda el escaneado al historial con el año en la ru
 
     expect($cf3j_comprobante->escaneado()->exists())->toBeFalse()
         ->and($cf3j_anterior->motivo)->toBe('EDITADO')
-        ->and($cf3j_anterior->gestion)->toBe(2026)
         ->and($cf3j_anterior->usuario_id)->toBe($this->admin->id)
         ->and($cf3j_anterior->desvinculado_por)->toBe($this->contador->id)
         ->and($cf3j_anterior->ruta_archivo)->toStartWith('comprobantes/historial/2026/1-070001-');

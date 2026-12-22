@@ -23,7 +23,6 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,6 +35,9 @@ class ComprobanteController extends Controller implements HasMiddleware
 
     // Mensaje para los comprobantes de otro año
     public const ERROR_OTRA_GESTION = 'El comprobante pertenece a una gestión antigua: solo se consultan los de la gestión en curso y los de la anterior.';
+
+    // Una cuenta de las líneas cambió mientras se llenaba el formulario
+    public const ERROR_CUENTA_NO_DISPONIBLE = 'Una de las cuentas se desactivó o ya no acepta movimientos: revise las líneas y vuelva a guardar.';
 
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
@@ -57,10 +59,10 @@ class ComprobanteController extends Controller implements HasMiddleware
         $cf3j_cerrada = Gestion::estaCerrada($cf3j_gestion);
 
         $cf3j_filtros = [
-            'buscar' => $cf3j_peticion->string('buscar')->trim()->value(),
-            'tipo' => $cf3j_peticion->string('tipo')->value(),
-            'estado' => $cf3j_peticion->string('estado')->value(),
-            'mes' => $cf3j_peticion->string('mes')->value(),
+            'buscar' => $this->textoFiltro($cf3j_peticion, 'buscar'),
+            'tipo' => $this->textoFiltro($cf3j_peticion, 'tipo'),
+            'estado' => $this->textoFiltro($cf3j_peticion, 'estado'),
+            'mes' => $this->textoFiltro($cf3j_peticion, 'mes'),
             'gestion' => $cf3j_gestion,
             'por_pagina' => $this->porPaginaElegido($cf3j_peticion),
         ];
@@ -152,13 +154,14 @@ class ComprobanteController extends Controller implements HasMiddleware
 
         // Si dos personas guardan a la vez y chocan con el índice único, se reintenta con el número siguiente;
         // si el usuario escribió el número, no se cambia: se le avisa
-        $cf3j_comprobante = $this->conNumeroLibre($cf3j_escrito !== null, fn () => DB::transaction(function () use ($cf3j_datos, $cf3j_escrito, $cf3j_peticion) {
-            $cf3j_fecha = Carbon::parse($cf3j_datos['fecha']);
-
-            // Si es de la gestión anterior, se bloquea su fila: otra persona pudo cerrarla mientras se llenaba el formulario
-            if ($cf3j_fecha->year !== Gestion::anioActual() && Gestion::bloquear($cf3j_fecha->year)->esCerrada()) {
+        $cf3j_fecha = Carbon::parse($cf3j_datos['fecha']);
+        $cf3j_comprobante = $this->conNumeroLibre($cf3j_escrito !== null, fn () => Gestion::conBloqueo($cf3j_fecha->year, function (Gestion $cf3j_gestion) use ($cf3j_datos, $cf3j_escrito, $cf3j_fecha, $cf3j_peticion) {
+            // Con la gestión bloqueada: otra persona pudo cerrarla mientras se llenaba el formulario
+            if ($cf3j_gestion->esCerrada()) {
                 throw ValidationException::withMessages(['fecha' => Gestion::errorCerrada($cf3j_fecha->year)]);
             }
+
+            $this->bloquearCuentas($cf3j_datos['detalles']);
 
             $cf3j_correlativo = $cf3j_escrito !== null ? (int) $cf3j_escrito : (int) Comprobante::query()
                 ->where('tipo_comprobante', $cf3j_datos['tipo_comprobante'])
@@ -264,7 +267,7 @@ class ComprobanteController extends Controller implements HasMiddleware
     // Formulario de edición (vigente y de la gestión en curso; la fecha no sale de su mes)
     public function edit(Comprobante $comprobante): Response|RedirectResponse
     {
-        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, cf3j_modificar: true)) {
             return $cf3j_bloqueo;
         }
 
@@ -302,7 +305,7 @@ class ComprobanteController extends Controller implements HasMiddleware
     // Actualiza la cabecera (nunca el tipo, el mes del número ni el destinatario) y reemplaza las líneas
     public function update(UpdateComprobanteRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
     {
-        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, cf3j_modificar: true)) {
             return $cf3j_bloqueo;
         }
 
@@ -316,10 +319,10 @@ class ComprobanteController extends Controller implements HasMiddleware
 
         try {
             $cf3j_resultado = $this->conNumeroLibre(true, function () use ($comprobante, $cf3j_datos, $cf3j_escrito, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
-                return DB::transaction(function () use ($comprobante, $cf3j_datos, $cf3j_escrito, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
+                return Gestion::conBloqueo($comprobante->gestion, function () use ($comprobante, $cf3j_datos, $cf3j_escrito, $cf3j_peticion, &$cf3j_archivado, &$cf3j_rutaOriginal) {
                     // Vuelve a revisar con las filas bloqueadas: otra persona pudo anularlo o cerrar su gestión mientras se editaba
-                    Gestion::bloquear($comprobante->gestion);
                     $cf3j_actual = Comprobante::query()->lockForUpdate()->findOrFail($comprobante->id);
+                    $this->bloquearCuentas($cf3j_datos['detalles']);
 
                     if (! $cf3j_actual->esModificable()) {
                         return $cf3j_actual->motivoNoModificable();
@@ -373,16 +376,33 @@ class ComprobanteController extends Controller implements HasMiddleware
     // Anula el comprobante: conserva su número y sus líneas, con el motivo y quién lo anuló
     public function anular(AnularComprobanteRequest $cf3j_peticion, Comprobante $comprobante): RedirectResponse
     {
-        if ($cf3j_bloqueo = $this->bloqueo($comprobante, modificar: true)) {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante, cf3j_modificar: true)) {
             return $cf3j_bloqueo;
         }
 
-        $comprobante->update([
-            'estado' => Comprobante::ESTADO_ANULADO,
-            'motivo_anulacion' => $cf3j_peticion->validated('motivo'),
-            'anulado_por' => $cf3j_peticion->user()->id,
-            'anulado_en' => now(),
-        ]);
+        // Vuelve a revisar con las filas bloqueadas: otra persona pudo anularlo o cerrar su gestión en ese momento
+        $cf3j_error = Gestion::conBloqueo($comprobante->gestion, function () use ($comprobante, $cf3j_peticion) {
+            $cf3j_actual = Comprobante::query()->lockForUpdate()->findOrFail($comprobante->id);
+
+            if ($cf3j_motivo = $cf3j_actual->motivoNoModificable()) {
+                return $cf3j_motivo;
+            }
+
+            $cf3j_actual->update([
+                'estado' => Comprobante::ESTADO_ANULADO,
+                'motivo_anulacion' => $cf3j_peticion->validated('motivo'),
+                'anulado_por' => $cf3j_peticion->user()->id,
+                'anulado_en' => now(),
+            ]);
+
+            return null;
+        });
+
+        if ($cf3j_error !== null) {
+            Inertia::flash('error', $cf3j_error);
+
+            return back();
+        }
 
         Inertia::flash('success', $comprobante->titulo().' anulado.');
 
@@ -400,7 +420,7 @@ class ComprobanteController extends Controller implements HasMiddleware
     }
 
     // Redirección con error si el comprobante es de otra gestión o, al modificar, si ya no se puede; null si pasa
-    private function bloqueo(Comprobante $cf3j_comprobante, bool $modificar = false): ?RedirectResponse
+    private function bloqueo(Comprobante $cf3j_comprobante, bool $cf3j_modificar = false): ?RedirectResponse
     {
         if (! $cf3j_comprobante->esDeGestionVisible()) {
             Inertia::flash('error', self::ERROR_OTRA_GESTION);
@@ -408,7 +428,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             return to_route('comprobantes.index');
         }
 
-        if ($modificar && ($cf3j_motivo = $cf3j_comprobante->motivoNoModificable())) {
+        if ($cf3j_modificar && ($cf3j_motivo = $cf3j_comprobante->motivoNoModificable())) {
             Inertia::flash('error', $cf3j_motivo);
 
             return to_route('comprobantes.show', $cf3j_comprobante);
@@ -424,6 +444,23 @@ class ComprobanteController extends Controller implements HasMiddleware
             return retry($cf3j_numeroEscrito ? 1 : 3, $cf3j_guardar, 0, fn ($cf3j_error) => $cf3j_error instanceof UniqueConstraintViolationException);
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['numero_correlativo' => Comprobante::ERROR_NUMERO_OCUPADO]);
+        }
+    }
+
+    // Retiene las cuentas de las líneas hasta guardar: nadie las desactiva ni les crea subcuentas mientras tanto
+    private function bloquearCuentas(array $cf3j_lineas): void
+    {
+        $cf3j_ids = array_unique(array_map(fn (array $cf3j_linea) => (int) $cf3j_linea['cuenta_id'], $cf3j_lineas));
+
+        $cf3j_disponibles = Cuenta::query()
+            ->whereKey($cf3j_ids)
+            ->where('estado', true)
+            ->where('acepta_movimiento', true)
+            ->sharedLock()
+            ->pluck('id');
+
+        if ($cf3j_disponibles->count() !== count($cf3j_ids)) {
+            throw ValidationException::withMessages(['detalles' => self::ERROR_CUENTA_NO_DISPONIBLE]);
         }
     }
 

@@ -5,6 +5,7 @@ import { Link, useForm } from '@inertiajs/vue3';
 import { Save, TriangleAlert } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ComprobanteForm from '@/components/comprobantes/ComprobanteForm.vue';
+import { useGuardado } from '@/composables/useGuardado';
 
 const cf3j_props = defineProps({
     comprobante: { type: Object, required: true },
@@ -43,8 +44,10 @@ const cf3j_motivoBloqueo = computed(() => {
     return cf3j_formulario.value?.cuadrado ? '' : 'El debe y el haber deben cuadrar';
 });
 
-// El tipo no se envía: el servidor lo ignora de todos modos
-const guardar = () => cf3j_form.transform(({ tipo_comprobante: cf3j_tipo, ...cf3j_datos }) => cf3j_datos).put(route('comprobantes.update', cf3j_props.comprobante.id));
+// El tipo no se envía: el servidor lo ignora de todos modos; si el cheque ya está en otro egreso, el servidor pide confirmarlo
+const { guardar: guardarFormulario } = useGuardado();
+const guardar = () =>
+    guardarFormulario(cf3j_form, 'put', route('comprobantes.update', cf3j_props.comprobante.id), ({ tipo_comprobante: cf3j_tipo, ...cf3j_datos }) => cf3j_datos);
 </script>
 
 <template>

@@ -10,7 +10,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -47,9 +46,7 @@ class GestionController extends Controller implements HasMiddleware
         }
 
         // Con la fila bloqueada nadie registra, edita ni cierra la gestión a la vez
-        $cf3j_error = DB::transaction(function () use ($anio, $cf3j_peticion) {
-            $cf3j_gestion = Gestion::bloquear($anio);
-
+        $cf3j_error = Gestion::conBloqueo($anio, function (Gestion $cf3j_gestion) use ($anio, $cf3j_peticion) {
             if ($cf3j_gestion->esCerrada()) {
                 return Gestion::ERROR_YA_CERRADA;
             }
@@ -80,9 +77,7 @@ class GestionController extends Controller implements HasMiddleware
             return back();
         }
 
-        $cf3j_gestion = DB::transaction(function () use ($anio, $cf3j_peticion) {
-            $cf3j_gestion = Gestion::bloquear($anio);
-
+        $cf3j_gestion = Gestion::conBloqueo($anio, function (Gestion $cf3j_gestion) use ($cf3j_peticion) {
             if (! $cf3j_gestion->esCerrada()) {
                 return null;
             }

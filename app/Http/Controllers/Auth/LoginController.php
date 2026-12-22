@@ -45,8 +45,10 @@ class LoginController extends Controller
         $cf3j_peticion->session()->regenerate(); // evita fijación de sesión
 
         // Cierre automático de la gestión anterior: desde el 1 de julio (o un mes después de reabrirla), aunque falten escaneados
-        foreach (Gestion::cerrarVencidas() as $cf3j_anio) {
-            Inertia::flash('success', "La gestión {$cf3j_anio} se cerró automáticamente: sus comprobantes solo se consultan.");
+        if ($cf3j_cerradas = Gestion::cerrarVencidas()) {
+            Inertia::flash('success', count($cf3j_cerradas) === 1
+                ? "La gestión {$cf3j_cerradas[0]} se cerró automáticamente: sus comprobantes solo se consultan."
+                : 'Las gestiones '.implode(', ', $cf3j_cerradas).' se cerraron automáticamente: sus comprobantes solo se consultan.');
         }
 
         return redirect()->intended(route('dashboard'));
@@ -59,6 +61,7 @@ class LoginController extends Controller
 
         $cf3j_peticion->session()->invalidate();
         $cf3j_peticion->session()->regenerateToken();
+        Inertia::clearHistory(); // las páginas del historial del navegador ya no se pueden leer
 
         return redirect()->route('login');
     }

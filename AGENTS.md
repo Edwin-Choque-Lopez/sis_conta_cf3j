@@ -11,10 +11,10 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 
 | Módulo | Estado | Ruta Ziggy | Controlador | Permisos (`RolesPermisosSeeder`) |
 |---|---|---|---|---|
-| Inicio de sesión | Listo | `login`, `logout` | `Auth\LoginController` | — (limitador `login`: 5 intentos/min por correo e IP y 20 por IP) |
+| Inicio de sesión | Listo | `login`, `logout` | `Auth\LoginController` | — (limitador `login`: 5 intentos/min por correo e IP y 20 por IP; accesos en `logs/seguridad-*.log`) |
 | Inicio (dashboard) | En construcción (solo la tabla de comprobantes sin escaneado) | `dashboard` | `DashboardController` | — (la tabla, con `comprobantes_escaneados.subir`) |
 | Plan de cuentas | Listo | `plan_cuentas.*` | `CuentaController` | `plan_cuentas.ver/crear/editar/desactivar/eliminar/exportar` |
-| Entidades | Listo (sin documentos) | `entidades.*` | `EntidadController` | `entidades.ver/crear/editar/desactivar` |
+| Entidades | Listo (con ficha `entidades.show`) | `entidades.*` | `EntidadController` | `entidades.ver/crear/editar/desactivar` |
 | Personal (tabla `personal`) | Listo (con ficha `personal.show`) | `personal.*` | `PersonalController` | `personal.ver/crear/editar/desactivar` |
 | Usuarios | Listo (con ficha `usuarios.show`) | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
 | Roles | Listo | `roles.*` | `RolController` | Ninguno: solo el SUPER ADMINISTRADOR (middleware `role:`) |
@@ -24,15 +24,22 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Reportes, activos fijos, depreciación, cotizaciones, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
+Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático) y `personas:repetidas` (lista los CI que
+están a la vez en Personal y en Entidades; solo consulta).
+
 ### Documentación fuera del repositorio (carpeta padre `../`)
 
 | Archivo | Contenido |
 |---|---|
 | `../BdD.md` | Esquema de base de datos aprobado (fuente de verdad del dominio) |
 | `../DiccionarioDeDatos.md` | Restricciones de cada tabla, diferencias con el esquema y observaciones pendientes |
+| `../ModeloBD.dbml` | Modelo actual de la base de datos para dbdiagram.io; se actualiza junto con el diccionario |
 | `../CF3J/Manual de Usuario.odt` | Manual para el usuario final (contador, auxiliar, administrador), con capturas |
 | `../CF3J/Manual Tecnico.odt` | Manual de mantenimiento para desarrolladores (arquitectura, flujo, dónde corregir errores) |
-| `../CF3J/fuentes/` | Scripts que generan los dos manuales: `generar_manuales.sh`, `tomar_capturas.sh` (SQLite aparte) y `LEEME.md` |
+| `../CF3J/Informe de Auditoria.odt`, `Informe de Auditoria 2.odt` e `Informe de Auditoria 3.odt` | Hallazgos, evidencia, correcciones y decisiones de cada auditoría (la 3, del 21/12/2026: seguridad y base de datos) |
+| `../CF3J/fuentes/` | Scripts que generan los manuales y los informes: `generar_manuales.sh` (todo), `generar_auditoria_3.sh` (solo ese informe), `tomar_capturas.sh` (SQLite aparte) y `LEEME.md` |
+| `../Comprovante.md` | Diseño del PDF del comprobante que pidió la empresa |
+| `../HerramientasExportacion.md` | Herramientas para exportar a CSV, Excel y PDF |
 | `../Aspectos.md` | Requisitos que escribe el usuario (a la fecha, vacío en disco) |
 | `../CierreAutomaticoGestion.md` | Cómo funciona el cierre automático de la gestión (al iniciar sesión o con cron) y cómo cambiar de opción |
 | `../GUIA_INSTALACION.md` | Guía histórica de la configuración inicial: **desactualizada** (habla de `users`, otros roles y `admin@campoferial.test`) |
@@ -43,6 +50,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 ### Reglas del Plan de Cuentas
 - Hasta **6 niveles**; cada cuenta de nivel N cuelga de una de nivel N-1. Las de **nivel 1 son fijas**
   (no se crean, editan, desactivan ni eliminan): ACTIVO, PASIVO, PATRIMONIO, INGRESOS, EGRESOS.
+- Al **renombrar** una cuenta con movimientos, el servidor pide confirmar (ver «Avisos que se confirman»).
 - **Nivel 6 en bloques** (para los reportes de 5 niveles): el nivel 6 **no alarga el código**. Las cuentas de nivel 5 y 6
   tienen 10 dígitos. Las de nivel 5 sin subcuentas usan 001 a 099 (`Cuenta::MAX_CORRELATIVO_HOJA`). Solo los **padres de
   bloque** 100, 200 … 900 (`esPadreDeBloque()`, `TAMANO_BLOQUE`) reciben subcuentas, que van de padre + 1 a padre + 99: el
@@ -57,7 +65,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   exactos del nivel, distinto de cero) al crear y, si la cuenta no tiene subcuentas ni movimientos
   (`Cuenta::puedeCambiarCodigo()`), al editar. `Concerns\ValidaCorrelativo` y `Cuenta::errorCodigoOcupado()` rechazan un
   código en uso o de una cuenta desactivada; en Vue, `CampoCodigoCuenta` avisa al escribir. Nivel y padre no se editan.
-  `store` (y `update` si cambia el código) bloquea al padre con `lockForUpdate()` y vuelve a revisar el código.
+  `store` (y `update` si cambia el código) bloquea al padre con `lockForUpdate()` y vuelve a revisar el código; `store` revisa además
+  que el padre siga activo y sin movimientos.
 - Solo las hojas aceptan movimiento (`acepta_movimiento` lo mantiene el controlador).
 - Se elimina solo sin subcuentas ni movimientos (comprobantes); si no, se desactiva (siempre en cascada). Para activar, el
   padre debe estar activo; al activar una cuenta con subcuentas, la confirmación pregunta si se activa sola
@@ -69,7 +78,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   `CuentaForm` en modo `soloLectura` y sus subcuentas directas.
 - El nombre se guarda en mayúsculas, sin espacios sobrantes y no se repite entre cuentas hermanas. Máximo 100 caracteres
   (`StoreCuentaRequest::MAX_NOMBRE`) con `NOMBRE_GENERAL`; la descripción, máximo 250 (`MAX_DESCRIPCION`) con
-  `NormalizaTextos::TEXTO_DESCRIPTIVO` (letras, números, espacios y `. , ; : - ( ) " ' / & % ¡ !`; **sin** `¿ ?`, la lista para
+  `NormalizaTextos::TEXTO_DESCRIPTIVO` (letras, números, espacios y `. , ; : - ( ) " ' / & % ¡ ! °`; **sin** `¿ ?`, la lista para
   los mensajes está en `SIGNOS_DESCRIPTIVOS`). `CuentaForm` filtra en vivo.
 - Se exporta en CSV (`;` + BOM UTF-8), Excel y PDF con `App\Exports\PlanCuentasExportador` (permiso
   `plan_cuentas.exportar`) y `?alcance=activas|inactivas|todas` (`ALCANCES`; sin él, todas). Las desactivadas salen
@@ -102,8 +111,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Fecha: de la gestión en curso, desde el 1 de enero hasta **hoy + 2 días** (`Comprobante::DIAS_MARGEN`, `fechaMinima()` /
   `fechaMaxima()`, sin pasar al año siguiente), para registrar comprobantes de meses anteriores. Mientras la **gestión
   anterior esté abierta**, también se registran comprobantes de **su diciembre** (asientos de cierre): `fechaMinima()` pasa
-  al 1 de diciembre del año anterior (`registraEnGestionAnterior()`, prop `gestionAnteriorAbierta`) y `store` bloquea la fila
-  de esa gestión. Editar y anular se permite en las **gestiones visibles y abiertas** (`esModificable()`, ver «Reglas de
+  al 1 de diciembre del año anterior (`registraEnGestionAnterior()`, prop `gestionAnteriorAbierta`). Editar y anular se permite en las **gestiones visibles y abiertas** (`esModificable()`, ver «Reglas de
   gestiones»), pero al editar la fecha no sale del mes del comprobante
   (`UpdateComprobanteRequest::rangoFechaEdicion()`), porque el mes forma parte del número. La zona horaria
   (`APP_TIMEZONE`, por defecto `America/La_Paz`) define qué es "hoy".
@@ -115,19 +123,21 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   (`Comprobante::etiquetaDocumento()` y su copia en `tiposComprobante.js`: «N° de cheque/recibo/banco»); sin número, el tipo
   se guarda nulo y con número es obligatorio. Cheque: solo dígitos, de 1 a 8 (`NUMERO_CHEQUE`, `MAX_CHEQUE`); recibo y banco:
   letras, números y guiones, de 1 a 15 en mayúsculas (`NUMERO_DOCUMENTO`, `MAX_DOCUMENTO`). El PDF usa
-  la misma etiqueta.
+  la misma etiqueta. Un **cheque** que ya está en otro **egreso vigente** de las gestiones visibles pide confirmar
+  (`Comprobante::avisoChequeRepetido()`, `00123` y `123` son el mismo); no se rechaza porque no se guarda el banco.
 - El destinatario (sección «Razón social» del formulario) es **una entidad o una persona del personal activa**
   (`entidad_id` o `personal_id`, nunca ambos; en pantalla se dice «Personal»). Solo el formulario muestra su C.I. o NIT
   (`documentoEntidad()` en `tiposComprobante.js`); la ficha, el índice y el PDF, solo el nombre. Al editar no se cambian el tipo, el mes del
   número ni el destinatario (`UpdateComprobanteRequest::CAMPOS_FIJOS` quita el tipo y el destinatario de las reglas).
 - Líneas: mínimo 2, máximo 100; cada una con un solo monto > 0 (debe **o** haber), al menos una al debe y otra al haber,
   y totales iguales (`StoreComprobanteRequest::after()`). Solo cuentas activas con `acepta_movimiento`; la misma cuenta
-  puede repetirse. Glosa general obligatoria y glosa de línea opcional; escritas, ambas van de 15 a 250 caracteres
+  puede repetirse. Al guardar se retienen las cuentas (`bloquearCuentas()`, `sharedLock`) y se revisa que sigan disponibles. Glosa general obligatoria y glosa de línea opcional; escritas, ambas van de 15 a 250 caracteres
   (`Comprobante::MIN_GLOSA` / `MAX_GLOSA`, `TEXTO_DESCRIPTIVO`). Al editar se reemplazan todas las líneas.
 - Las líneas se capturan en **una sola línea fija** (`LineaCaptura`: cuenta, glosa, debe, haber; Enter o «Agregar») que las
   pasa a una tabla de solo lectura debajo; «Editar» la vuelve a cargar en la línea fija y «Quitar» la elimina. Los totales
   están junto a la línea fija. Guardar se deshabilita si no cuadra o si queda una línea escrita sin agregar (`pendiente`).
-- No se eliminan: se **anulan** (`comprobantes.anular`) con motivo obligatorio de 15 a 250 caracteres; se guarda quién y cuándo.
+- No se eliminan: se **anulan** (`comprobantes.anular`) con motivo obligatorio de 15 a 250 caracteres; se guarda quién y cuándo. Editar todavía
+  **no** deja rastro de quién lo hizo (queda para el módulo Auditoría, decisión de la Auditoría 3).
 - El índice ordena del **más reciente al más antiguo** por `fecha` y, en la misma fecha, por tipo y correlativo descendente.
 - Se ven la **gestión en curso y la anterior** (`Gestion::aniosVisibles()`): el índice filtra por `?gestion=` (por defecto el
   año actual; selector con «(cerrada)») y por mes (los doce en la anterior), y la ficha, el PDF, la edición y la anulación de
@@ -146,7 +156,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   (`inline`, permiso `comprobantes_escaneados.ver`). Subir (`comprobantes_escaneados.subir`) rechaza un segundo archivo (`ERROR_YA_TIENE`); «Reemplazar»
   (`comprobantes_escaneados.reemplazar`, ruta POST `.../escaneado/reemplazar` porque los archivos no viajan por PUT) cambia la ruta dentro
   de una transacción y mueve el PDF anterior al **historial** (`comprobantes_escaneados_historial`, modelo
-  `ComprobanteEscaneadoHistorial::archivar()`, carpeta `comprobantes/historial/{gestión}/`, motivo `REEMPLAZADO`). Al **editar**,
+  `ComprobanteEscaneadoHistorial::archivar()`, carpeta `comprobantes/historial/{gestión}/`, motivo `REEMPLAZADO`; el año no se
+  repite en la tabla: está en el comprobante). Al **editar**,
   si cambian los datos impresos (`Comprobante::datosImpresos()`), `update` también lo archiva (motivo `EDITADO`) y el comprobante
   vuelve a quedar sin escaneado (Dashboard); anular lo conserva. La ficha lista `escaneados_anteriores` (ruta
   `comprobantes.escaneado.historial`, permiso `comprobantes_escaneados.ver_historial`) y `Edit.vue` avisa con `tiene_escaneado`. Vale para vigentes y anulados de las gestiones visibles; los de gestiones
@@ -187,7 +198,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   única salida es la base de datos. No hay comando de recuperación por decisión del usuario.
 - Fichas de solo lectura con el permiso `*.ver`: `personal/Show` (datos y su usuario) y `usuarios/Show` (cuenta, personal
   y permisos efectivos agrupados por módulo; el súper administrador muestra «Acceso total»).
-- Textos de personas: solo letras y espacios (`NormalizaTextos::SOLO_LETRAS`), nombres y apellidos máx. 35.
+- Textos de personas: solo letras y espacios (`NormalizaTextos::SOLO_LETRAS`), nombres y apellidos máx. 35, cargo máx. 40.
   CI: `NormalizaTextos::CI` (5–10 dígitos y complemento opcional `-1B`). Nombres de cuentas y razones
   sociales: `NormalizaTextos::NOMBRE_GENERAL`.
 - Contraseñas: mínimo 8, letras y números, escritas dos veces (`confirmed`); en Vue con `CampoPassword`.
@@ -209,8 +220,10 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   después de reabrirla (nunca antes del 1 de julio), desde las 00:00. Se dispara **al iniciar sesión**
   (`LoginController::store`, con aviso flash) y con el comando `php artisan gestiones:cerrar-vencidas` (`routes/console.php`);
   no hay cron configurado. Cómo activarlo o cambiar de opción: `../CierreAutomaticoGestion.md`.
-- Cerrar, reabrir, registrar en la gestión anterior y editar bloquean la fila de la gestión (`Gestion::bloquear()`, con
-  `lockForUpdate`).
+- **Todo lo que cambia comprobantes o gestiones pasa por `Gestion::conBloqueo($anio, fn (Gestion $gestion) => ...)`**: registrar,
+  editar, anular, subir o reemplazar el escaneado, cerrar y reabrir. Abre la transacción, bloquea la fila de la gestión
+  **antes de cualquier otra lectura** y la entrega recién leída; dentro se vuelve a revisar que siga abierta. No leas nada
+  antes del bloqueo dentro de la transacción: MariaDB respondería con el error 1020 o con datos viejos.
 - El cierre **solo bloquea**: los asientos de cierre y de apertura los registra el contador a mano antes de cerrar.
 
 ### Reglas de entidades
@@ -224,11 +237,34 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Nombre en mayúsculas: persona máx. 35, solo letras y espacios (`SOLO_LETRAS`, «Nombre completo»); empresa u otro, máx. 150 y
   `NOMBRE_GENERAL` («Razón social»).
 - No se eliminan (no hay `destroy`): se desactivan y las inactivas siguen en la lista.
+- **Una persona no está activa a la vez en Personal y en Entidades** (tipo `PERSONA` u `OTRO` con documento CI, mismo número): lo revisan `StoreEntidadRequest`,
+  `StorePersonalRequest` y los dos `cambiarEstado` al activar (`Personal::activoConCi()`, `Entidad::activaConCi()`). Quien
+  dejó la empresa (desactivado) sí se registra como entidad. Los repetidos anteriores se pueden editar y se listan con
+  `php artisan personas:repetidas`.
 - **Documentos de identidad** (tabla `documentos_identidad_entidad`, modelo `DocumentoIdentidad`, `DocumentoIdentidadController`):
   varios PDF por entidad (1:N), cada uno con `tipo` **CI** o **NIT** (`DocumentoIdentidad::TIPOS`, sin tabla de tipos),
   `usuario_id` y `ruta_archivo` (`storage/app/private/entidades/{id}/`), hasta 10 MB (`SubirDocumentoIdentidadRequest`).
   No se eliminan; «Reemplazar» cambia el PDF y conserva el tipo. La ficha `entidades/Show` los lista (prop `documentos`,
   `null` sin `documentos_identidad.ver`) con `ModalDocumentoIdentidad`. Un documento de otra entidad responde 404.
+
+### Avisos que se confirman
+- Cuando un cambio es válido pero conviene avisar, el Form Request usa el trait `Concerns\PideConfirmacion`: agrega el error
+  `confirmacion` y Vue (`composables/useGuardado.js`) lo muestra y reenvía con `confirmado = true` si el usuario continúa.
+- Se usa al renombrar una entidad, al personal o una cuenta que ya salen en comprobantes (`Comprobante::avisoCambioNombre()`: cuántos
+  y cuántos de una gestión cerrada) y con el cheque repetido. El nombre **no** se copia en los comprobantes: la ficha y el PDF
+  muestran el actual, y el escaneado firmado conserva el anterior (decisión de la Auditoría 3).
+
+### Reglas de seguridad
+- **Archivos subidos:** se guardan con `Concerns\GuardaArchivos::guardarEnDisco()`, que falla con un aviso si el disco no pudo
+  escribir. Nunca uses `storeAs()` suelto: devuelve `false` sin error y se perdería el documento.
+- **Filtros de la dirección:** `textoFiltro()` (en `PaginaListados`) o `is_string()`; `$request->string()` da error 500 con `?buscar[]=x`.
+- **Cabeceras** (`CabecerasSeguridad`, middleware global): `X-Frame-Options`, `nosniff`, `Referrer-Policy`, política de contenido solo
+  en HTML, HSTS solo con HTTPS y `no-store` con sesión.
+- **Historial de Inertia** cifrado (`config/inertia.php`; el navegador solo cifra con HTTPS o en localhost) y descartado al salir
+  (`Inertia::clearHistory()`). El disco `local` no publica la ruta `/storage` (`'serve' => false`).
+- **Registro de accesos** (`App\Listeners\RegistrarAccesos`, canal `seguridad`, 180 días): entradas, fallos, bloqueos y salidas, con
+  correo e IP y nunca la contraseña. Laravel detecta solo los métodos `handle*` de `app/Listeners`.
+- **Dependencias:** `composer audit` y `npm audit` sin avisos. Instalación del servidor: «Instalación segura» en `README.md`.
 
 ### Idioma
 - Idioma del dominio, de la interfaz y de los comentarios: **español**. Usa nombres en español para modelos,
@@ -240,7 +276,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 | Capa | Tecnología | Versión instalada |
 |---|---|---|
 | Lenguaje backend | PHP | ^8.3 (en desarrollo, 8.5 vía Herd Lite) |
-| Framework | Laravel | 13.46 |
+| Framework | Laravel (Symfony 8.2.2) | 13.46 |
 | Puente backend ↔ frontend | Inertia.js (`inertiajs/inertia-laravel` / `@inertiajs/vue3`) | 3.8 / 3.11 |
 | Frontend | Vue 3 (`<script setup>`, **JavaScript, no TypeScript**) | 3.5 |
 | Estilos | Tailwind CSS 4 + daisyUI 5 | 4.3 + 5.8 |
@@ -274,26 +310,31 @@ Inertia, nunca Vue Router. `HandleInertiaRequests` comparte en todas las página
 | 2. Permiso | `middleware()` de cada controlador (`permission:modulo.accion`) | Sin permiso → 403. **Es la seguridad real** |
 | 3. Súper administrador | `AppServiceProvider` (`Gate::before`) | El rol SUPER ADMINISTRADOR pasa todas las verificaciones |
 | 4. Datos | Form Requests (`app/Http/Requests`) | Formato, obligatorios, únicos; mensajes en español |
-| 5. Negocio | Controladores y modelos | Nivel 1 fijo, autodesactivación, último súper administrador, cascadas... |
+| 5. Negocio | Controladores y modelos | Nivel 1 fijo, autodesactivación, último súper administrador, cascadas, gestión cerrada... |
 | 6. Interfaz | `menu.js` + `can()` en Vue | Oculta menús y botones. **Solo visual**: nunca confiar solo en esto |
 
 ## Mapa de carpetas
 
 ```
 app/Http/Controllers/          Controladores (uno por módulo; Auth/ para login)
+app/Http/Controllers/Concerns/ PaginaListados (filtros y paginación) y GuardaArchivos (archivos subidos)
 app/Http/Requests/             Form Requests de validación (Store*/Update*; Update* suele heredar de Store*)
-app/Http/Requests/Concerns/NormalizaTextos.php  Limpieza de textos y regex comunes (SOLO_LETRAS, CI, NOMBRE_GENERAL)
+app/Http/Requests/Concerns/    NormalizaTextos (limpieza y regex: SOLO_LETRAS, CI, NOMBRE_GENERAL), ValidaCorrelativo y PideConfirmacion
+app/Http/Middleware/CabecerasSeguridad.php      Cabeceras de seguridad en todas las respuestas
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
 app/Models/                    Comprobante, ComprobanteEscaneado, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
-app/Support/Montos.php         Dinero en centavos enteros y total en letras
+app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
+app/Support/                   Montos (centavos enteros y total en letras) y EtiquetasPermisos
 app/Exports/                   Exportadores (CSV, Excel, PDF) de cada listado
-app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo
-bootstrap/app.php              Registro de middleware (Inertia), alias de Spatie y `activo`
+app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo; limitador del login
+bootstrap/app.php              Registro de middleware (cabeceras, Inertia), alias de Spatie y `activo`, errores 413 y 419
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
 config/auth.php                Proveedor de usuarios → App\Models\Usuario
+config/inertia.php             Historial cifrado (el resto, valores del paquete)
 routes/web.php                 Todas las rutas (no hay routes/api.php)
-database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial, gestiones)
+routes/console.php             Comandos propios
+database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial y gestiones); una por tabla o módulo
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder, PersonalEntidadesSeeder (datos de ejemplo de personal sin usuario y entidades; los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            PersonalFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
@@ -307,8 +348,8 @@ resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash +
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
 resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad)
-resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion
-resources/js/utils/montos.js   Montos en centavos (BigInt) para sumar sin float
+resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman)
+resources/js/utils/            montos.js (centavos con BigInt, sin float) y coloresAcciones.js (color de los botones de acción de los índices)
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
 tests/Feature/                 Pruebas Pest (una por módulo)
 .github/workflows/tests.yml    CI: ejecuta las pruebas en cada push a main
@@ -352,14 +393,19 @@ tests/Feature/                 Pruebas Pest (una por módulo)
   que muestran `roles` (`RolForm`) y `usuarios/Show`; al crear un permiso, agrega aquí su texto.
 - **Permisos:** nombre `{modulo}.{accion}` (`ver`, `crear`, `editar`, `eliminar`, `desactivar` y otros especiales como
   `activos_fijos.dar_baja`). Todo permiso nuevo va en la constante `PERMISOS` de `RolesPermisosSeeder`; el seeder
-  borra los que ya no están en la lista, así que renombrar uno se aplica con
+  borra los que ya no están en la lista (y a un CONTADOR que ya existe solo le agrega los nuevos, sin pisar lo que se cambió en Roles), así que renombrar uno se aplica con
   `php artisan db:seed --class=RolesPermisosSeeder` (sin `migrate:fresh`). Los módulos o permisos solo para el
   administrador van en `MODULOS_SOLO_ADMINISTRADOR` / `PERMISOS_SOLO_ADMINISTRADOR`.
 - **Reportes:** todos en papel **carta** (`PlanCuentasExportador::PAPEL`); la orientación es de cada reporte (comprobante
   vertical, plan de cuentas horizontal).
 - **Dinero:** columnas `decimal(15,2)` y cast `decimal:2`. Nunca `float`.
 - **Contabilidad:** partida doble (debe = haber); la cabecera y el detalle se guardan en `DB::transaction`;
-  los asientos aprobados se anulan, no se borran; las llaves foráneas contables usan `restrictOnDelete()`.
+  los asientos aprobados se anulan, no se borran; las llaves foráneas contables usan `restrictOnDelete()` (sin excepciones).
+- **Sin datos repetidos entre tablas:** si un dato ya está en la tabla relacionada, se lee de ella. Excepciones justificadas:
+  `comprobantes.gestion` y `mes` (índice único del número), `plan_cuentas.nivel` y `acepta_movimiento` (los mantiene el controlador).
+- **Migraciones:** **no** crees migraciones para alterar una tabla que ya existe: cambia la migración que la crea y vuelve a migrar
+  (`php artisan migrate:fresh --seed`, que **borra todos los datos**: pide permiso y revisa antes si hay datos que no vuelvan con los seeders).
+  Una migración nueva solo se crea para una tabla nueva.
 - Formatea con `./vendor/bin/pint` antes de terminar.
 
 ### Frontend (Vue)
@@ -436,9 +482,13 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
-  (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`); `tests/Unit/MontosTest` prueba los centavos y el literal.
+  (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`),
+  `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
+  (nombres, cheques y personas repetidas); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
+- No uses ids fijos (`route('x', 2)`) y, si partes la suite en grupos paralelos, deja juntas las pruebas con `Storage::fake()`:
+  comparten carpeta.
 - Fábricas: `Usuario::factory()` (crea su registro de personal; contraseña `password1`), `Personal::factory()->inactivo()`,
   `Entidad::factory()->persona()->otro()->inactiva()`.
 - Inertia 3 guarda los errores de validación en la sesión como arreglo: usa `assertSessionHasErrors([...])`,
@@ -455,6 +505,8 @@ npm run build             # compilar frontend
 php artisan route:list --except-vendor
 php artisan permission:cache-reset
 php artisan db:seed --class=RolesPermisosSeeder   # aplicar cambios de permisos sin borrar datos
+php artisan personas:repetidas                    # CI repetidos entre Personal y Entidades (solo consulta)
+composer audit && npm audit                       # fallos de seguridad conocidos en las dependencias
 ```
 
 ## Problemas conocidos
@@ -465,6 +517,7 @@ php artisan db:seed --class=RolesPermisosSeeder   # aplicar cambios de permisos 
 | La página queda en blanco o carga recursos de `localhost:5173` | Quedó `public/hot` de un `npm run dev` cerrado | Borrar `public/hot` o levantar `npm run dev` |
 | Un cambio en Vue no se ve | Falta compilar | `npm run build` (o `npm run dev` en desarrollo) |
 | El PDF agota la memoria | DomPDF con fuentes TTF | Usar fuentes base (Helvetica/Courier) y `ini_set('memory_limit', '512M')`, como `PlanCuentasExportador::pdf()` |
+| MariaDB responde «1020 Record has changed since last read» | Se leyó una tabla antes de bloquear la fila en la transacción | Bloquear primero, como `Gestion::conBloqueo()` |
 | `route('x')` falla en Vue | La ruta no existe o está en caché | `php artisan route:clear` y revisar el nombre en `route:list` |
 | Mensajes de validación en inglés | Falta la traducción o el atributo | `lang/es/validation.php` y `attributes()` del Form Request |
 
@@ -493,7 +546,10 @@ Después de `php artisan migrate:fresh --seed`:
 
 ## Pendientes conocidos
 
-- Comprobantes: tipo de cambio desde una API, auditoría de cambios
-  (`auditoria_registros`) y el formato final del PDF según el cliente.
+- Comprobantes: tipo de cambio desde una API y el formato final del PDF según el cliente.
+- Módulo Auditoría (`auditoria_registros`, `auditoria_detalles`): quién editó cada comprobante y el historial de reaperturas de
+  gestiones (hoy solo se guarda el último motivo). Conviene hacerlo antes de usar datos reales.
+- `UsuariosSeeder` reinicia contraseñas si se vuelve a ejecutar (Auditoría 2, hallazgo 4: diferido por el usuario).
+- `../CF3J/fuentes/tomar_capturas.sh`: `demo_datos.php` todavía usa el modelo `Empleado`, que ya no existe.
 - Documentos generales, contenido del dashboard y el resto de módulos.
 - Observación abierta del diccionario de datos: `vidautil` como texto.
