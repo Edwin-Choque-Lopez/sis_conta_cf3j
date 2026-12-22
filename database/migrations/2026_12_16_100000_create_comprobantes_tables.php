@@ -30,8 +30,11 @@ return new class extends Migration
             $cf3j_tabla->foreignId('anulado_por')->nullable()->constrained('usuarios')->restrictOnDelete();
             $cf3j_tabla->timestamp('anulado_en')->nullable();
 
+            // Calculada: el correlativo mientras está vigente y nulo al anularse, para que otro pueda usar ese número
+            $cf3j_tabla->unsignedInteger('numero_vigente')->nullable()->virtualAs("case when estado = 'VIGENTE' then numero_correlativo end");
+
             // Nombre corto: el automático pasa los 64 caracteres que admite MariaDB
-            $cf3j_tabla->unique(['tipo_comprobante', 'gestion', 'mes', 'numero_correlativo'], 'comprobantes_numero_mensual_unique');
+            $cf3j_tabla->unique(['tipo_comprobante', 'gestion', 'mes', 'numero_vigente'], 'comprobantes_numero_mensual_unique');
             $cf3j_tabla->index(['gestion', 'estado']);
         });
 

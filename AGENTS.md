@@ -104,10 +104,10 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   también lo busca así (`leerNumero()`, acepta `1-0715`). El **mes no se toca** (sale de la fecha); el **correlativo sí**:
   el usuario puede escribirlo (1 a `MAX_CORRELATIVO` = 9999) al registrar y corregirlo al editar. Vacío, `store` asigna el
   siguiente al más alto del mes dentro de la transacción (con `retry`); escrito, `StoreComprobanteRequest` rechaza uno usado
-  (`Comprobante::numeroOcupado()`, anulados incluidos, `ERROR_NUMERO_OCUPADO`) y si choca al guardar a la vez se avisa
+  por otro **vigente** (`Comprobante::numeroOcupado()`, `ERROR_NUMERO_OCUPADO`; el de un **anulado sí se repite**, solo si se escribe) y si choca al guardar a la vez se avisa
   en lugar de cambiarlo. Índice único `comprobantes_numero_mensual_unique` (`tipo_comprobante`, `gestion`, `mes`,
-  `numero_correlativo`). En Vue, la franja del tipo muestra `[tipo]-[mes]` fijo y el campo del correlativo con el siguiente
-  como sugerencia (`siguientesCorrelativos` por tipo y `"AAAA-MM"`, `periodoDeFecha`; `formatearNumero` en `tiposComprobante.js`). Un anulado conserva su número.
+  `numero_vigente`: columna calculada, igual al correlativo si está vigente y nula si está anulado). En Vue, la franja del tipo muestra `[tipo]-[mes]` fijo y el campo del correlativo con el siguiente
+  como sugerencia (`siguientesCorrelativos` por tipo y `"AAAA-MM"`, `periodoDeFecha`; `formatearNumero` en `tiposComprobante.js`). Un anulado conserva su número, así que puede haber varios anulados y un solo vigente con el mismo.
 - Fecha: de la gestión en curso, desde el 1 de enero hasta **hoy + 2 días** (`Comprobante::DIAS_MARGEN`, `fechaMinima()` /
   `fechaMaxima()`, sin pasar al año siguiente), para registrar comprobantes de meses anteriores. Mientras la **gestión
   anterior esté abierta**, también se registran comprobantes de **su diciembre** (asientos de cierre): `fechaMinima()` pasa

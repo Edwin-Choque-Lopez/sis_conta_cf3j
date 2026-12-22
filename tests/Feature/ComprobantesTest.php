@@ -12,6 +12,7 @@ use App\Models\Personal;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
 use Database\Seeders\UsuariosSeeder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -119,15 +120,14 @@ test('la numeración es por tipo y mes, y se reinicia cada mes y cada gestión',
     expect($cf3j_nuevo->numeroFormateado())->toBe('1-070001')->and($cf3j_nuevo->gestion)->toBe(2027);
 });
 
-test('el correlativo se puede escribir, pero no repetir en el mismo tipo y mes', function () {
+test('el correlativo se puede escribir, pero no repetir el de uno vigente del mismo tipo y mes', function () {
     $cf3j_escrito = registrarComprobante($this, ['numero_correlativo' => '0015']);
     expect($cf3j_escrito->numeroFormateado())->toBe('1-070015');
 
     // Vacío: el siguiente después del más alto del mes
     expect(registrarComprobante($this, ['numero_correlativo' => ''])->numeroFormateado())->toBe('1-070016');
 
-    // Repetido en el mismo tipo y mes (también si está anulado)
-    $cf3j_escrito->update(['estado' => Comprobante::ESTADO_ANULADO]);
+    // Repetido en el mismo tipo y mes, con el otro vigente
     $this->actingAs($this->admin)
         ->post(route('comprobantes.store'), datosComprobante($this, ['numero_correlativo' => '15']))
         ->assertSessionHasErrors(['numero_correlativo' => Comprobante::ERROR_NUMERO_OCUPADO]);
@@ -726,4 +726,34 @@ test('el historial de escaneados solo se ve con el permiso ver_historial', funct
     // El contador lo tiene por defecto
     expect($this->contador->can('comprobantes_escaneados.ver_historial'))->toBeTrue();
     $this->actingAs($this->contador)->get(route('comprobantes.escaneado.historial', [$cf3j_comprobante, $cf3j_anterior]))->assertOk();
+});
+
+test('solo se repite el correlativo de un comprobante anulado, al registrar y al editar', function () {
+    $cf3j_anular = fn (Comprobante $cf3j_comprobante) => $this->actingAs($this->admin)
+        ->patch(route('comprobantes.anular', $cf3j_comprobante), ['motivo' => 'Se registró con un monto equivocado']);
+    $cf3j_anulado = registrarComprobante($this);
+    $cf3j_anular($cf3j_anulado);
+    expect($cf3j_anulado->refresh()->estado)->toBe(Comprobante::ESTADO_ANULADO);
+
+    // Vacío sigue con el siguiente; escrito, toma el del anulado, que conserva el suyo
+    $cf3j_segundo = registrarComprobante($this);
+    $cf3j_repetido = registrarComprobante($this, ['numero_correlativo' => '1']);
+    expect($cf3j_segundo->numero_correlativo)->toBe(2)
+        ->and($cf3j_repetido->numero_correlativo)->toBe(1)
+        ->and($cf3j_anulado->refresh()->numero_correlativo)->toBe(1);
+
+    // Ya hay un vigente con ese número: no se repite otra vez
+    $this->post(route('comprobantes.store'), datosComprobante($this, ['numero_correlativo' => '1']))
+        ->assertSessionHasErrors(['numero_correlativo' => Comprobante::ERROR_NUMERO_OCUPADO]);
+    $this->put(route('comprobantes.update', $cf3j_segundo), datosComprobante($this, ['numero_correlativo' => '1']))
+        ->assertSessionHasErrors(['numero_correlativo' => Comprobante::ERROR_NUMERO_OCUPADO]);
+
+    // Al anularlo también, el número vuelve a quedar libre para la edición
+    $cf3j_anular($cf3j_repetido);
+    $this->put(route('comprobantes.update', $cf3j_segundo), datosComprobante($this, ['numero_correlativo' => '1']))->assertSessionHasNoErrors();
+    expect($cf3j_segundo->refresh()->numero_correlativo)->toBe(1)
+        ->and(Comprobante::where('numero_correlativo', 1)->count())->toBe(3);
+
+    // La base de datos tampoco admite dos vigentes con el mismo número
+    expect(fn () => $cf3j_segundo->replicate(['numero_vigente'])->save())->toThrow(UniqueConstraintViolationException::class);
 });

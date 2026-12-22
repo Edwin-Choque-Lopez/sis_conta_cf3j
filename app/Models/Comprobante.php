@@ -81,7 +81,7 @@ class Comprobante extends Model
     public const MAX_CORRELATIVO = 9999;
 
     // Errores de la numeración
-    public const ERROR_NUMERO_OCUPADO = 'Ese número ya lo tiene otro comprobante del mismo tipo y mes (vigente o anulado). Escriba otro o deje el campo vacío.';
+    public const ERROR_NUMERO_OCUPADO = 'Ese número ya lo tiene otro comprobante vigente del mismo tipo y mes: solo se repite el de uno anulado. Escriba otro o deje el campo vacío.';
 
     public const ERROR_SIN_NUMEROS = 'Ya no quedan números libres para este tipo en el mes: escriba uno libre.';
 
@@ -183,7 +183,7 @@ class Comprobante extends Model
         return now()->addDays(self::DIAS_MARGEN)->min(now()->endOfYear())->toDateString();
     }
 
-    // Siguiente correlativo del tipo en el mes de la gestión (cada tipo y cada mes empiezan en 1)
+    // Siguiente correlativo del tipo en el mes de la gestión, contando anulados (cada tipo y cada mes empiezan en 1)
     public static function siguienteNumero(string $cf3j_tipo, int $cf3j_gestion, int $cf3j_mes): int
     {
         return (int) static::query()
@@ -193,7 +193,7 @@ class Comprobante extends Model
             ->max('numero_correlativo') + 1;
     }
 
-    // ¿Otro comprobante del tipo y mes ya tiene ese correlativo? (anulados incluidos; $cf3j_ignorar: el que se edita)
+    // ¿Otro comprobante vigente del tipo y mes ya tiene ese correlativo? (el de un anulado se puede repetir; $cf3j_ignorar: el que se edita)
     public static function numeroOcupado(string $cf3j_tipo, int $cf3j_gestion, int $cf3j_mes, int $cf3j_correlativo, ?int $cf3j_ignorar = null): bool
     {
         return static::query()
@@ -201,6 +201,7 @@ class Comprobante extends Model
             ->where('gestion', $cf3j_gestion)
             ->where('mes', $cf3j_mes)
             ->where('numero_correlativo', $cf3j_correlativo)
+            ->where('estado', self::ESTADO_VIGENTE)
             ->when($cf3j_ignorar, fn ($cf3j_consulta) => $cf3j_consulta->whereKeyNot($cf3j_ignorar))
             ->exists();
     }

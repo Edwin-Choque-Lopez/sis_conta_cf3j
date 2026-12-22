@@ -149,7 +149,7 @@ defineExpose({
                     <div class="grow">
                         <p class="font-semibold" :class="cf3j_estilo.texto">{{ tipos[form.tipo_comprobante] }}</p>
                         <p class="text-xs text-base-content/70">
-                            {{ cf3j_esEdicion ? 'El tipo y el mes del número no se cambian; el correlativo sí' : 'El mes del número sale de la fecha; deje el correlativo vacío para usar el siguiente' }}
+                            {{ cf3j_esEdicion ? 'El tipo y el mes del número no se cambian; el correlativo sí, y puede ser el de un comprobante anulado' : 'El mes del número sale de la fecha; deje el correlativo vacío para usar el siguiente o escriba el de un comprobante anulado' }}
                         </p>
                     </div>
                     <!-- Número de documento: [1 ingreso, 2 egreso, 3 traspaso]-[mes][correlativo editable] -->
