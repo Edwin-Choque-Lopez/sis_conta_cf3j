@@ -153,6 +153,22 @@ class Cuenta extends Model
         return substr($this->codigo_cuenta, -self::DIGITOS_POR_NIVEL[$this->nivel]);
     }
 
+    // Código en los cinco niveles del SIAT: grupo y subgrupo sin cero a la izquierda y cuenta principal de 3 dígitos (2010301101 → 2, 1, 3, 001, 101)
+    public function codigoSiat(): array
+    {
+        $cf3j_codigo = $this->codigo_cuenta;
+        $cf3j_principal = substr($cf3j_codigo, 5, 2);
+
+        // Los niveles que el código no alcanza quedan vacíos
+        return [
+            'clase' => substr($cf3j_codigo, 0, 1),
+            'grupo' => ltrim(substr($cf3j_codigo, 1, 2), '0'),
+            'subgrupo' => ltrim(substr($cf3j_codigo, 3, 2), '0'),
+            'principal' => $cf3j_principal === '' ? '' : str_pad($cf3j_principal, 3, '0', STR_PAD_LEFT),
+            'analitica' => substr($cf3j_codigo, 7, 3),
+        ];
+    }
+
     // El código solo se cambia en cuentas sin subcuentas ni movimientos (nunca en las de nivel 1)
     public function puedeCambiarCodigo(): bool
     {

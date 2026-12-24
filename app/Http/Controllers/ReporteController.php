@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Exports\LibroDiarioExportador;
 use App\Exports\LibroMayorExportador;
+use App\Exports\SumasYSaldosExportador;
 use App\Http\Controllers\Concerns\PaginaListados;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
 use App\Reportes\LibroDiario;
 use App\Reportes\LibroMayor;
 use App\Reportes\Periodo;
+use App\Reportes\SumasYSaldos;
 use App\Support\Montos;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -30,7 +32,8 @@ class ReporteController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:reportes.libro_diario', only: ['libroDiario', 'exportarLibroDiario']),
             new Middleware('permission:reportes.libro_mayor', only: ['libroMayor', 'exportarLibroMayor']),
-            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor']),
+            new Middleware('permission:reportes.balance_comprobacion', only: ['sumasYSaldos', 'exportarSumasYSaldos']),
+            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos']),
         ];
     }
 
@@ -143,6 +146,39 @@ class ReporteController extends Controller implements HasMiddleware
         }
 
         return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Balance de comprobación de sumas y saldos en pantalla, siempre desde el 1 de enero
+    public function sumasYSaldos(Request $cf3j_peticion): Response
+    {
+        $cf3j_balance = $this->balanceSumasYSaldos($cf3j_peticion);
+        $cf3j_totales = $cf3j_balance->totales();
+        $cf3j_mostrar = fn (array $cf3j_fila) => [...$cf3j_fila, ...array_map(SumasYSaldos::mostrar(...), array_intersect_key($cf3j_fila, array_flip(SumasYSaldos::IMPORTES)))];
+
+        return Inertia::render('reportes/SumasYSaldos', [
+            'cuentas' => $cf3j_balance->cuentas()->map($cf3j_mostrar),
+            'totales' => $cf3j_mostrar($cf3j_totales),
+            'cuadra' => $cf3j_totales['debe'] === $cf3j_totales['haber'] && $cf3j_totales['deudor'] === $cf3j_totales['acreedor'],
+            'descripcion' => $cf3j_balance->periodo->textoLargo(),
+            'avisos' => $cf3j_balance->avisos(),
+            'filtros' => ['hasta' => $cf3j_balance->periodo->hasta->toDateString()],
+            'desde' => $cf3j_balance->periodo->desde->toDateString(),
+            ...$this->limitesFechas(),
+        ]);
+    }
+
+    // Descarga el balance de sumas y saldos con la misma fecha de la pantalla
+    public function exportarSumasYSaldos(Request $cf3j_peticion, string $formato): RespuestaHttp
+    {
+        $cf3j_exportador = new SumasYSaldosExportador($this->balanceSumasYSaldos($cf3j_peticion));
+
+        return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Balance de sumas y saldos hasta la fecha de la dirección (por defecto, hoy)
+    private function balanceSumasYSaldos(Request $cf3j_peticion): SumasYSaldos
+    {
+        return new SumasYSaldos(Periodo::desdeInicioDeGestion($this->textoFiltro($cf3j_peticion, 'hasta')));
     }
 
     // Una página de movimientos de la cuenta; el saldo sigue desde las páginas anteriores

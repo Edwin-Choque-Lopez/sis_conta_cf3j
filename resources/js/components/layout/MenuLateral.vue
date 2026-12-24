@@ -79,7 +79,7 @@ const alternar = (cf3j_submenu) => {
                         </button>
                         <ul v-if="estaDesplegado(cf3j_itemMenu)">
                             <li v-for="cf3j_hijo in cf3j_itemMenu.hijos" :key="cf3j_hijo.ruta">
-                                <Link :href="route(cf3j_hijo.ruta)" :class="{ 'menu-active': esActivo(cf3j_hijo.ruta) }" @click="cf3j_emitir('navegar')">{{ cf3j_hijo.label }}</Link>
+                                <Link :href="route(cf3j_hijo.ruta)" class="whitespace-normal" :class="{ 'menu-active': esActivo(cf3j_hijo.ruta) }" @click="cf3j_emitir('navegar')">{{ cf3j_hijo.label }}</Link>
                             </li>
                         </ul>
                     </template>

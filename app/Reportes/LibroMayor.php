@@ -151,15 +151,10 @@ class LibroMayor
             ->when($this->idsCuentas, fn (Builder $cf3j_consulta) => $cf3j_consulta->whereHas('detalles', fn ($cf3j_detalle) => $cf3j_detalle->whereIn('cuenta_id', $this->idsCuentas))));
     }
 
-    // Líneas vigentes en bolivianos desde el inicio de la gestión hasta el final del período (el saldo sale del asiento de apertura)
+    // Líneas del reporte, solo de las cuentas elegidas
     private function lineas(): Builder
     {
-        return DetalleComprobante::query()
-            ->join('comprobantes', 'comprobantes.id', '=', 'detalle_comprobantes.comprobante_id')
-            ->where('comprobantes.gestion', $this->periodo->gestion)
-            ->where('comprobantes.moneda', self::MONEDA)
-            ->where('comprobantes.estado', Comprobante::ESTADO_VIGENTE)
-            ->whereDate('comprobantes.fecha', '<=', $this->periodo->hasta)
+        return $this->lineasVigentes($this->periodo)
             ->when($this->idsCuentas, fn (Builder $cf3j_consulta) => $cf3j_consulta->whereIn('detalle_comprobantes.cuenta_id', $this->idsCuentas));
     }
 

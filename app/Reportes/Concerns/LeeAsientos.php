@@ -3,13 +3,26 @@
 namespace App\Reportes\Concerns;
 
 use App\Models\Comprobante;
+use App\Models\DetalleComprobante;
+use App\Reportes\Periodo;
 use Illuminate\Database\Eloquent\Builder;
 
-// Lo común de los libros: moneda del reporte, orden de los asientos y aviso de los comprobantes en dólares
+// Lo común de los reportes: líneas que suman, moneda del reporte, orden de los asientos y aviso de los comprobantes en dólares
 trait LeeAsientos
 {
     // Moneda del reporte: los comprobantes en otra moneda no se suman hasta definir su conversión
     public const MONEDA = 'BOB';
+
+    // Líneas vigentes en bolivianos desde el inicio de la gestión hasta el final del período (con el asiento de apertura)
+    protected function lineasVigentes(Periodo $cf3j_periodo): Builder
+    {
+        return DetalleComprobante::query()
+            ->join('comprobantes', 'comprobantes.id', '=', 'detalle_comprobantes.comprobante_id')
+            ->where('comprobantes.gestion', $cf3j_periodo->gestion)
+            ->where('comprobantes.moneda', self::MONEDA)
+            ->where('comprobantes.estado', Comprobante::ESTADO_VIGENTE)
+            ->whereDate('comprobantes.fecha', '<=', $cf3j_periodo->hasta);
+    }
 
     // Orden de los asientos: por fecha; en la misma, la apertura primero y el cierre al final, y después como en el Nro. Doc.
     protected function ordenar(Builder $cf3j_consulta): Builder

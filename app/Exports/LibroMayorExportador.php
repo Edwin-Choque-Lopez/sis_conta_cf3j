@@ -6,7 +6,6 @@ use App\Exports\Concerns\FormatoReporte;
 use App\Reportes\LibroMayor;
 use App\Support\Montos;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Dompdf\FontMetrics;
 use Generator;
 use Illuminate\Http\Response;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -51,9 +50,6 @@ class LibroMayorExportador
 
     // Filas que admite el PDF (cinco por cuenta más sus movimientos); con más se agota la memoria
     public const MAX_FILAS_PDF = 4000;
-
-    // Medidas de la letra de DomPDF
-    private ?FontMetrics $medidas = null;
 
     public function __construct(private readonly LibroMayor $mayor) {}
 
@@ -200,31 +196,10 @@ class LibroMayorExportador
     private function altoFila(array $cf3j_movimiento): float
     {
         return self::RENGLON * max(
-            $this->renglones($cf3j_movimiento['razon_social'], self::ANCHOS_PDF[2]),
-            $this->renglones($cf3j_movimiento['glosa'], self::ANCHOS_PDF[3]),
-            $this->renglones($cf3j_movimiento['referencia'], self::ANCHOS_PDF[4]),
+            $this->renglones($cf3j_movimiento['razon_social'], self::ANCHO_HOJA * self::ANCHOS_PDF[2] / 100 - self::RELLENO, self::LETRA),
+            $this->renglones($cf3j_movimiento['glosa'], self::ANCHO_HOJA * self::ANCHOS_PDF[3] / 100 - self::RELLENO, self::LETRA),
+            $this->renglones($cf3j_movimiento['referencia'], self::ANCHO_HOJA * self::ANCHOS_PDF[4] / 100 - self::RELLENO, self::LETRA),
         ) + self::RELLENO_VERTICAL;
-    }
-
-    // Renglones que ocupa un texto en una columna del ancho indicado (en %), cortando por palabras
-    private function renglones(?string $cf3j_texto, float $cf3j_porcentaje): int
-    {
-        $this->medidas ??= app('dompdf')->getFontMetrics();
-        $cf3j_letra = $this->medidas->getFont('Helvetica');
-        $cf3j_ancho = self::ANCHO_HOJA * $cf3j_porcentaje / 100 - self::RELLENO;
-        $cf3j_renglones = 1;
-        $cf3j_usado = 0.0;
-
-        foreach (explode(' ', (string) $cf3j_texto) as $cf3j_palabra) {
-            $cf3j_largo = $this->medidas->getTextWidth($cf3j_palabra.' ', $cf3j_letra, self::LETRA);
-            if ($cf3j_usado > 0 && $cf3j_usado + $cf3j_largo > $cf3j_ancho) {
-                $cf3j_renglones++;
-                $cf3j_usado = 0.0;
-            }
-            $cf3j_usado += $cf3j_largo;
-        }
-
-        return $cf3j_renglones;
     }
 
     // Nombre del archivo: libro-mayor-4030112005-2026-01-01-a-2026-12-10.pdf

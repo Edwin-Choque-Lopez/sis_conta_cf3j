@@ -36,6 +36,14 @@ class Periodo
         return new self($cf3j_fin->year, $cf3j_inicio->max($cf3j_fin->copy()->startOfYear()), $cf3j_fin);
     }
 
+    // Del 1 de enero al día indicado de la misma gestión; sin una fecha válida, hasta hoy
+    public static function desdeInicioDeGestion(string $cf3j_hasta = ''): self
+    {
+        $cf3j_fin = (self::fecha($cf3j_hasta) ?? now()->startOfDay())->max(self::fechaMinima())->min(self::fechaMaxima());
+
+        return new self($cf3j_fin->year, $cf3j_fin->copy()->startOfYear(), $cf3j_fin);
+    }
+
     // Primer día que se puede elegir: el 1 de enero de la gestión anterior
     public static function fechaMinima(): Carbon
     {

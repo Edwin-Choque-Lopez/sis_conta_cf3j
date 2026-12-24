@@ -3,6 +3,7 @@
 namespace App\Exports\Concerns;
 
 use Barryvdh\DomPDF\PDF as DocumentoPdf;
+use Dompdf\FontMetrics;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -19,6 +20,9 @@ trait FormatoReporte
 
     // Color principal de los encabezados
     public const COLOR_PRINCIPAL = '1D4ED8';
+
+    // Medidas de la letra de DomPDF
+    private ?FontMetrics $medidas = null;
 
     // Filas 1 a 3 del Excel: empresa, NIT con ciudad y título del reporte
     protected function encabezadoExcel(Worksheet $cf3j_hoja, string $cf3j_titulo): void
@@ -99,6 +103,26 @@ trait FormatoReporte
         $cf3j_lienzo->page_text($cf3j_horizontal, 26, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 9, [0, 0, 0]);
         $cf3j_lienzo->page_text($cf3j_horizontal, 38, 'Fecha: '.now()->format('d/m/Y H:i'), null, 9, [0, 0, 0]);
         gc_enable();
+    }
+
+    // Renglones que ocupa un texto en una columna del PDF, cortando por palabras (ancho y letra en puntos)
+    protected function renglones(?string $cf3j_texto, float $cf3j_ancho, float $cf3j_tamano): int
+    {
+        $this->medidas ??= app('dompdf')->getFontMetrics();
+        $cf3j_letra = $this->medidas->getFont('Helvetica');
+        $cf3j_renglones = 1;
+        $cf3j_usado = 0.0;
+
+        foreach (explode(' ', (string) $cf3j_texto) as $cf3j_palabra) {
+            $cf3j_largo = $this->medidas->getTextWidth($cf3j_palabra.' ', $cf3j_letra, $cf3j_tamano);
+            if ($cf3j_usado > 0 && $cf3j_usado + $cf3j_largo > $cf3j_ancho) {
+                $cf3j_renglones++;
+                $cf3j_usado = 0.0;
+            }
+            $cf3j_usado += $cf3j_largo;
+        }
+
+        return $cf3j_renglones;
     }
 
     // Logo incrustado en el PDF (DomPDF no necesita acceder a archivos externos)

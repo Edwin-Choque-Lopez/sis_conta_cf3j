@@ -19,7 +19,7 @@ class EtiquetasPermisos
         'gestiones' => ['Gestiones', 'Cierre y reapertura del año contable'],
         'personal' => ['Personal', 'Personas que trabajan en la empresa'],
         'plan_cuentas' => ['Plan de cuentas', 'Cuentas contables'],
-        'reportes' => ['Reportes', 'Libros y balances'],
+        'reportes' => ['Reportes', 'Libros y estados financieros'],
         'usuarios' => ['Usuarios', 'Cuentas de acceso al sistema'],
     ];
 
@@ -36,6 +36,7 @@ class EtiquetasPermisos
         'documentos_identidad.descargar' => 'Descargar un CI o NIT escaneado',
         'gestiones.cerrar' => 'Cerrar la gestión anterior',
         'gestiones.reabrir' => 'Reabrir la gestión anterior',
+        'reportes.balance_comprobacion' => 'Balance de comprobación de sumas y saldos',
         'usuarios.asignar_roles' => 'Asignar roles',
         'usuarios.restablecer_password' => 'Restablecer contraseña',
     ];
