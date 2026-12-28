@@ -106,8 +106,8 @@ abstract class HojaEstado
         $cf3j_hoja->getStyle($cf3j_celda)->getNumberFormat()->setFormatCode(self::FORMATO_IMPORTE);
     }
 
-    // Ancho de las columnas (la B crece hasta el nombre más largo) e impresión en carta vertical, al ancho de la hoja
-    protected function medidas(Worksheet $cf3j_hoja, array $cf3j_anchos, int $cf3j_filaTitulos): void
+    // Ancho de las columnas (la B crece hasta el nombre más largo) e impresión en carta, al ancho de la hoja
+    protected function medidas(Worksheet $cf3j_hoja, array $cf3j_anchos, int $cf3j_filaTitulos, string $cf3j_orientacion = PageSetup::ORIENTATION_PORTRAIT): void
     {
         foreach ($cf3j_anchos as $cf3j_columna => $cf3j_ancho) {
             $cf3j_hoja->getColumnDimension($cf3j_columna)->setWidth($cf3j_ancho);
@@ -115,7 +115,7 @@ abstract class HojaEstado
 
         $cf3j_hoja->getPageSetup()
             ->setPaperSize(PageSetup::PAPERSIZE_LETTER)
-            ->setOrientation(PageSetup::ORIENTATION_PORTRAIT)
+            ->setOrientation($cf3j_orientacion)
             ->setFitToWidth(1)
             ->setFitToHeight(0)
             ->setRowsToRepeatAtTopByStartAndEnd($cf3j_filaTitulos, $cf3j_filaTitulos);

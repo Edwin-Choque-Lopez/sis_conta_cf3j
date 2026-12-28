@@ -43,6 +43,7 @@ export const menu = [
                     { label: 'Comprobación de Sumas y Saldos', ruta: 'reportes.sumas_y_saldos', permiso: 'reportes.balance_comprobacion' },
                     { label: 'Balance General', ruta: 'reportes.balance_general', permiso: 'reportes.balance_general' },
                     { label: 'Estado de Resultados', ruta: 'reportes.estado_resultados', permiso: 'reportes.estado_resultados' },
+                    { label: 'Evolución del Patrimonio', ruta: 'reportes.evolucion_patrimonio', permiso: 'reportes.evolucion_patrimonio' },
                 ],
             },
         ],

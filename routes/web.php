@@ -93,6 +93,10 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/reportes/estado-de-resultados/exportar/{formato}', [ReporteController::class, 'exportarEstadoResultados'])
         ->whereIn('formato', ['xlsx', 'pdf'])
         ->name('reportes.estado_resultados.exportar');
+    Route::get('/reportes/evolucion-del-patrimonio', [ReporteController::class, 'evolucionPatrimonio'])->name('reportes.evolucion_patrimonio');
+    Route::get('/reportes/evolucion-del-patrimonio/exportar/{formato}', [ReporteController::class, 'exportarEvolucionPatrimonio'])
+        ->whereIn('formato', ['xlsx', 'pdf'])
+        ->name('reportes.evolucion_patrimonio.exportar');
 
     // Entidades: personas o empresas (no se eliminan, se desactivan)
     Route::resource('entidades', EntidadController::class)

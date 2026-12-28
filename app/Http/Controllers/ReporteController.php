@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\BalanceGeneralExportador;
 use App\Exports\EstadoResultadosExportador;
+use App\Exports\EvolucionPatrimonioExportador;
 use App\Exports\LibroDiarioExportador;
 use App\Exports\LibroMayorExportador;
 use App\Exports\SumasYSaldosExportador;
@@ -13,6 +14,7 @@ use App\Models\Cuenta;
 use App\Models\Gestion;
 use App\Reportes\BalanceGeneral;
 use App\Reportes\EstadoResultados;
+use App\Reportes\EvolucionPatrimonio;
 use App\Reportes\LibroDiario;
 use App\Reportes\LibroMayor;
 use App\Reportes\Periodo;
@@ -40,7 +42,8 @@ class ReporteController extends Controller implements HasMiddleware
             new Middleware('permission:reportes.balance_comprobacion', only: ['sumasYSaldos', 'exportarSumasYSaldos']),
             new Middleware('permission:reportes.balance_general', only: ['balanceGeneral', 'exportarBalanceGeneral']),
             new Middleware('permission:reportes.estado_resultados', only: ['estadoResultados', 'exportarEstadoResultados']),
-            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados']),
+            new Middleware('permission:reportes.evolucion_patrimonio', only: ['evolucionPatrimonio', 'exportarEvolucionPatrimonio']),
+            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados', 'exportarEvolucionPatrimonio']),
         ];
     }
 
@@ -226,6 +229,32 @@ class ReporteController extends Controller implements HasMiddleware
     public function exportarEstadoResultados(Request $cf3j_peticion, string $formato): RespuestaHttp
     {
         $cf3j_exportador = new EstadoResultadosExportador(new EstadoResultados($this->corte($cf3j_peticion)));
+
+        return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Evolución del patrimonio en pantalla a una fecha de corte
+    public function evolucionPatrimonio(Request $cf3j_peticion): Response
+    {
+        $cf3j_evolucion = new EvolucionPatrimonio($this->corte($cf3j_peticion));
+
+        return Inertia::render('reportes/EvolucionPatrimonio', [
+            'columnas' => $cf3j_evolucion->columnas(),
+            'filas' => array_map(function (array $cf3j_fila) {
+                // El cero queda en blanco, salvo en los saldos finales
+                $cf3j_mostrar = fn (int $cf3j_importe) => $cf3j_importe !== 0 || $cf3j_fila['tipo'] === 'final' ? Montos::mostrar($cf3j_importe) : '';
+
+                return [...$cf3j_fila, 'importes' => array_map($cf3j_mostrar, array_values($cf3j_fila['importes'])), 'total' => $cf3j_mostrar($cf3j_fila['total'])];
+            }, $cf3j_evolucion->filas()),
+            'avisos' => $cf3j_evolucion->avisos(),
+            ...$this->datosCorte($cf3j_evolucion->periodo),
+        ]);
+    }
+
+    // Descarga la evolución del patrimonio con la misma fecha de la pantalla
+    public function exportarEvolucionPatrimonio(Request $cf3j_peticion, string $formato): RespuestaHttp
+    {
+        $cf3j_exportador = new EvolucionPatrimonioExportador(new EvolucionPatrimonio($this->corte($cf3j_peticion)));
 
         return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
     }

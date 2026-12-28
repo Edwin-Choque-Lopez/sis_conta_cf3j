@@ -118,7 +118,7 @@ class SaldosCuentas
                 continue;
             }
 
-            $cf3j_importe = in_array($cf3j_raiz, self::RAICES_DEUDORAS, true) ? $cf3j_saldo : -$cf3j_saldo;
+            $cf3j_importe = $this->enSuSentido($cf3j_raiz, $cf3j_saldo);
             $cf3j_cuenta = $this->cuentas()[$cf3j_id];
             $this->sumarFila($cf3j_filas, $cf3j_cuenta, $cf3j_importe, true);
 
@@ -135,6 +135,34 @@ class SaldosCuentas
         ksort($cf3j_filas, SORT_STRING);
 
         return array_values($cf3j_filas);
+    }
+
+    // Saldos de unas clases sumados en su cuenta del nivel indicado (o en la propia, si es menos detallada): id => importe en su sentido
+    public function agrupados(array $cf3j_saldos, array $cf3j_raices, int $cf3j_nivel): array
+    {
+        $cf3j_sumas = [];
+
+        foreach ($cf3j_saldos as $cf3j_id => $cf3j_saldo) {
+            $cf3j_raiz = $this->raiz($cf3j_id);
+
+            if (! in_array($cf3j_raiz, $cf3j_raices, true)) {
+                continue;
+            }
+
+            $cf3j_cuenta = $this->cuenta($cf3j_id);
+            while ($cf3j_cuenta->nivel > $cf3j_nivel) {
+                $cf3j_cuenta = $this->cuenta($cf3j_cuenta->cuenta_padre_id);
+            }
+            $cf3j_sumas[$cf3j_cuenta->id] = ($cf3j_sumas[$cf3j_cuenta->id] ?? 0) + $this->enSuSentido($cf3j_raiz, $cf3j_saldo);
+        }
+
+        return $cf3j_sumas;
+    }
+
+    // Una cuenta del plan por su id
+    public function cuenta(int $cf3j_id): Cuenta
+    {
+        return $this->cuentas()[$cf3j_id];
     }
 
     // Lo que se debe revisar antes de presentar un estado
@@ -158,6 +186,12 @@ class SaldosCuentas
     public function tieneApertura(): bool
     {
         return $this->conApertura ??= $this->lineasVigentes($this->periodo)->where('comprobantes.clase_asiento', 'APERTURA')->exists();
+    }
+
+    // Saldo positivo cuando la cuenta está de su lado: deudor en activo y egresos, acreedor en las demás
+    private function enSuSentido(string $cf3j_raiz, int $cf3j_saldo): int
+    {
+        return in_array($cf3j_raiz, self::RAICES_DEUDORAS, true) ? $cf3j_saldo : -$cf3j_saldo;
     }
 
     // Suma un importe a la fila de la cuenta; la crea si todavía no está

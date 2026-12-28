@@ -39,6 +39,7 @@ class EtiquetasPermisos
         'reportes.balance_comprobacion' => 'Balance de comprobación de sumas y saldos',
         'reportes.balance_general' => 'Balance general',
         'reportes.estado_resultados' => 'Estado de resultados',
+        'reportes.evolucion_patrimonio' => 'Evolución del patrimonio',
         'usuarios.asignar_roles' => 'Asignar roles',
         'usuarios.restablecer_password' => 'Restablecer contraseña',
     ];
