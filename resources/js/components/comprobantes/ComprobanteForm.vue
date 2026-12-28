@@ -12,7 +12,6 @@ import { aCentavos, filtrarCotizacion, mostrarMonto } from '@/utils/montos';
 const cf3j_props = defineProps({
     form: { type: Object, required: true },
     tipos: { type: Object, required: true },
-    monedas: { type: Object, required: true },
     clasesAsiento: { type: Object, required: true },
     // Dólar de la fecha del formulario ({ fecha, valor_usd }); llega después de abrir la página y al cambiar la fecha
     cotizacion: { type: Object, default: null },
@@ -102,7 +101,7 @@ onBeforeUnmount(() => clearTimeout(cf3j_esperaFecha));
 const cf3j_ayudaCambio = computed(() => {
     if (cf3j_consultandoDolar.value) return 'Consultando el dólar de la fecha…';
     if (cf3j_dolarFecha.value) return `Dólar oficial de la fecha: ${cf3j_dolarFecha.value}`;
-    return `Sin cotización para la fecha: escríbalo${cf3j_props.form.moneda === 'USD' ? '' : ' o déjelo vacío'}`;
+    return 'Sin cotización para la fecha: escríbalo o déjelo vacío';
 });
 
 // Documento de respaldo (igual en los tres tipos): cheque solo dígitos; recibo o banco, letras, números y guiones
@@ -234,6 +233,7 @@ defineExpose({
                 </div>
                 <p v-if="form.errors.tipo_comprobante" class="text-error text-sm">{{ form.errors.tipo_comprobante }}</p>
                 <p v-if="form.errors.numero_correlativo" class="text-error text-sm">{{ form.errors.numero_correlativo }}</p>
+                <p v-if="form.errors.moneda" class="text-error text-sm">{{ form.errors.moneda }}</p>
 
                 <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-4">
                     <CampoFormulario etiqueta="Fecha" :error="form.errors.fecha" :ayuda="cf3j_ayudaFecha">
@@ -246,13 +246,7 @@ defineExpose({
                         </select>
                     </CampoFormulario>
 
-                    <CampoFormulario etiqueta="Moneda" :error="form.errors.moneda">
-                        <select v-model="form.moneda" class="select w-full">
-                            <option v-for="(cf3j_etiqueta, cf3j_valor) in monedas" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }} ({{ cf3j_valor }})</option>
-                        </select>
-                    </CampoFormulario>
-
-                    <CampoFormulario etiqueta="Tipo de cambio" :error="form.errors.tipo_cambio" :ayuda="cf3j_ayudaCambio" :opcional="form.moneda !== 'USD'">
+                    <CampoFormulario etiqueta="Tipo de cambio" :error="form.errors.tipo_cambio" :ayuda="cf3j_ayudaCambio" opcional>
                         <div class="join w-full">
                             <input
                                 v-model="form.tipo_cambio"
@@ -261,7 +255,6 @@ defineExpose({
                                 class="input join-item w-full font-mono"
                                 :class="{ 'input-error': form.errors.tipo_cambio }"
                                 placeholder="0.00"
-                                :required="form.moneda === 'USD'"
                                 @input="form.tipo_cambio = filtrarCotizacion(form.tipo_cambio, 4)"
                             />
                             <button

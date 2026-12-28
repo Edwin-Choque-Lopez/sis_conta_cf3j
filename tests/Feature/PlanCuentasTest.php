@@ -28,7 +28,8 @@ function cuenta(string $cf3j_codigo): Cuenta
 function crearSubcuenta($cf3j_prueba, Cuenta $cf3j_cuentaPadre, string $cf3j_nombre = 'NUEVA'): Cuenta
 {
     $cf3j_prueba->actingAs($cf3j_prueba->admin)
-        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $cf3j_cuentaPadre->id, 'nombre_cuenta' => $cf3j_nombre])
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $cf3j_cuentaPadre->id, 'nombre_cuenta' => $cf3j_nombre,
+            'flujo_efectivo' => $cf3j_cuentaPadre->nivel === 1 ? 'FINANCIACION' : ''])
         ->assertSessionHasNoErrors();
 
     return Cuenta::where('cuenta_padre_id', $cf3j_cuentaPadre->id)->latest('id')->first();
@@ -105,7 +106,6 @@ test('el formulario de creación muestra el código que se asignará', function 
         ->get(route('plan_cuentas.create', ['padre' => cuenta('1010101')->id]))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
             ->component('cuentas/Create')
-            ->where('codigo', '1010101004')
             ->where('correlativoSugerido', '004')
             ->where('digitos', 3)
             ->where('ocupados.0.correlativo', '001')
@@ -184,8 +184,8 @@ test('al editar se cambia el código solo en cuentas sin subcuentas ni movimient
 });
 
 test('una subcuenta de nivel 6 toma el bloque del padre sin alargar el código', function () {
-    $cf3j_cuentaPadre = crearPadreBloque($this); // 1010101100, hoja de nivel 5
-    expect($cf3j_cuentaPadre->acepta_movimiento)->toBeTrue();
+    $cf3j_cuentaPadre = crearPadreBloque($this); // 1010101100, todavía sin subcuentas
+    expect($cf3j_cuentaPadre->acepta_movimiento)->toBeFalse();
 
     $cf3j_cuentaNueva = crearSubcuenta($this, $cf3j_cuentaPadre, 'CAJA SUCURSAL');
 
@@ -258,7 +258,7 @@ test('un código de nivel 6 nunca repite el de un nivel 5 y la sugerencia del ni
         ->and(Cuenta::query()->selectRaw('codigo_cuenta, count(*) as total')->groupBy('codigo_cuenta')->having('total', '>', 1)->exists())->toBeFalse();
 });
 
-test('al llenar las hojas del nivel 5 se sugiere el siguiente padre de bloque libre', function () {
+test('al llenar 001–099 no se sugiere un padre de bloque: solo se crea si el usuario lo escribe', function () {
     $cf3j_cuentaNivel4 = cuenta('1010101');
     $cf3j_usados = Cuenta::where('cuenta_padre_id', $cf3j_cuentaNivel4->id)->pluck('codigo_cuenta');
     Cuenta::insert(collect(range(1, 99))
@@ -268,7 +268,16 @@ test('al llenar las hojas del nivel 5 se sugiere el siguiente padre de bloque li
             'cuenta_padre_id' => $cf3j_cuentaNivel4->id, 'acepta_movimiento' => true, 'estado' => true])
         ->values()->all());
 
-    expect($cf3j_cuentaNivel4->siguienteCodigoHijo())->toBe('1010101100');
+    $cf3j_aviso = 'Se agotaron los correlativos 001 a 099. Escriba 100, 200 … 900 si quiere crear una cuenta agrupadora con subcuentas.';
+    expect($cf3j_cuentaNivel4->siguienteCodigoHijo())->toBeNull();
+
+    // El formulario se abre sin sugerencia y guardar sin correlativo no crea nada
+    $this->actingAs($this->admin)->get(route('plan_cuentas.create', ['padre' => $cf3j_cuentaNivel4->id]))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('correlativoSugerido', '')->where('avisoSinSugerencia', $cf3j_aviso));
+    $this->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $cf3j_cuentaNivel4->id, 'nombre_cuenta' => 'CAJA CIEN'])
+        ->assertSessionHasErrors(['correlativo' => $cf3j_aviso]);
+    expect(Cuenta::where('codigo_cuenta', '1010101100')->exists())->toBeFalse()
+        ->and(crearPadreBloque($this)->acepta_movimiento)->toBeFalse();
 });
 
 test('sin códigos libres en el bloque no se abre el formulario de nivel 6', function () {
@@ -440,7 +449,7 @@ test('el nombre y la descripción solo aceptan los caracteres permitidos', funct
 });
 
 test('eliminar la única subcuenta devuelve el movimiento al padre', function () {
-    $cf3j_cuentaPadre = crearPadreBloque($this);
+    $cf3j_cuentaPadre = crearSubcuenta($this, cuenta('10101'), 'FONDOS');
     $cf3j_cuentaHija = crearSubcuenta($this, $cf3j_cuentaPadre);
 
     $this->actingAs($this->admin)->delete(route('plan_cuentas.destroy', $cf3j_cuentaHija));
@@ -647,7 +656,7 @@ test('no se repite el nombre entre cuentas hermanas ni se aceptan símbolos raro
 
     // El mismo nombre sí se permite bajo otro padre
     $this->actingAs($this->admin)
-        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => cuenta('2')->id, 'nombre_cuenta' => $cf3j_cuentaCaja->nombre_cuenta])
+        ->post(route('plan_cuentas.store'), ['cuenta_padre_id' => cuenta('2')->id, 'nombre_cuenta' => $cf3j_cuentaCaja->nombre_cuenta, 'flujo_efectivo' => 'OPERACION'])
         ->assertSessionHasNoErrors();
 });
 
@@ -666,4 +675,71 @@ test('la exportación no convierte en fórmula un texto que empieza con =', func
 
     expect($cf3j_hoja->getCell("B{$cf3j_fila}")->getDataType())->toBe('s')
         ->and($cf3j_hoja->getCell("B{$cf3j_fila}")->getValue())->toStartWith('=HYPERLINK(');
+});
+
+test('un padre de bloque nunca acepta movimientos, tenga subcuentas o no', function () {
+    $cf3j_bloque = crearPadreBloque($this);
+    $cf3j_hija = crearSubcuenta($this, $cf3j_bloque, 'HIJA');
+
+    // Al eliminar su última subcuenta sigue sin aceptarlos
+    $this->delete(route('plan_cuentas.destroy', $cf3j_hija))->assertSessionHasNoErrors();
+    expect($cf3j_bloque->fresh()->acepta_movimiento)->toBeFalse();
+});
+
+test('al cambiar el código entre hoja y padre de bloque cambia si acepta movimientos', function () {
+    $cf3j_cuenta = cuenta('1010101003');
+    $cf3j_cambiar = fn (string $cf3j_correlativo) => $this->actingAs($this->admin)
+        ->put(route('plan_cuentas.update', $cf3j_cuenta), ['nombre_cuenta' => $cf3j_cuenta->nombre_cuenta, 'correlativo' => $cf3j_correlativo])
+        ->assertSessionHasNoErrors();
+
+    $cf3j_cambiar('200');
+    expect($cf3j_cuenta->refresh()->codigo_cuenta)->toBe('1010101200')->and($cf3j_cuenta->acepta_movimiento)->toBeFalse();
+
+    $cf3j_cambiar('050');
+    expect($cf3j_cuenta->refresh()->codigo_cuenta)->toBe('1010101050')->and($cf3j_cuenta->acepta_movimiento)->toBeTrue();
+});
+
+test('el plan inicial trae la clasificación del flujo de efectivo', function () {
+    // Todas las cuentas de movimiento de activo, pasivo y patrimonio la tienen; las demás clases, ninguna
+    expect(Cuenta::where('acepta_movimiento', true)->get()
+        ->every(fn (Cuenta $cf3j_cuenta) => $cf3j_cuenta->llevaFlujo() === ($cf3j_cuenta->flujo_efectivo !== null)))->toBeTrue()
+        ->and(Cuenta::whereIn('codigo_cuenta', ['1', '2', '3', '4', '5'])->whereNotNull('flujo_efectivo')->exists())->toBeFalse();
+
+    // Depreciación, amortización y previsiones no mueven efectivo: van en operación
+    foreach (['1010101001' => 'EFECTIVO', '1010102001' => 'EFECTIVO', '1010601001' => 'OPERACION', '1020303001' => 'INVERSION', '1021002001' => 'INVERSION',
+        '1020401001' => 'OPERACION', '1021007001' => 'OPERACION', '1020113' => 'OPERACION', '2010401' => 'OPERACION', '2020301' => 'OPERACION',
+        '2020304' => 'OPERACION', '3010101001' => 'FINANCIACION', '3010301001' => 'FINANCIACION', '3010401001' => 'OPERACION'] as $cf3j_codigo => $cf3j_flujo) {
+        expect(cuenta((string) $cf3j_codigo)->flujo_efectivo)->toBe($cf3j_flujo, (string) $cf3j_codigo);
+    }
+});
+
+test('una cuenta nueva hereda la clasificación del flujo de su padre y se puede cambiar', function () {
+    $cf3j_heredada = crearSubcuenta($this, cuenta('1020303'), 'MOTOCICLETAS');
+    expect($cf3j_heredada->flujo_efectivo)->toBe('INVERSION');
+
+    $cf3j_guardar = fn (mixed $cf3j_flujo) => $this->put(route('plan_cuentas.update', $cf3j_heredada), ['nombre_cuenta' => 'MOTOCICLETAS', 'flujo_efectivo' => $cf3j_flujo]);
+    foreach (['', 'OTRA', ['x']] as $cf3j_malo) {
+        $cf3j_guardar($cf3j_malo)->assertSessionHasErrors('flujo_efectivo');
+    }
+    $cf3j_guardar('OPERACION')->assertSessionHasNoErrors();
+    expect($cf3j_heredada->fresh()->flujo_efectivo)->toBe('OPERACION');
+
+    $this->get(route('plan_cuentas.show', $cf3j_heredada))->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('flujo', 'Operación'));
+
+    // El nivel 2 no tiene de quién heredar: hay que elegirla
+    $this->post(route('plan_cuentas.store'), ['cuenta_padre_id' => cuenta('2')->id, 'nombre_cuenta' => 'OTRO PASIVO'])->assertSessionHasErrors('flujo_efectivo');
+});
+
+test('las agrupadoras y las cuentas de ingresos y egresos no se clasifican a mano', function () {
+    $this->actingAs($this->admin);
+
+    foreach (['1020303', '5020201001'] as $cf3j_codigo) {
+        $cf3j_cuenta = cuenta((string) $cf3j_codigo);
+        $this->get(route('plan_cuentas.edit', $cf3j_cuenta))->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('flujos', null));
+        $this->put(route('plan_cuentas.update', $cf3j_cuenta), ['nombre_cuenta' => $cf3j_cuenta->nombre_cuenta, 'flujo_efectivo' => 'EFECTIVO'])->assertSessionHasNoErrors();
+        expect($cf3j_cuenta->fresh()->flujo_efectivo)->toBe($cf3j_cuenta->flujo_efectivo);
+    }
+
+    $this->post(route('plan_cuentas.store'), ['cuenta_padre_id' => cuenta('5020201')->id, 'nombre_cuenta' => 'GASTO NUEVO', 'flujo_efectivo' => 'OPERACION'])->assertSessionHasNoErrors();
+    expect(Cuenta::where('nombre_cuenta', 'GASTO NUEVO')->value('flujo_efectivo'))->toBeNull();
 });

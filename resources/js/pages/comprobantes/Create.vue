@@ -12,7 +12,6 @@ import { useGuardado } from '@/composables/useGuardado';
 
 const cf3j_props = defineProps({
     tipos: { type: Object, required: true },
-    monedas: { type: Object, required: true },
     clasesAsiento: { type: Object, required: true },
     cotizacion: { type: Object, default: null }, // diferida: dólar de la fecha del formulario
     fechaMinima: { type: String, required: true },
@@ -99,7 +98,6 @@ const guardar = () => guardarFormulario(cf3j_form, 'post', route('comprobantes.s
                 ref="cf3j_formulario"
                 :form="cf3j_form"
                 :tipos="tipos"
-                :monedas="monedas"
                 :clases-asiento="clasesAsiento"
                 :cotizacion="cotizacion"
                 :fecha-minima="fechaMinima"

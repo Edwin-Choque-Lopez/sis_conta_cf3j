@@ -21,8 +21,8 @@ return new class extends Migration
             $cf3j_tabla->foreignId('entidad_id')->nullable()->constrained('entidades')->restrictOnDelete()->comment('Destinatario entidad (o personal_id)');
             $cf3j_tabla->foreignId('personal_id')->nullable()->constrained('personal')->restrictOnDelete()->comment('Destinatario personal (o entidad_id)');
             $cf3j_tabla->foreignId('usuario_id')->constrained('usuarios')->restrictOnDelete()->comment('Usuario que lo registró');
-            $cf3j_tabla->string('moneda', 3)->default('BOB')->comment('BOB o USD');
-            $cf3j_tabla->decimal('tipo_cambio', 10, 4)->nullable()->comment('Bolivianos por dólar en su fecha (de cotizaciones o escrito); obligatorio en USD');
+            $cf3j_tabla->string('moneda', 3)->default('BOB')->comment('Solo BOB: la empresa opera en bolivianos');
+            $cf3j_tabla->decimal('tipo_cambio', 10, 4)->nullable()->comment('Bolivianos por dólar en su fecha (de cotizaciones o escrito); opcional');
             $cf3j_tabla->string('glosa_general', 250);
             $cf3j_tabla->string('tipo_documento', 15)->nullable()->comment('Documento de respaldo: CHEQUE, RECIBO o BANCO');
             $cf3j_tabla->string('numero_documento', 50)->nullable();

@@ -23,7 +23,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
-| Reportes: Libro Diario, Libro Mayor y Balance de Sumas y Saldos (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/exportar` |
+| Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General y Estado de Resultados (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/exportar` |
 | Demás reportes, activos fijos, depreciación, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático) y `personas:repetidas` (lista los CI que
@@ -60,7 +60,12 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   (`prefijoHijas()`, `codigoHijo()`). `correlativosPermitidos()` y `errorCorrelativo()` validan el correlativo.
   `puedeTenerHijas()` rechaza otros niveles 5, y el índice envía `puede_tener_hijas` por cuenta. `create`/`edit` envían
   `prefijo`, `permitidos` y `reglaCorrelativo` a `CampoCodigoCuenta`. La sugerencia del nivel 5 es el primero libre de
-  001 a 099 y, si se llenan, el siguiente redondo.
+  001 a 099.
+- Los **padres de bloque nunca aceptan movimientos**, tengan subcuentas o no (`puedeAceptarMovimientos()`), y no se sugieren: al llenarse 001 a 099,
+  `siguienteCodigoHijo()` devuelve `null`, el formulario se abre sin sugerencia y la centena se crea solo si el usuario la escribe (`errorSinSugerencia()`).
+- **Flujo de efectivo** (`flujo_efectivo`, `Cuenta::FLUJOS_EFECTIVO`: `EFECTIVO`, `OPERACION`, `INVERSION`, `FINANCIACION`): solo en activo, pasivo y
+  patrimonio (`llevaFlujo()`), nula en el nivel 1. Una cuenta nueva hereda la de su padre (en el nivel 2 hay que elegirla) y solo se edita en las cuentas
+  de movimiento. Los valores iniciales están en el CSV; depreciación, amortización y previsiones van en operación.
 - El código lo genera el sistema: código del padre + el correlativo libre más bajo (`Cuenta::DIGITOS_POR_NIVEL`:
   1, +2, +2, +2, +3 y 3 en el nivel 6), así que reutiliza los códigos de cuentas eliminadas y los huecos del plan inicial; una
   cuenta desactivada conserva el suyo. Ese código es una **sugerencia**: el usuario puede cambiar el correlativo (dígitos
@@ -96,10 +101,11 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 
 ### Reglas de comprobantes
 - `comprobantes` (cabecera) y `detalle_comprobantes` (líneas, relación muchos a muchos con `plan_cuentas`). Tipos en
-  `Comprobante::TIPOS`: `INGRESO`, `EGRESO`, `TRASPASO`; monedas `BOB`/`USD`.
+  `Comprobante::TIPOS`: `INGRESO`, `EGRESO`, `TRASPASO`. **Solo se registra en bolivianos** (`Comprobante::MONEDA`); `USD` queda en `MONEDAS`
+  únicamente para mostrar un comprobante antiguo, que se puede anular pero no editar.
 - **Tipo de cambio** (`tipo_cambio`): el formulario lo llena con el dólar de la fecha (ver «Reglas de cotizaciones») y el usuario puede
-  cambiarlo; obligatorio en `USD`, opcional en `BOB`. Queda fijo en el comprobante y sale impreso (T.C.), así que está en
-  `datosImpresos()`. Los montos **no** se convierten a bolivianos: pendiente de saber si la empresa trabaja en dólares.
+  cambiarlo o dejarlo vacío. Queda fijo en el comprobante y sale impreso (T.C.), así que está en
+  `datosImpresos()`.
 - **Clase de asiento** (`clase_asiento`, `Comprobante::CLASES_ASIENTO`: `NORMAL` por defecto, `APERTURA`, `AJUSTE`, `CIERRE`): es del
   asiento, no de la cuenta, y se puede corregir al editar. No sale impresa. Los reportes de saldos y resultados deberán excluir `CIERRE`.
 - **Dinero sin float:** `debe`/`haber` son `decimal(15,2)` con cast `decimal:2` (texto). Toda suma o comparación usa
@@ -244,9 +250,9 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Al cambiar la fecha del comprobante, Vue pide `?fecha_cotizacion=` (`router.reload` solo de `cotizacion`) y respeta el valor escrito a mano.
 
 ### Reglas de reportes
-- Solo leen comprobantes. La lógica está en `app/Reportes` (`Periodo`, `LibroDiario`, `LibroMayor`, `SumasYSaldos`, trait `LeeAsientos`) y la usan la pantalla, el Excel y el PDF.
+- Solo leen comprobantes. La lógica está en `app/Reportes` (`Periodo`, `LibroDiario`, `LibroMayor`, `SumasYSaldos`, `SaldosCuentas`, `BalanceGeneral`, `EstadoResultados`, trait `LeeAsientos`) y la usan la pantalla, el Excel y el PDF.
   Se agregan de uno en uno, con aprobación del usuario; cada uno suma su permiso y su opción
-  en el grupo Reportes de `menu.js`: Libros, Estados financieros (sumas y saldos y, después, balance de apertura, balance general, resultados,
+  en el grupo Reportes de `menu.js`: Libros, Estados financieros (sumas y saldos, resultados y, después, balance de apertura, balance general,
   evolución del patrimonio y flujo de efectivo) y Análisis (notas, razones, gráficos). No hay página índice de reportes y los pendientes no se muestran.
 - **Período:** `?desde=&hasta=`, por defecto el mes actual; siempre dentro de una sola gestión visible (`Periodo::desdeFiltros()` corrige lo demás).
 - Los anulados nunca suman (el Diario los muestra si se piden) y los comprobantes en `USD` no se incluyen: `avisoDolares()` los nombra.
@@ -256,6 +262,22 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - **Balance de Sumas y Saldos** (formato del SIAT): siempre desde el 1 de enero (`Periodo::desdeInicioDeGestion()`, solo se elige `?hasta=`) y sin los asientos
   `CIERRE`. Solo cuentas analíticas con movimiento (también con saldo cero). `Cuenta::codigoSiat()` divide el código en cinco: 2010301101 → 2, 1, 3, 001, 101 (el
   nivel 6 sale como quinto). El Excel no lleva fórmulas y se llama `SIAT-SUMASYSALDOS-NIT-AAAA-MM`; el PDF lleva firmas.
+- **Estados financieros con la estructura de iContab** (`../Reportes_ICONTAB`, 28/12/2026): Balance General listo; faltan Resultados (el diseño actual se
+  reemplaza), Evolución del Patrimonio, Flujo de Efectivo y el archivo único del SIAT. **Sumas y Saldos no se cambia.**
+  - `SaldosCuentas` es la base: saldos iniciales (asiento `APERTURA` o, si no existe, los finales de la gestión anterior, con aviso), movimientos sin
+    `CIERRE`, resultado y saldos finales, todo como debe − haber en centavos. El resultado se suma en `CUENTA_RESULTADO` (3010401001).
+  - `SaldosCuentas::arbol()`: niveles 1 a 4 y debajo solo las cuentas de movimiento con saldo; el nivel 6 sale como quinto y los padres de bloque se
+    omiten. La jerarquía sale de `cuenta_padre_id` y `nivel`, **nunca del código**. Incluye las cuentas desactivadas con saldo.
+  - Fecha de corte con `Periodo::alCorte()` (`?hasta=` o `?gestion=`; por defecto hoy, o el 31 de diciembre en la gestión anterior) y `FiltroCorte.vue`.
+  - Cada hoja de Excel es una clase de `app/Exports/Hojas` (`HojaEstado`): con códigos y colores para el archivo separado, o sin ellos para el del SIAT.
+    `ExportaEstado` arma el Excel de una hoja y el PDF en árbol (`pdf/estado-arbol`), con firmas CONTADOR y GERENTE. Los avisos solo salen en pantalla.
+  - **Balance General:** «NOTA 5, 6…» en las cuentas de nivel 4; el botón «Notas (Word)» avisa que está en construcción (falta la plantilla).
+- **Estado de Resultados:** clase 4 menos clase 5, sin los asientos `CIERRE`; por defecto del 1 de enero a hoy (tercer parámetro de `desdeFiltros()`) y
+  `?nivel=4|5|6` (5 por defecto) agrupa las cuentas. `RUBROS` asigna cada cuenta por el código más largo con el que empieza: 401 − 50103 = ingresos netos;
+  − 501 = bruta; − 502 (sin IUE) − 503 = operativa; + 403 − 504 ± 404/506 = antes de impuestos; − 5020503 = neta. Un grupo nuevo cae en «otros»
+  (`4`/`5`), así el total siempre cuadra con Sumas y Saldos. El IUE solo es el registrado (no se calcula) y el IUE no compensado (5020504) es gasto de
+  administración. Negativos entre paréntesis y «PÉRDIDA». Avisa de los dólares y de los asientos que pasan 4/5 a 30104 sin la clase `CIERRE`. Sin reserva
+  legal ni comparación con el año anterior (decisión del usuario, 24/12/2026). PDF y Excel en carta vertical; PDF con firmas y Excel sin fórmulas.
 - **PDF:** letra y encabezado del comprobante (`pdf/partes/estilos-libro` y `encabezado-libro`), todo en negro. DomPDF gasta mucha memoria: una tabla por
   asiento o por hoja (nunca una sola larga), `prepararPdfLargo()` y un tope `MAX_FILAS_PDF` con aviso.
 
@@ -359,8 +381,8 @@ app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + r
 app/Models/                    Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
 app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
 app/Support/                   Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV) y EtiquetasPermisos
-app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos)
-app/Exports/                   Exportadores (CSV, Excel, PDF); Concerns/FormatoReporte tiene el formato común
+app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos, SaldosCuentas, BalanceGeneral, EstadoResultados)
+app/Exports/                   Exportadores (CSV, Excel, PDF); Concerns/FormatoReporte tiene el formato común, Concerns/ExportaEstado el de los estados y Hojas/ sus hojas de Excel
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo; limitador del login
 bootstrap/app.php              Registro de middleware (cabeceras, Inertia), alias de Spatie y `activo`, errores 413 y 419
 config/empresa.php             Nombre, NIT, ciudad y logo para reportes
@@ -381,7 +403,7 @@ resources/js/pages/            Páginas (lo que renderiza Inertia::render) — s
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
-resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad)
+resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, FiltroCorte)
 resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman)
 resources/js/utils/            montos.js (centavos con BigInt, sin float) y coloresAcciones.js (color de los botones de acción de los índices)
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
@@ -517,7 +539,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
   (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`),
-  `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
+  `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `BalanceGeneralTest` (y la base `SaldosCuentas`), `EstadoResultadosTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
   (nombres, cheques y personas repetidas); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
@@ -570,8 +592,8 @@ composer audit && npm audit                       # fallos de seguridad conocido
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 57 permisos, `Gate::before` y el módulo Roles).
-- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (44 permisos: todo menos usuarios,
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 59 permisos, `Gate::before` y el módulo Roles).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (46 permisos: todo menos usuarios,
   personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
 - Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).
@@ -580,7 +602,7 @@ Después de `php artisan migrate:fresh --seed`:
 
 ## Pendientes conocidos
 
-- Comprobantes: convertir a bolivianos los montos en dólares (si la empresa los usa) y el formato final del PDF según el cliente.
+- Comprobantes: el formato final del PDF según el cliente.
 - Módulo Auditoría (`auditoria_registros`, `auditoria_detalles`): quién editó cada comprobante y el historial de reaperturas de
   gestiones (hoy solo se guarda el último motivo). Conviene hacerlo antes de usar datos reales.
 - `UsuariosSeeder` reinicia contraseñas si se vuelve a ejecutar (Auditoría 2, hallazgo 4: diferido por el usuario).

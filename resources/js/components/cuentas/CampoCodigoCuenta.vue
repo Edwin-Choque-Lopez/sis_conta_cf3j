@@ -8,7 +8,8 @@ const cf3j_props = defineProps({
     form: { type: Object, required: true }, // usa form.correlativo y form.errors.correlativo
     prefijo: { type: String, required: true }, // parte fija del código (padre; en el nivel 6, su cuenta de nivel 4)
     digitos: { type: Number, required: true }, // dígitos del correlativo según el nivel (2 o 3)
-    sugerido: { type: String, required: true }, // correlativo propuesto (o el actual, al editar)
+    sugerido: { type: String, required: true }, // correlativo propuesto (o el actual, al editar); vacío si no quedan de 001 a 099
+    avisoSinSugerencia: { type: String, default: '' }, // qué hacer cuando no hay sugerencia
     permitidos: { type: Array, default: () => [] }, // correlativos válidos para el nivel (001–099 y 100…900 en el 5; el bloque en el 6)
     reglaCorrelativo: { type: String, default: '' }, // mensaje si el correlativo no es válido
     ocupados: { type: Array, default: () => [] }, // [{ correlativo, codigo, nombre, estado }] de las cuentas hermanas
@@ -36,6 +37,7 @@ const cf3j_aviso = computed(() => {
 });
 
 const cf3j_ayuda = computed(() => {
+    if (cf3j_props.sugerido === '') return cf3j_props.avisoSinSugerencia;
     if (cf3j_props.form.correlativo === '') {
         return cf3j_props.editando ? 'Vacío: el código no cambia.' : `Vacío: se usará el sugerido (${cf3j_props.prefijo}${cf3j_props.sugerido}).`;
     }
@@ -61,6 +63,7 @@ const cf3j_ayuda = computed(() => {
                 @input="limpiar"
             />
             <button
+                v-if="sugerido"
                 type="button"
                 class="btn join-item"
                 :disabled="form.correlativo === sugerido"

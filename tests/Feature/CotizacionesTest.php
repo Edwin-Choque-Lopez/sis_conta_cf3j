@@ -179,13 +179,20 @@ test('el comprobante guarda su tipo de cambio y no cambia si se corrige la cotiz
     $this->get(route('comprobantes.pdf', $cf3j_comprobante))->assertOk();
 });
 
-test('en dólares el tipo de cambio es obligatorio y en bolivianos no', function () {
+test('solo se registra en bolivianos y el tipo de cambio es opcional', function () {
     $this->actingAs($this->contador);
 
-    $this->post(route('comprobantes.store'), comprobanteDeHoy(['moneda' => 'USD', 'tipo_cambio' => '']))->assertSessionHasErrors(['tipo_cambio']);
+    $this->post(route('comprobantes.store'), comprobanteDeHoy(['moneda' => 'USD', 'tipo_cambio' => '11.71']))->assertSessionHasErrors(['moneda']);
     $this->post(route('comprobantes.store'), comprobanteDeHoy(['tipo_cambio' => '0']))->assertSessionHasErrors(['tipo_cambio']);
     $this->post(route('comprobantes.store'), comprobanteDeHoy(['tipo_cambio' => '']))->assertSessionHasNoErrors();
-    $this->post(route('comprobantes.store'), comprobanteDeHoy(['moneda' => 'USD', 'tipo_cambio' => '11.71']))->assertSessionHasNoErrors();
+    $this->post(route('comprobantes.store'), comprobanteDeHoy(['tipo_cambio' => '11.71']))->assertSessionHasNoErrors();
+    expect(Comprobante::pluck('moneda')->unique()->all())->toBe(['BOB']);
+
+    // Un comprobante antiguo en dólares no se edita: se anula y se registra en bolivianos
+    $cf3j_antiguo = Comprobante::first();
+    $cf3j_antiguo->update(['moneda' => 'USD']);
+    $this->put(route('comprobantes.update', $cf3j_antiguo), comprobanteDeHoy(['moneda' => 'USD']))->assertSessionHasErrors(['moneda']);
+    $this->put(route('comprobantes.update', $cf3j_antiguo), comprobanteDeHoy())->assertSessionHasErrors(['moneda']);
 });
 
 test('guarda, cambia y conserva la clase de asiento', function () {

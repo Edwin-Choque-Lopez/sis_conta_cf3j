@@ -67,7 +67,7 @@ test('el contador crea una subcuenta y recibe un mensaje flash', function () {
     $cf3j_cuentaActivo = Cuenta::where('codigo_cuenta', '1')->first();
 
     $this->actingAs($cf3j_contador)
-        ->post('/plan-cuentas', ['cuenta_padre_id' => $cf3j_cuentaActivo->id, 'nombre_cuenta' => 'OTROS ACTIVOS'])
+        ->post('/plan-cuentas', ['cuenta_padre_id' => $cf3j_cuentaActivo->id, 'nombre_cuenta' => 'OTROS ACTIVOS', 'flujo_efectivo' => 'INVERSION'])
         ->assertRedirect('/plan-cuentas');
 
     expect(Cuenta::where('codigo_cuenta', '103')->value('nombre_cuenta'))->toBe('OTROS ACTIVOS');

@@ -37,6 +37,8 @@ class EtiquetasPermisos
         'gestiones.cerrar' => 'Cerrar la gestión anterior',
         'gestiones.reabrir' => 'Reabrir la gestión anterior',
         'reportes.balance_comprobacion' => 'Balance de comprobación de sumas y saldos',
+        'reportes.balance_general' => 'Balance general',
+        'reportes.estado_resultados' => 'Estado de resultados',
         'usuarios.asignar_roles' => 'Asignar roles',
         'usuarios.restablecer_password' => 'Restablecer contraseña',
     ];

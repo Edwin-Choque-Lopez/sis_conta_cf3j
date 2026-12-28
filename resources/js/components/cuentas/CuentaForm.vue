@@ -1,9 +1,10 @@
 <script setup>
-// Campos editables de una cuenta (nombre y descripción), compartido por Create, Edit y Show (bloqueado con soloLectura)
+// Campos editables de una cuenta (nombre, descripción y clasificación del flujo de efectivo), compartido por Create, Edit y Show (bloqueado con soloLectura)
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
 const cf3j_props = defineProps({
     form: { type: Object, required: true },
+    flujos: { type: Object, default: null }, // { valor: etiqueta }; null si la cuenta no se clasifica (o no se edita)
     soloLectura: { type: Boolean, default: false }, // Show.vue: campos bloqueados, sin contadores
 });
 
@@ -57,5 +58,17 @@ const limpiarDescripcion = () => {
             :placeholder="soloLectura ? 'Sin descripción de uso' : 'Qué operaciones se registran en esta cuenta (ej.: pagos de alquiler de oficina)'"
             @input="!$event.isComposing && limpiarDescripcion()"
         ></textarea>
+    </CampoFormulario>
+
+    <CampoFormulario
+        v-if="flujos"
+        etiqueta="Flujo de efectivo"
+        :error="form.errors?.flujo_efectivo"
+        ayuda="Actividad en la que entra su variación en el Estado de Flujo de Efectivo"
+    >
+        <select v-model="form.flujo_efectivo" class="select w-full" :class="{ 'select-error': form.errors?.flujo_efectivo }" required>
+            <option value="" disabled>Elija una clasificación</option>
+            <option v-for="(cf3j_etiqueta, cf3j_valor) in flujos" :key="cf3j_valor" :value="cf3j_valor">{{ cf3j_etiqueta }}</option>
+        </select>
     </CampoFormulario>
 </template>

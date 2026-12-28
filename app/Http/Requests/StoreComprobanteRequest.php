@@ -80,9 +80,8 @@ class StoreComprobanteRequest extends FormRequest
             // De la gestión en curso y hasta Comprobante::DIAS_MARGEN días después de hoy
             'fecha' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->fechaMinima(), 'before_or_equal:'.$this->fechaMaxima()],
             'numero_correlativo' => ['nullable', 'string', 'regex:'.self::CORRELATIVO],
-            'moneda' => ['required', 'string', Rule::in(array_keys(Comprobante::MONEDAS))],
-            // En dólares es obligatorio: sin él no se podría pasar a bolivianos
-            'tipo_cambio' => ['nullable', 'required_if:moneda,USD', 'string', 'regex:'.StoreCotizacionRequest::VALOR_USD],
+            'moneda' => ['required', 'string', Rule::in([Comprobante::MONEDA])],
+            'tipo_cambio' => ['nullable', 'string', 'regex:'.StoreCotizacionRequest::VALOR_USD],
             'tipo_documento' => ['nullable', 'string', Rule::requiredIf($this->input('numero_documento') !== null), Rule::in(array_keys(Comprobante::TIPOS_DOCUMENTO))],
             'numero_documento' => ['nullable', 'string', 'regex:'.($this->esNumeroCheque() ? self::NUMERO_CHEQUE : self::NUMERO_DOCUMENTO)],
             'glosa_general' => ['required', ...$cf3j_glosa],
@@ -257,9 +256,8 @@ class StoreComprobanteRequest extends FormRequest
                 : 'La fecha debe ser de la gestión en curso (desde el '.Carbon::parse($this->fechaMinima())->format('d/m/Y').').',
             'fecha.before_or_equal' => 'La fecha no puede ser posterior al '.Carbon::parse($this->fechaMaxima())->format('d/m/Y').'.',
             'numero_correlativo.regex' => 'El número solo admite dígitos (hasta '.Comprobante::DIGITOS_NUMERO.'); déjelo vacío para usar el siguiente.',
-            'moneda.in' => 'Elija bolivianos o dólares.',
+            'moneda.in' => 'El sistema solo trabaja en bolivianos: anule el comprobante en otra moneda y regístrelo en bolivianos.',
             'clase_asiento.in' => 'Elija una clase de asiento de la lista.',
-            'tipo_cambio.required_if' => 'Escriba el tipo de cambio: es obligatorio en los comprobantes en dólares.',
             'tipo_cambio.regex' => 'Escriba un valor mayor a cero con hasta 4 decimales (ej.: 11.71).',
             'tipo_documento.required' => 'Indique si el número es de un cheque, un recibo o del banco.',
             'tipo_documento.in' => 'Elija cheque, recibo o banco.',

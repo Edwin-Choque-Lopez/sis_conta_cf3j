@@ -8,9 +8,11 @@ import CampoCodigoCuenta from '@/components/cuentas/CampoCodigoCuenta.vue';
 
 const cf3j_props = defineProps({
     padre: { type: Object, required: true },
-    codigo: { type: String, required: true }, // código sugerido completo
     nivel: { type: Number, required: true },
-    correlativoSugerido: { type: String, required: true },
+    correlativoSugerido: { type: String, required: true }, // vacío si solo quedan padres de bloque (100 … 900)
+    avisoSinSugerencia: { type: String, default: '' },
+    flujos: { type: Object, default: null }, // clasificaciones del flujo de efectivo; null en ingresos y egresos
+    flujoSugerido: { type: String, default: null }, // la de la cuenta padre
     digitos: { type: Number, required: true },
     prefijo: { type: String, default: '' }, // parte fija del código de la subcuenta
     permitidos: { type: Array, default: () => [] }, // correlativos válidos
@@ -23,6 +25,7 @@ const cf3j_form = useForm({
     correlativo: cf3j_props.correlativoSugerido,
     nombre_cuenta: '',
     descripcion_uso: '',
+    flujo_efectivo: cf3j_props.flujoSugerido ?? '',
 });
 
 // Si el usuario dejó el correlativo sugerido, se envía vacío para que el servidor elija el libre al guardar
@@ -54,6 +57,7 @@ const guardar = () =>
                             :regla-correlativo="reglaCorrelativo"
                             :digitos="digitos"
                             :sugerido="correlativoSugerido"
+                            :aviso-sin-sugerencia="avisoSinSugerencia"
                             :ocupados="ocupados"
                         />
                     </div>
@@ -73,7 +77,7 @@ const guardar = () =>
 
                 <p v-if="cf3j_form.errors.cuenta_padre_id" class="text-error text-sm mt-2">{{ cf3j_form.errors.cuenta_padre_id }}</p>
 
-                <CuentaForm :form="cf3j_form" />
+                <CuentaForm :form="cf3j_form" :flujos="flujos" />
 
                 <div class="card-actions justify-end mt-4">
                     <Link :href="route('plan_cuentas.index')" class="btn btn-ghost">Cancelar</Link>

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\Comprobante;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 
 // Validación al editar: el tipo y el destinatario no se cambian (se ignoran aunque lleguen); la fecha no sale del mes del comprobante
 class UpdateComprobanteRequest extends StoreComprobanteRequest
@@ -14,7 +15,14 @@ class UpdateComprobanteRequest extends StoreComprobanteRequest
     // Las mismas reglas que al registrar, sin los campos fijos
     public function rules(): array
     {
-        return Arr::except(parent::rules(), self::CAMPOS_FIJOS);
+        $cf3j_reglas = Arr::except(parent::rules(), self::CAMPOS_FIJOS);
+
+        // Un comprobante antiguo en dólares no se edita: sus montos quedarían como bolivianos
+        if ($this->comprobanteActual() && $this->comprobanteActual()->moneda !== Comprobante::MONEDA) {
+            $cf3j_reglas['moneda'] = ['required', Rule::in([])];
+        }
+
+        return $cf3j_reglas;
     }
 
     // La fecha se corrige solo dentro del mes del comprobante, porque el mes forma parte de su número

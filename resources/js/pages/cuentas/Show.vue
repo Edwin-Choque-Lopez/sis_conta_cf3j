@@ -8,6 +8,7 @@ import CuentaForm from '@/components/cuentas/CuentaForm.vue';
 const cf3j_props = defineProps({
     cuenta: { type: Object, required: true },
     padre: { type: Object, default: null }, // null en las cuentas de nivel 1
+    flujo: { type: String, default: null }, // actividad en el flujo de efectivo; null si no se clasifica
     subcuentas: { type: Array, required: true }, // subcuentas directas, activas e inactivas
 });
 
@@ -58,6 +59,10 @@ const cf3j_datosCuenta = {
                             <p class="text-sm text-base-content/60">Acepta movimientos</p>
                             <span v-if="cuenta.acepta_movimiento" class="badge badge-success">Sí</span>
                             <span v-else class="badge badge-ghost">No</span>
+                        </div>
+                        <div v-if="flujo" class="sm:col-span-2">
+                            <p class="text-sm text-base-content/60">Flujo de efectivo</p>
+                            <p class="font-medium">{{ flujo }}</p>
                         </div>
                     </div>
 

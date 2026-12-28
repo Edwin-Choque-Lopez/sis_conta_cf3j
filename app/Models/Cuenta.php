@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 // Cuenta del plan de cuentas (tabla plan_cuentas, sin timestamps como en el esquema aprobado)
 #[Table('plan_cuentas', timestamps: false)]
-#[Fillable(['codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'cuenta_padre_id', 'acepta_movimiento', 'estado'])]
+#[Fillable(['codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'cuenta_padre_id', 'acepta_movimiento', 'flujo_efectivo', 'estado'])]
 class Cuenta extends Model
 {
     // Nivel más profundo permitido en el plan de cuentas
@@ -24,6 +24,17 @@ class Cuenta extends Model
 
     // Tamaño de cada bloque: el padre 100 tiene las subcuentas 101 a 199
     public const TAMANO_BLOQUE = 100;
+
+    // Actividad del estado de flujo de efectivo en la que entra la variación de la cuenta: valor => etiqueta
+    public const FLUJOS_EFECTIVO = [
+        'EFECTIVO' => 'Efectivo y equivalentes',
+        'OPERACION' => 'Operación',
+        'INVERSION' => 'Inversión',
+        'FINANCIACION' => 'Financiación',
+    ];
+
+    // Clases que se clasifican (activo, pasivo y patrimonio); los ingresos y egresos entran con la utilidad
+    public const CLASES_CON_FLUJO = ['1', '2', '3'];
 
     // Correlativo más alto de una cuenta de nivel 5 sin subcuentas (001 a 099)
     public const MAX_CORRELATIVO_HOJA = 99;
@@ -68,6 +79,30 @@ class Cuenta extends Model
         return $this->nivel === self::NIVEL_BLOQUES && (int) $this->correlativo() % self::TAMANO_BLOQUE === 0;
     }
 
+    // ¿Recibe movimientos mientras no tenga subcuentas? El nivel 1 y los padres de bloque (100 … 900) nunca, solo agrupan
+    public function puedeAceptarMovimientos(): bool
+    {
+        return ! $this->esBloqueada() && ! $this->esPadreDeBloque();
+    }
+
+    // Cuenta de nivel 1 de su rama, siguiendo a los padres
+    public function raiz(): Cuenta
+    {
+        $cf3j_cuenta = $this;
+
+        while ($cf3j_cuenta->cuenta_padre_id !== null) {
+            $cf3j_cuenta = $cf3j_cuenta->padre;
+        }
+
+        return $cf3j_cuenta;
+    }
+
+    // ¿Se clasifica para el estado de flujo de efectivo?
+    public function llevaFlujo(): bool
+    {
+        return in_array($this->raiz()->codigo_cuenta, self::CLASES_CON_FLUJO, true);
+    }
+
     // Parte fija del código de las subcuentas: el código propio o, en un padre de bloque, el de su cuenta de nivel 4
     public function prefijoHijas(): string
     {
@@ -76,14 +111,14 @@ class Cuenta extends Model
             : $this->codigo_cuenta;
     }
 
-    // Correlativos que admiten sus subcuentas, en orden de sugerencia (vacío si no puede tener hijas)
+    // Correlativos que admiten sus subcuentas (vacío si no puede tener hijas)
     public function correlativosPermitidos(): array
     {
         $cf3j_nivelHija = $this->nivel + 1;
 
         return match (true) {
             $cf3j_nivelHija > self::NIVEL_MAXIMO => [],
-            // Nivel 5: primero las cuentas de movimiento (001 a 099) y luego los padres de bloque (100 ... 900)
+            // Nivel 5: las cuentas de movimiento (001 a 099) y los padres de bloque (100 ... 900)
             $cf3j_nivelHija === self::NIVEL_BLOQUES => [
                 ...range(1, self::MAX_CORRELATIVO_HOJA),
                 ...range(self::TAMANO_BLOQUE, 10 ** self::DIGITOS_POR_NIVEL[self::NIVEL_BLOQUES] - self::TAMANO_BLOQUE, self::TAMANO_BLOQUE),
@@ -114,16 +149,36 @@ class Cuenta extends Model
         };
     }
 
-    // Siguiente código hijo: padre + el correlativo libre más bajo (reutiliza los de cuentas eliminadas); null si no hay
+    // Siguiente código hijo: padre + el correlativo libre más bajo (reutiliza los de cuentas eliminadas); null si no hay.
+    // En el nivel 5 solo de 001 a 099: los padres de bloque (100 … 900) se crean únicamente si el usuario los escribe
     public function siguienteCodigoHijo(): ?string
     {
-        $cf3j_nivelHija = $this->nivel + 1;
+        $cf3j_libre = collect($this->correlativosLibres())->first(fn (int $cf3j_correlativo) => $this->nivel + 1 !== self::NIVEL_BLOQUES || $cf3j_correlativo <= self::MAX_CORRELATIVO_HOJA);
 
-        if ($cf3j_nivelHija > self::NIVEL_MAXIMO) {
-            return null;
+        return $cf3j_libre === null ? null
+            : $this->codigoHijo(str_pad((string) $cf3j_libre, self::DIGITOS_POR_NIVEL[$this->nivel + 1], '0', STR_PAD_LEFT));
+    }
+
+    // Mensaje si no hay un código que sugerir; null si lo hay
+    public function errorSinSugerencia(): ?string
+    {
+        return match (true) {
+            $this->siguienteCodigoHijo() !== null => null,
+            $this->correlativosLibres() === [] => 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.',
+            default => 'Se agotaron los correlativos 001 a 099. Escriba 100, 200 … 900 si quiere crear una cuenta agrupadora con subcuentas.',
+        };
+    }
+
+    // Correlativos permitidos que ninguna cuenta ocupa
+    public function correlativosLibres(): array
+    {
+        $cf3j_permitidos = $this->correlativosPermitidos();
+
+        if ($cf3j_permitidos === []) {
+            return [];
         }
 
-        $cf3j_digitos = self::DIGITOS_POR_NIVEL[$cf3j_nivelHija];
+        $cf3j_digitos = self::DIGITOS_POR_NIVEL[$this->nivel + 1];
         $cf3j_prefijo = $this->prefijoHijas();
 
         // Las cuentas desactivadas siguen ocupando su código; solo se libera al eliminar (se mira todo el plan: el código es único)
@@ -132,13 +187,7 @@ class Cuenta extends Model
             ->pluck('codigo_cuenta')
             ->mapWithKeys(fn (string $cf3j_codigo) => [(int) substr($cf3j_codigo, strlen($cf3j_prefijo)) => true]);
 
-        foreach ($this->correlativosPermitidos() as $cf3j_correlativo) {
-            if (! $cf3j_usados->has($cf3j_correlativo)) {
-                return $this->codigoHijo(str_pad((string) $cf3j_correlativo, $cf3j_digitos, '0', STR_PAD_LEFT));
-            }
-        }
-
-        return null;
+        return array_values(array_filter($cf3j_permitidos, fn (int $cf3j_correlativo) => ! $cf3j_usados->has($cf3j_correlativo)));
     }
 
     // Código completo de una subcuenta con el correlativo dado

@@ -227,7 +227,7 @@ test('no se registra en una cuenta que dejó de aceptar movimientos mientras se 
 
 test('no se crea una subcuenta si el padre recibió movimientos mientras se guardaba', function () {
     $cf3j_comprobante = comprobanteSeguridad($this);
-    $cf3j_padre = Cuenta::create(['codigo_cuenta' => '103', 'nombre_cuenta' => 'FONDOS', 'nivel' => 2, 'cuenta_padre_id' => $this->caja->cuenta_padre_id, 'acepta_movimiento' => true, 'estado' => true]);
+    $cf3j_padre = Cuenta::create(['codigo_cuenta' => '103', 'nombre_cuenta' => 'FONDOS', 'nivel' => 2, 'cuenta_padre_id' => $this->caja->cuenta_padre_id, 'acepta_movimiento' => true, 'flujo_efectivo' => 'OPERACION', 'estado' => true]);
     alGuardar(fn () => DetalleComprobante::create(['comprobante_id' => $cf3j_comprobante->id, 'cuenta_id' => $cf3j_padre->id, 'orden' => 3, 'debe' => '5', 'haber' => '0']));
 
     $this->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $cf3j_padre->id, 'nombre_cuenta' => 'CAJA CHICA'])->assertSessionHasErrors('correlativo');
@@ -245,5 +245,5 @@ test('volver a sembrar los permisos respeta lo que se cambió en el rol CONTADOR
     $cf3j_contador = Role::findByName(Usuario::ROL_CONTADOR);
     expect($cf3j_contador->hasPermissionTo('comprobantes.anular'))->toBeFalse()
         ->and($cf3j_contador->hasPermissionTo('reportes.exportar'))->toBeTrue()
-        ->and($cf3j_contador->permissions()->count())->toBe(43);
+        ->and($cf3j_contador->permissions()->count())->toBe(45);
 });

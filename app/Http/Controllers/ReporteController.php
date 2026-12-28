@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\BalanceGeneralExportador;
+use App\Exports\EstadoResultadosExportador;
 use App\Exports\LibroDiarioExportador;
 use App\Exports\LibroMayorExportador;
 use App\Exports\SumasYSaldosExportador;
 use App\Http\Controllers\Concerns\PaginaListados;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
+use App\Models\Gestion;
+use App\Reportes\BalanceGeneral;
+use App\Reportes\EstadoResultados;
 use App\Reportes\LibroDiario;
 use App\Reportes\LibroMayor;
 use App\Reportes\Periodo;
@@ -33,7 +38,9 @@ class ReporteController extends Controller implements HasMiddleware
             new Middleware('permission:reportes.libro_diario', only: ['libroDiario', 'exportarLibroDiario']),
             new Middleware('permission:reportes.libro_mayor', only: ['libroMayor', 'exportarLibroMayor']),
             new Middleware('permission:reportes.balance_comprobacion', only: ['sumasYSaldos', 'exportarSumasYSaldos']),
-            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos']),
+            new Middleware('permission:reportes.balance_general', only: ['balanceGeneral', 'exportarBalanceGeneral']),
+            new Middleware('permission:reportes.estado_resultados', only: ['estadoResultados', 'exportarEstadoResultados']),
+            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados']),
         ];
     }
 
@@ -173,6 +180,95 @@ class ReporteController extends Controller implements HasMiddleware
         $cf3j_exportador = new SumasYSaldosExportador($this->balanceSumasYSaldos($cf3j_peticion));
 
         return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Balance general en pantalla a una fecha de corte
+    public function balanceGeneral(Request $cf3j_peticion): Response
+    {
+        $cf3j_balance = new BalanceGeneral($this->corte($cf3j_peticion));
+
+        return Inertia::render('reportes/BalanceGeneral', [
+            'filas' => array_map(fn (array $cf3j_fila) => [...$cf3j_fila, 'importe' => Montos::mostrar($cf3j_fila['importe'])], $cf3j_balance->filas()),
+            'totales' => array_map(Montos::mostrar(...), $cf3j_balance->totales()),
+            'cuadra' => $cf3j_balance->cuadra(),
+            'avisos' => $cf3j_balance->avisos(),
+            // Su saldo incluye el resultado calculado, que no está en el Libro Mayor
+            'cuentaResultadoId' => $cf3j_balance->saldos->cuentaResultado()?->id,
+            ...$this->datosCorte($cf3j_balance->periodo),
+        ]);
+    }
+
+    // Descarga el balance general con la misma fecha de la pantalla
+    public function exportarBalanceGeneral(Request $cf3j_peticion, string $formato): RespuestaHttp
+    {
+        $cf3j_exportador = new BalanceGeneralExportador(new BalanceGeneral($this->corte($cf3j_peticion)));
+
+        return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Estado de resultados en pantalla; por defecto, del 1 de enero a hoy
+    public function estadoResultados(Request $cf3j_peticion): Response
+    {
+        $cf3j_estado = $this->estadoDeResultados($cf3j_peticion);
+
+        return Inertia::render('reportes/EstadoResultados', [
+            'filas' => array_map(fn (array $cf3j_fila) => [
+                ...$cf3j_fila,
+                'parcial' => EstadoResultados::mostrar($cf3j_fila['parcial']),
+                'total' => EstadoResultados::mostrar($cf3j_fila['total']),
+            ], $cf3j_estado->filas()),
+            'tieneMovimientos' => $cf3j_estado->tieneMovimientos(),
+            'esPerdida' => $cf3j_estado->resultado() < 0,
+            'descripcion' => $cf3j_estado->periodo->textoLargo(),
+            'avisos' => $cf3j_estado->avisos(),
+            'niveles' => EstadoResultados::NIVELES,
+            'filtros' => [
+                'desde' => $cf3j_estado->periodo->desde->toDateString(),
+                'hasta' => $cf3j_estado->periodo->hasta->toDateString(),
+                'nivel' => $cf3j_estado->nivel,
+            ],
+            ...$this->limitesFechas(),
+        ]);
+    }
+
+    // Descarga el estado de resultados con las mismas fechas y nivel de la pantalla
+    public function exportarEstadoResultados(Request $cf3j_peticion, string $formato): RespuestaHttp
+    {
+        $cf3j_exportador = new EstadoResultadosExportador($this->estadoDeResultados($cf3j_peticion));
+
+        return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Estado de resultados según los filtros de la dirección; un nivel que no existe vuelve al predeterminado
+    private function estadoDeResultados(Request $cf3j_peticion): EstadoResultados
+    {
+        $cf3j_nivel = $this->textoFiltro($cf3j_peticion, 'nivel');
+
+        return new EstadoResultados(
+            Periodo::desdeFiltros($this->textoFiltro($cf3j_peticion, 'desde'), $this->textoFiltro($cf3j_peticion, 'hasta'), Periodo::desdeInicioDeGestion()),
+            array_key_exists($cf3j_nivel, EstadoResultados::NIVELES) ? (int) $cf3j_nivel : EstadoResultados::NIVEL_PREDETERMINADO,
+        );
+    }
+
+    // Fecha de corte de un estado financiero según la dirección (?hasta= o ?gestion=)
+    private function corte(Request $cf3j_peticion): Periodo
+    {
+        return Periodo::alCorte($this->textoFiltro($cf3j_peticion, 'hasta'), $this->textoFiltro($cf3j_peticion, 'gestion'));
+    }
+
+    // Lo que necesita en pantalla el filtro de gestión y fecha de corte (FiltroCorte.vue)
+    private function datosCorte(Periodo $cf3j_periodo): array
+    {
+        return [
+            'descripcion' => $cf3j_periodo->textoCorte(),
+            'corte' => [
+                'gestion' => $cf3j_periodo->gestion,
+                'desde' => $cf3j_periodo->desde->toDateString(),
+                'hasta' => $cf3j_periodo->hasta->toDateString(),
+                'anual' => $cf3j_periodo->esAnual(),
+                'gestiones' => array_map(fn (int $cf3j_anio) => ['anio' => $cf3j_anio, 'cerrada' => Gestion::estaCerrada($cf3j_anio)], Gestion::aniosVisibles()),
+            ],
+        ];
     }
 
     // Balance de sumas y saldos hasta la fecha de la dirección (por defecto, hoy)

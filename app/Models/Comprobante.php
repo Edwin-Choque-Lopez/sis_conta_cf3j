@@ -35,7 +35,10 @@ class Comprobante extends Model
 
     public const CLASE_NORMAL = 'NORMAL';
 
-    // Monedas: código ISO => etiqueta
+    // Moneda en la que se registra: la empresa opera solo en bolivianos
+    public const MONEDA = 'BOB';
+
+    // Etiqueta de cada moneda; los dólares solo por si quedara algún comprobante antiguo
     public const MONEDAS = [
         'BOB' => 'Bolivianos',
         'USD' => 'Dólares',

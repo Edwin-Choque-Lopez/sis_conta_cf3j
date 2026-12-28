@@ -507,7 +507,6 @@ class ComprobanteController extends Controller implements HasMiddleware
     {
         return [
             'tipos' => Comprobante::TIPOS,
-            'monedas' => Comprobante::MONEDAS,
             'clasesAsiento' => Comprobante::CLASES_ASIENTO,
             'fechaMinima' => Comprobante::fechaMinima(),
             'fechaMaxima' => Comprobante::fechaMaxima(),

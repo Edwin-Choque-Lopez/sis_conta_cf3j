@@ -6,11 +6,12 @@ use App\Http\Requests\Concerns\NormalizaTextos;
 use App\Http\Requests\Concerns\PideConfirmacion;
 use App\Http\Requests\Concerns\ValidaCorrelativo;
 use App\Models\Comprobante;
+use App\Models\Cuenta;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-// Validación al editar una cuenta: nombre, descripción y, si no tiene subcuentas ni movimientos, el correlativo del código
+// Validación al editar una cuenta: nombre, descripción, clasificación del flujo de efectivo y, si no tiene subcuentas ni movimientos, el correlativo del código
 class UpdateCuentaRequest extends FormRequest
 {
     use NormalizaTextos, PideConfirmacion, ValidaCorrelativo;
@@ -42,6 +43,10 @@ class UpdateCuentaRequest extends FormRequest
             'descripcion_uso' => ['nullable', 'string', 'max:'.StoreCuentaRequest::MAX_DESCRIPCION, 'regex:'.self::TEXTO_DESCRIPTIVO],
             // Vacío o igual al actual: el código no cambia
             'correlativo' => ['nullable', 'string'],
+            // Solo se edita en las cuentas de movimiento de activo, pasivo y patrimonio; en las demás se ignora
+            'flujo_efectivo' => $cf3j_cuenta?->acepta_movimiento && $cf3j_cuenta->llevaFlujo()
+                ? ['sometimes', 'required', 'string', Rule::in(array_keys(Cuenta::FLUJOS_EFECTIVO))]
+                : ['exclude'],
         ];
     }
 
@@ -91,6 +96,7 @@ class UpdateCuentaRequest extends FormRequest
             'nombre_cuenta' => 'nombre de la cuenta',
             'descripcion_uso' => 'descripción de uso',
             'correlativo' => 'correlativo',
+            'flujo_efectivo' => 'clasificación del flujo de efectivo',
         ];
     }
 }

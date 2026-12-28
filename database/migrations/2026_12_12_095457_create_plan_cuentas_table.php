@@ -19,6 +19,8 @@ return new class extends Migration
             $cf3j_tabla->unsignedTinyInteger('nivel')->comment('1: Clase ... 6: subcuenta en bloque del nivel 5');
             $cf3j_tabla->foreignId('cuenta_padre_id')->nullable()->constrained('plan_cuentas')->restrictOnDelete();
             $cf3j_tabla->boolean('acepta_movimiento')->default(false); // solo las hojas reciben movimientos
+            $cf3j_tabla->string('flujo_efectivo', 15)->nullable()
+                ->comment('EFECTIVO, OPERACION, INVERSION o FINANCIACION; nulo en el nivel 1 y en ingresos y egresos');
             $cf3j_tabla->boolean('estado')->default(true);
         });
     }

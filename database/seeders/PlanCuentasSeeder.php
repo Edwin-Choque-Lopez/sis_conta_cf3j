@@ -28,7 +28,7 @@ class PlanCuentasSeeder extends Seeder
 
             // El CSV está ordenado por código, así que el padre siempre se crea antes que sus hijas
             while (($cf3j_fila = fgetcsv($cf3j_archivo, escape: '')) !== false) {
-                [$cf3j_codigo, $cf3j_nombre, $cf3j_nivel, $cf3j_codigoPadre] = $cf3j_fila;
+                [$cf3j_codigo, $cf3j_nombre, $cf3j_nivel, $cf3j_codigoPadre, $cf3j_flujo] = $cf3j_fila;
 
                 $cf3j_cuenta = Cuenta::updateOrCreate(
                     ['codigo_cuenta' => $cf3j_codigo],
@@ -36,17 +36,18 @@ class PlanCuentasSeeder extends Seeder
                         'nombre_cuenta' => $cf3j_nombre,
                         'nivel' => (int) $cf3j_nivel,
                         'cuenta_padre_id' => $cf3j_codigoPadre === '' ? null : $cf3j_idsPorCodigo[$cf3j_codigoPadre],
+                        'flujo_efectivo' => $cf3j_flujo === '' ? null : $cf3j_flujo,
                     ],
                 );
 
                 $cf3j_idsPorCodigo[$cf3j_codigo] = $cf3j_cuenta->id;
             }
 
-            // Solo las hojas (sin subcuentas) aceptan movimientos; el nivel 1 nunca
+            // Solo las hojas (sin subcuentas) aceptan movimientos; el nivel 1 y los padres de bloque nunca
             Cuenta::query()->update(['acepta_movimiento' => false]);
             Cuenta::query()
-                ->where('nivel', '>', 1)
-                ->whereDoesntHave('hijas')
+                ->whereKey(Cuenta::query()->whereDoesntHave('hijas')->get()
+                    ->filter(fn (Cuenta $cf3j_cuenta) => $cf3j_cuenta->puedeAceptarMovimientos())->modelKeys())
                 ->update(['acepta_movimiento' => true]);
         });
 

@@ -46,6 +46,8 @@ class StoreCuentaRequest extends FormRequest
             'descripcion_uso' => ['nullable', 'string', 'max:'.self::MAX_DESCRIPCION, 'regex:'.self::TEXTO_DESCRIPTIVO],
             // Vacío: se usa el correlativo sugerido (Cuenta::siguienteCodigoHijo)
             'correlativo' => ['nullable', 'string'],
+            // Vacía: se hereda la de la cuenta padre
+            'flujo_efectivo' => ['nullable', 'string', Rule::in(array_keys(Cuenta::FLUJOS_EFECTIVO))],
         ];
     }
 
@@ -75,7 +77,7 @@ class StoreCuentaRequest extends FormRequest
                     $cf3j_cuentaPadre->nivel >= Cuenta::NIVEL_MAXIMO => 'El plan de cuentas admite como máximo '.Cuenta::NIVEL_MAXIMO.' niveles.',
                     ! $cf3j_cuentaPadre->puedeTenerHijas() => 'En el nivel 5 solo las cuentas 100, 200 … 900 pueden tener subcuentas.',
                     $cf3j_cuentaPadre->tieneMovimientos() => 'La cuenta padre ya tiene movimientos registrados; no se le pueden crear subcuentas.',
-                    $cf3j_cuentaPadre->siguienteCodigoHijo() === null => 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.',
+                    $cf3j_cuentaPadre->correlativosLibres() === [] => $cf3j_cuentaPadre->errorSinSugerencia(),
                     default => null,
                 };
 
@@ -83,6 +85,15 @@ class StoreCuentaRequest extends FormRequest
                     $cf3j_validador->errors()->add('cuenta_padre_id', $cf3j_error);
 
                     return;
+                }
+
+                // Una cuenta de nivel 2 no tiene de quién heredar la clasificación: el nivel 1 no la lleva
+                if (! $this->filled('flujo_efectivo') && $cf3j_cuentaPadre->flujo_efectivo === null && $cf3j_cuentaPadre->llevaFlujo()) {
+                    $cf3j_validador->errors()->add('flujo_efectivo', 'Elija la clasificación para el flujo de efectivo.');
+                }
+
+                if (! $this->filled('correlativo') && $cf3j_error = $cf3j_cuentaPadre->errorSinSugerencia()) {
+                    $cf3j_validador->errors()->add('correlativo', $cf3j_error);
                 }
 
                 $this->validarCorrelativo($cf3j_validador, $cf3j_cuentaPadre);
@@ -97,6 +108,7 @@ class StoreCuentaRequest extends FormRequest
             'nombre_cuenta' => 'nombre de la cuenta',
             'descripcion_uso' => 'descripción de uso',
             'correlativo' => 'correlativo',
+            'flujo_efectivo' => 'clasificación del flujo de efectivo',
         ];
     }
 }

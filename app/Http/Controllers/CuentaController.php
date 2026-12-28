@@ -52,6 +52,8 @@ class CuentaController extends Controller implements HasMiddleware
     {
         return Inertia::render('cuentas/Show', [
             'cuenta' => $cuenta->only('id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'acepta_movimiento', 'estado'),
+            // Actividad en el estado de flujo de efectivo; null si la cuenta no se clasifica
+            'flujo' => Cuenta::FLUJOS_EFECTIVO[$cuenta->flujo_efectivo] ?? null,
             'padre' => $cuenta->padre?->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel', 'estado'),
             'subcuentas' => $cuenta->hijas()
                 ->orderBy('codigo_cuenta')
@@ -85,20 +87,23 @@ class CuentaController extends Controller implements HasMiddleware
 
         $cf3j_codigo = $cf3j_cuentaPadre->siguienteCodigoHijo();
 
-        // Sin correlativos libres no tiene sentido abrir el formulario
-        if ($cf3j_codigo === null) {
-            Inertia::flash('error', 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.');
+        // Sin correlativos libres no tiene sentido abrir el formulario; si solo quedan padres de bloque, se abre sin sugerencia
+        if ($cf3j_cuentaPadre->correlativosLibres() === []) {
+            Inertia::flash('error', $cf3j_cuentaPadre->errorSinSugerencia());
 
             return to_route('plan_cuentas.index');
         }
 
         return Inertia::render('cuentas/Create', [
             'padre' => $cf3j_cuentaPadre->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel', 'acepta_movimiento'),
-            'codigo' => $cf3j_codigo,
             'nivel' => $cf3j_cuentaPadre->nivel + 1,
             // Sugerencia que el usuario puede cambiar, y los correlativos ya usados para avisar al escribir
             'prefijo' => $cf3j_cuentaPadre->prefijoHijas(),
-            'correlativoSugerido' => substr($cf3j_codigo, strlen($cf3j_cuentaPadre->prefijoHijas())),
+            'correlativoSugerido' => substr((string) $cf3j_codigo, strlen($cf3j_cuentaPadre->prefijoHijas())),
+            'avisoSinSugerencia' => (string) $cf3j_cuentaPadre->errorSinSugerencia(),
+            // Clasificación del flujo de efectivo: por defecto, la de la cuenta padre
+            'flujos' => $cf3j_cuentaPadre->llevaFlujo() ? Cuenta::FLUJOS_EFECTIVO : null,
+            'flujoSugerido' => $cf3j_cuentaPadre->flujo_efectivo,
             'digitos' => Cuenta::DIGITOS_POR_NIVEL[$cf3j_cuentaPadre->nivel + 1],
             'ocupados' => $this->correlativosOcupados($cf3j_cuentaPadre),
             ...$this->reglaCorrelativo($cf3j_cuentaPadre),
@@ -122,21 +127,25 @@ class CuentaController extends Controller implements HasMiddleware
 
             // Se vuelve a revisar dentro del bloqueo por si otro usuario lo tomó mientras tanto
             if ($cf3j_codigo === null) {
-                return 'Se agotaron los códigos disponibles para subcuentas de esta cuenta.';
+                return $cf3j_cuentaPadre->errorSinSugerencia();
             }
             if ($cf3j_error = Cuenta::errorCodigoOcupado($cf3j_codigo)) {
                 return $cf3j_error;
             }
 
-            $cf3j_cuentaNueva = Cuenta::create([
+            $cf3j_cuentaNueva = new Cuenta([
                 'codigo_cuenta' => $cf3j_codigo,
                 'nombre_cuenta' => $cf3j_peticion->validated('nombre_cuenta'),
                 'descripcion_uso' => $cf3j_peticion->validated('descripcion_uso'),
                 'nivel' => $cf3j_cuentaPadre->nivel + 1,
                 'cuenta_padre_id' => $cf3j_cuentaPadre->id,
-                'acepta_movimiento' => true, // una cuenta nueva siempre es hoja
+                // Sin elegirla, hereda la clasificación de su cuenta padre
+                'flujo_efectivo' => $cf3j_cuentaPadre->llevaFlujo() ? $cf3j_peticion->validated('flujo_efectivo') ?? $cf3j_cuentaPadre->flujo_efectivo : null,
                 'estado' => true,
             ]);
+            // Una cuenta nueva es hoja y recibe movimientos, salvo un padre de bloque (100 … 900)
+            $cf3j_cuentaNueva->acepta_movimiento = $cf3j_cuentaNueva->puedeAceptarMovimientos();
+            $cf3j_cuentaNueva->save();
 
             // El padre deja de ser hoja: ya no recibe movimientos
             $cf3j_cuentaPadre->update(['acepta_movimiento' => false]);
@@ -163,12 +172,14 @@ class CuentaController extends Controller implements HasMiddleware
 
         return Inertia::render('cuentas/Edit', [
             'cuenta' => [
-                ...$cuenta->only('id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'acepta_movimiento', 'estado'),
+                ...$cuenta->only('id', 'codigo_cuenta', 'nombre_cuenta', 'descripcion_uso', 'nivel', 'acepta_movimiento', 'flujo_efectivo', 'estado'),
                 'correlativo' => $cuenta->correlativo(),
             ],
             'padre' => $cuenta->padre?->only('id', 'codigo_cuenta', 'nombre_cuenta', 'nivel'),
             // El correlativo solo se edita en cuentas sin subcuentas ni movimientos
             'puedeCambiarCodigo' => $cf3j_puedeCambiarCodigo,
+            // Solo se clasifican las cuentas de movimiento de activo, pasivo y patrimonio
+            'flujos' => $cuenta->acepta_movimiento && $cuenta->llevaFlujo() ? Cuenta::FLUJOS_EFECTIVO : null,
             'prefijo' => $cuenta->padre?->prefijoHijas(),
             'ocupados' => $cf3j_puedeCambiarCodigo ? $this->correlativosOcupados($cuenta->padre, $cuenta) : [],
             ...($cuenta->padre ? $this->reglaCorrelativo($cuenta->padre) : ['permitidos' => [], 'reglaCorrelativo' => '']),
@@ -185,7 +196,7 @@ class CuentaController extends Controller implements HasMiddleware
         $cf3j_cambiaCodigo = filled($cf3j_correlativo) && $cf3j_correlativo !== $cuenta->correlativo();
 
         $cf3j_error = DB::transaction(function () use ($cf3j_peticion, $cuenta, $cf3j_correlativo, $cf3j_cambiaCodigo) {
-            $cf3j_datosCuenta = $cf3j_peticion->safe()->only(['nombre_cuenta', 'descripcion_uso']);
+            $cf3j_datosCuenta = $cf3j_peticion->safe()->only(['nombre_cuenta', 'descripcion_uso', 'flujo_efectivo']);
 
             if ($cf3j_cambiaCodigo) {
                 // Mismo orden de bloqueo que store y destroy: padre y luego la cuenta
@@ -204,7 +215,12 @@ class CuentaController extends Controller implements HasMiddleware
                 $cf3j_datosCuenta['codigo_cuenta'] = $cf3j_codigo;
             }
 
-            $cuenta->update($cf3j_datosCuenta);
+            $cuenta->fill($cf3j_datosCuenta);
+            // Con otro código puede pasar a ser padre de bloque (no recibe movimientos) o dejar de serlo
+            if ($cf3j_cambiaCodigo) {
+                $cuenta->acepta_movimiento = $cuenta->puedeAceptarMovimientos();
+            }
+            $cuenta->save();
 
             return null;
         });
@@ -273,8 +289,8 @@ class CuentaController extends Controller implements HasMiddleware
 
             $cuenta->delete();
 
-            // Si el padre se quedó sin subcuentas vuelve a ser hoja y acepta movimientos (salvo el nivel 1)
-            if (! $cf3j_cuentaPadre->esBloqueada() && ! $cf3j_cuentaPadre->hijas()->exists()) {
+            // Si el padre se quedó sin subcuentas vuelve a ser hoja y acepta movimientos (salvo el nivel 1 y los padres de bloque)
+            if ($cf3j_cuentaPadre->puedeAceptarMovimientos() && ! $cf3j_cuentaPadre->hijas()->exists()) {
                 $cf3j_cuentaPadre->update(['acepta_movimiento' => true]);
             }
 

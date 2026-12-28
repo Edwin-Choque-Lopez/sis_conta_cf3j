@@ -13,6 +13,7 @@ const cf3j_props = defineProps({
     prefijo: { type: String, default: '' }, // parte fija del código de la subcuenta
     permitidos: { type: Array, default: () => [] }, // correlativos válidos
     reglaCorrelativo: { type: String, default: '' },
+    flujos: { type: Object, default: null }, // clasificaciones del flujo de efectivo; null si no se edita
     ocupados: { type: Array, default: () => [] }, // correlativos de las cuentas hermanas
 });
 
@@ -20,6 +21,7 @@ const cf3j_form = useForm({
     correlativo: cf3j_props.cuenta.correlativo,
     nombre_cuenta: cf3j_props.cuenta.nombre_cuenta,
     descripcion_uso: cf3j_props.cuenta.descripcion_uso ?? '',
+    flujo_efectivo: cf3j_props.cuenta.flujo_efectivo ?? '',
 });
 
 // El correlativo solo se envía si la cuenta permite cambiar su código; si el nombre ya sale en comprobantes, el servidor pide confirmarlo
@@ -68,7 +70,7 @@ const guardar = () =>
                     </div>
                 </div>
 
-                <CuentaForm :form="cf3j_form" />
+                <CuentaForm :form="cf3j_form" :flujos="flujos" />
 
                 <div class="card-actions justify-end mt-4">
                     <Link :href="route('plan_cuentas.index')" class="btn btn-ghost">Cancelar</Link>
