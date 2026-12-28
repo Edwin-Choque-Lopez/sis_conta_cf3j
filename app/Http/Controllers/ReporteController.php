@@ -206,48 +206,28 @@ class ReporteController extends Controller implements HasMiddleware
         return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
     }
 
-    // Estado de resultados en pantalla; por defecto, del 1 de enero a hoy
+    // Estado de resultados en pantalla a una fecha de corte
     public function estadoResultados(Request $cf3j_peticion): Response
     {
-        $cf3j_estado = $this->estadoDeResultados($cf3j_peticion);
+        $cf3j_estado = new EstadoResultados($this->corte($cf3j_peticion));
+        $cf3j_totales = $cf3j_estado->totales();
 
         return Inertia::render('reportes/EstadoResultados', [
-            'filas' => array_map(fn (array $cf3j_fila) => [
-                ...$cf3j_fila,
-                'parcial' => EstadoResultados::mostrar($cf3j_fila['parcial']),
-                'total' => EstadoResultados::mostrar($cf3j_fila['total']),
-            ], $cf3j_estado->filas()),
-            'tieneMovimientos' => $cf3j_estado->tieneMovimientos(),
-            'esPerdida' => $cf3j_estado->resultado() < 0,
-            'descripcion' => $cf3j_estado->periodo->textoLargo(),
+            'filas' => array_map(fn (array $cf3j_fila) => [...$cf3j_fila, 'importe' => Montos::mostrar($cf3j_fila['importe'])], $cf3j_estado->filas()),
+            'totales' => array_map(Montos::mostrar(...), $cf3j_totales),
+            'esPerdida' => $cf3j_totales['resultado'] < 0,
             'avisos' => $cf3j_estado->avisos(),
-            'niveles' => EstadoResultados::NIVELES,
-            'filtros' => [
-                'desde' => $cf3j_estado->periodo->desde->toDateString(),
-                'hasta' => $cf3j_estado->periodo->hasta->toDateString(),
-                'nivel' => $cf3j_estado->nivel,
-            ],
-            ...$this->limitesFechas(),
+            ...$this->datosCorte($cf3j_estado->periodo),
+            'descripcion' => $cf3j_estado->periodo->textoTerminado(),
         ]);
     }
 
-    // Descarga el estado de resultados con las mismas fechas y nivel de la pantalla
+    // Descarga el estado de resultados con la misma fecha de la pantalla
     public function exportarEstadoResultados(Request $cf3j_peticion, string $formato): RespuestaHttp
     {
-        $cf3j_exportador = new EstadoResultadosExportador($this->estadoDeResultados($cf3j_peticion));
+        $cf3j_exportador = new EstadoResultadosExportador(new EstadoResultados($this->corte($cf3j_peticion)));
 
         return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
-    }
-
-    // Estado de resultados según los filtros de la dirección; un nivel que no existe vuelve al predeterminado
-    private function estadoDeResultados(Request $cf3j_peticion): EstadoResultados
-    {
-        $cf3j_nivel = $this->textoFiltro($cf3j_peticion, 'nivel');
-
-        return new EstadoResultados(
-            Periodo::desdeFiltros($this->textoFiltro($cf3j_peticion, 'desde'), $this->textoFiltro($cf3j_peticion, 'hasta'), Periodo::desdeInicioDeGestion()),
-            array_key_exists($cf3j_nivel, EstadoResultados::NIVELES) ? (int) $cf3j_nivel : EstadoResultados::NIVEL_PREDETERMINADO,
-        );
     }
 
     // Fecha de corte de un estado financiero según la dirección (?hasta= o ?gestion=)

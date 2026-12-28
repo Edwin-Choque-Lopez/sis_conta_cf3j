@@ -268,16 +268,12 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
     `CIERRE`, resultado y saldos finales, todo como debe − haber en centavos. El resultado se suma en `CUENTA_RESULTADO` (3010401001).
   - `SaldosCuentas::arbol()`: niveles 1 a 4 y debajo solo las cuentas de movimiento con saldo; el nivel 6 sale como quinto y los padres de bloque se
     omiten. La jerarquía sale de `cuenta_padre_id` y `nivel`, **nunca del código**. Incluye las cuentas desactivadas con saldo.
-  - Fecha de corte con `Periodo::alCorte()` (`?hasta=` o `?gestion=`; por defecto hoy, o el 31 de diciembre en la gestión anterior) y `FiltroCorte.vue`.
+  - Fecha de corte con `Periodo::alCorte()` (`?hasta=` o `?gestion=`; por defecto hoy, o el 31 de diciembre en la gestión anterior) y `FiltroCorte.vue`; la tabla en pantalla es `TablaEstado.vue`.
   - Cada hoja de Excel es una clase de `app/Exports/Hojas` (`HojaEstado`): con códigos y colores para el archivo separado, o sin ellos para el del SIAT.
     `ExportaEstado` arma el Excel de una hoja y el PDF en árbol (`pdf/estado-arbol`), con firmas CONTADOR y GERENTE. Los avisos solo salen en pantalla.
   - **Balance General:** «NOTA 5, 6…» en las cuentas de nivel 4; el botón «Notas (Word)» avisa que está en construcción (falta la plantilla).
-- **Estado de Resultados:** clase 4 menos clase 5, sin los asientos `CIERRE`; por defecto del 1 de enero a hoy (tercer parámetro de `desdeFiltros()`) y
-  `?nivel=4|5|6` (5 por defecto) agrupa las cuentas. `RUBROS` asigna cada cuenta por el código más largo con el que empieza: 401 − 50103 = ingresos netos;
-  − 501 = bruta; − 502 (sin IUE) − 503 = operativa; + 403 − 504 ± 404/506 = antes de impuestos; − 5020503 = neta. Un grupo nuevo cae en «otros»
-  (`4`/`5`), así el total siempre cuadra con Sumas y Saldos. El IUE solo es el registrado (no se calcula) y el IUE no compensado (5020504) es gasto de
-  administración. Negativos entre paréntesis y «PÉRDIDA». Avisa de los dólares y de los asientos que pasan 4/5 a 30104 sin la clase `CIERRE`. Sin reserva
-  legal ni comparación con el año anterior (decisión del usuario, 24/12/2026). PDF y Excel en carta vertical; PDF con firmas y Excel sin fórmulas.
+  - **Estado de Resultados:** ingresos (clase 4) y egresos (clase 5), con «TOTAL INGRESOS», «TOTAL GASTOS» y «RESULTADO DE LA GESTIÓN» (negativo si hay
+    pérdida); sin notas. Avisa de los dólares y de los asientos que pasan 4/5 a la cuenta del resultado sin la clase `CIERRE`. El IUE solo es el registrado.
 - **PDF:** letra y encabezado del comprobante (`pdf/partes/estilos-libro` y `encabezado-libro`), todo en negro. DomPDF gasta mucha memoria: una tabla por
   asiento o por hoja (nunca una sola larga), `prepararPdfLargo()` y un tope `MAX_FILAS_PDF` con aviso.
 
@@ -403,7 +399,7 @@ resources/js/pages/            Páginas (lo que renderiza Inertia::render) — s
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
-resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, FiltroCorte)
+resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, FiltroCorte, TablaEstado)
 resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman)
 resources/js/utils/            montos.js (centavos con BigInt, sin float) y coloresAcciones.js (color de los botones de acción de los índices)
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
@@ -573,6 +569,7 @@ composer audit && npm audit                       # fallos de seguridad conocido
 | La página queda en blanco o carga recursos de `localhost:5173` | Quedó `public/hot` de un `npm run dev` cerrado | Borrar `public/hot` o levantar `npm run dev` |
 | Un cambio en Vue no se ve | Falta compilar | `npm run build` (o `npm run dev` en desarrollo) |
 | El PDF agota la memoria | DomPDF con fuentes TTF | Usar fuentes base (Helvetica/Courier) y `ini_set('memory_limit', '512M')`, como `PlanCuentasExportador::pdf()` |
+| `DB_CONNECTION=sqlite php artisan serve` usa igual MariaDB | `artisan serve` descarta las variables de entorno si hay `.env` | Agregar `--no-reload` o usar `php -S`, y comprobar la base antes de entrar |
 | MariaDB responde «1020 Record has changed since last read» | Se leyó una tabla antes de bloquear la fila en la transacción | Bloquear primero, como `Gestion::conBloqueo()` |
 | `route('x')` falla en Vue | La ruta no existe o está en caché | `php artisan route:clear` y revisar el nombre en `route:list` |
 | Mensajes de validación en inglés | Falta la traducción o el atributo | `lang/es/validation.php` y `attributes()` del Form Request |

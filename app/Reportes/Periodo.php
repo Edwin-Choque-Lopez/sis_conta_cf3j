@@ -16,16 +16,12 @@ class Periodo
         public readonly Carbon $hasta,
     ) {}
 
-    // Período pedido en la dirección; si falta una fecha o no existe, el predeterminado del reporte o el mes actual completo
-    public static function desdeFiltros(string $cf3j_desde = '', string $cf3j_hasta = '', ?self $cf3j_predeterminado = null): self
+    // Período pedido en la dirección; si falta una fecha o no existe, el mes actual completo
+    public static function desdeFiltros(string $cf3j_desde = '', string $cf3j_hasta = ''): self
     {
         $cf3j_fechas = [self::fecha($cf3j_desde), self::fecha($cf3j_hasta)];
 
         if (in_array(null, $cf3j_fechas, true)) {
-            if ($cf3j_predeterminado !== null) {
-                return $cf3j_predeterminado;
-            }
-
             $cf3j_fechas = [now()->startOfMonth(), now()->endOfMonth()->startOfDay()];
         }
 
@@ -98,6 +94,12 @@ class Periodo
     public function textoCorte(): string
     {
         return 'Al '.self::enLetras($this->hasta);
+    }
+
+    // Fecha de un estado que resume la gestión: "Por el periodo terminado al 31 de Diciembre de 2026"
+    public function textoTerminado(): string
+    {
+        return 'Por el periodo terminado al '.self::enLetras($this->hasta);
     }
 
     // Parte del nombre del archivo: "2026-04-05-a-2026-05-13"

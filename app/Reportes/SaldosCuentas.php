@@ -99,6 +99,12 @@ class SaldosCuentas
         return $this->cuentas()->firstWhere('codigo_cuenta', self::CUENTA_RESULTADO);
     }
 
+    // Ids de todas las cuentas de unas clases (nivel 1)
+    public function idsDeClases(array $cf3j_raices): array
+    {
+        return $this->cuentas()->keys()->filter(fn (int $cf3j_id) => in_array($this->raiz($cf3j_id), $cf3j_raices, true))->values()->all();
+    }
+
     // Filas en orden de código: los niveles 1 a 4 con su total y, debajo, solo las cuentas de movimiento con saldo.
     // Los padres de bloque (100, 200 … 900) se omiten, porque su importe ya está en sus subcuentas
     public function arbol(array $cf3j_saldos, array $cf3j_raices): array
