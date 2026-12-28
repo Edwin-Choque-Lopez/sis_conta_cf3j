@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Exports\BalanceGeneralExportador;
 use App\Exports\EstadoResultadosExportador;
 use App\Exports\EvolucionPatrimonioExportador;
+use App\Exports\FlujoEfectivoExportador;
+use App\Exports\Hojas\HojaFlujoEfectivo;
 use App\Exports\LibroDiarioExportador;
 use App\Exports\LibroMayorExportador;
 use App\Exports\SumasYSaldosExportador;
@@ -15,6 +17,7 @@ use App\Models\Gestion;
 use App\Reportes\BalanceGeneral;
 use App\Reportes\EstadoResultados;
 use App\Reportes\EvolucionPatrimonio;
+use App\Reportes\FlujoEfectivo;
 use App\Reportes\LibroDiario;
 use App\Reportes\LibroMayor;
 use App\Reportes\Periodo;
@@ -43,7 +46,8 @@ class ReporteController extends Controller implements HasMiddleware
             new Middleware('permission:reportes.balance_general', only: ['balanceGeneral', 'exportarBalanceGeneral']),
             new Middleware('permission:reportes.estado_resultados', only: ['estadoResultados', 'exportarEstadoResultados']),
             new Middleware('permission:reportes.evolucion_patrimonio', only: ['evolucionPatrimonio', 'exportarEvolucionPatrimonio']),
-            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados', 'exportarEvolucionPatrimonio']),
+            new Middleware('permission:reportes.flujo_efectivo', only: ['flujoEfectivo', 'exportarFlujoEfectivo']),
+            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados', 'exportarEvolucionPatrimonio', 'exportarFlujoEfectivo']),
         ];
     }
 
@@ -255,6 +259,36 @@ class ReporteController extends Controller implements HasMiddleware
     public function exportarEvolucionPatrimonio(Request $cf3j_peticion, string $formato): RespuestaHttp
     {
         $cf3j_exportador = new EvolucionPatrimonioExportador(new EvolucionPatrimonio($this->corte($cf3j_peticion)));
+
+        return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Flujo de efectivo en pantalla a una fecha de corte
+    public function flujoEfectivo(Request $cf3j_peticion): Response
+    {
+        $cf3j_flujo = new FlujoEfectivo($this->corte($cf3j_peticion));
+        $cf3j_totales = $cf3j_flujo->totales();
+
+        return Inertia::render('reportes/FlujoEfectivo', [
+            'filas' => array_map(fn (array $cf3j_fila) => [
+                ...$cf3j_fila,
+                'anterior' => $cf3j_fila['anterior'] !== 0 ? Montos::mostrar($cf3j_fila['anterior']) : '',
+                'actual' => Montos::mostrar($cf3j_fila['actual']),
+                'efecto' => Montos::mostrar($cf3j_fila['efecto']),
+            ], $cf3j_flujo->filas()),
+            'totales' => collect(HojaFlujoEfectivo::TOTALES)
+                ->map(fn (string $cf3j_nombre, string $cf3j_clave) => ['clave' => $cf3j_clave, 'nombre' => $cf3j_nombre, 'importe' => Montos::mostrar($cf3j_totales[$cf3j_clave])])->values(),
+            'clasificaciones' => Cuenta::FLUJOS_EFECTIVO,
+            'cuadra' => $cf3j_flujo->cuadra(),
+            'avisos' => $cf3j_flujo->avisos(),
+            ...$this->datosCorte($cf3j_flujo->periodo),
+        ]);
+    }
+
+    // Descarga el flujo de efectivo con la misma fecha de la pantalla
+    public function exportarFlujoEfectivo(Request $cf3j_peticion, string $formato): RespuestaHttp
+    {
+        $cf3j_exportador = new FlujoEfectivoExportador(new FlujoEfectivo($this->corte($cf3j_peticion)));
 
         return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
     }

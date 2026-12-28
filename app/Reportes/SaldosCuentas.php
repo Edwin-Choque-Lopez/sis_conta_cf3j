@@ -96,7 +96,19 @@ class SaldosCuentas
     // Cuenta donde se muestra el resultado; null si ya no existe en el plan
     public function cuentaResultado(): ?Cuenta
     {
-        return $this->cuentas()->firstWhere('codigo_cuenta', self::CUENTA_RESULTADO);
+        return $this->cuentaPorCodigo(self::CUENTA_RESULTADO);
+    }
+
+    // Una cuenta del plan por su código; null si no existe
+    public function cuentaPorCodigo(string $cf3j_codigo): ?Cuenta
+    {
+        return $this->cuentas()->firstWhere('codigo_cuenta', $cf3j_codigo);
+    }
+
+    // Saldo (debe - haber) de una cuenta como se muestra en los estados: positivo cuando está de su lado
+    public function importe(int $cf3j_id, int $cf3j_saldo): int
+    {
+        return $this->enSuSentido($this->raiz($cf3j_id), $cf3j_saldo);
     }
 
     // Ids de todas las cuentas de unas clases (nivel 1)
@@ -248,6 +260,6 @@ class SaldosCuentas
     // Todo el plan por id, también las cuentas desactivadas: pueden tener saldo
     private function cuentas(): Collection
     {
-        return $this->cuentas ??= Cuenta::query()->get(['id', 'codigo_cuenta', 'nombre_cuenta', 'nivel', 'cuenta_padre_id'])->keyBy('id');
+        return $this->cuentas ??= Cuenta::query()->get(['id', 'codigo_cuenta', 'nombre_cuenta', 'nivel', 'cuenta_padre_id', 'flujo_efectivo'])->keyBy('id');
     }
 }

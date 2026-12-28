@@ -51,7 +51,7 @@ trait ExportaEstado
         $cf3j_pdf = Pdf::loadView('pdf.estado-arbol', [
             'cf3j_titulo' => $cf3j_titulo,
             'cf3j_subtitulo' => $cf3j_subtitulo,
-            'cf3j_hojas' => $this->hojasArbol($cf3j_filas),
+            'cf3j_hojas' => $this->repartir($cf3j_filas, $this->altoCuenta(...), fn (array $cf3j_fila) => $cf3j_fila['movimiento'], self::ALTO_PIE),
             'cf3j_totales' => $cf3j_totales,
             'cf3j_anchos' => self::ANCHOS_PDF,
             'cf3j_sangria' => self::SANGRIA_PDF,
@@ -65,7 +65,7 @@ trait ExportaEstado
     }
 
     // Reparte las filas en hojas (una tabla larga agota la memoria de DomPDF); la última deja lugar para los totales y las firmas
-    private function hojasArbol(array $cf3j_filas): array
+    protected function repartir(array $cf3j_filas, callable $cf3j_altoFila, callable $cf3j_cierraRama, int $cf3j_altoPie): array
     {
         $cf3j_hojas = [[]];
         $cf3j_usado = 0;
@@ -74,8 +74,8 @@ trait ExportaEstado
             // Una cuenta que agrupa no queda sola al pie de la hoja: se cuenta el alto de su rama hasta la primera cuenta de movimiento
             $cf3j_necesario = 0;
             for ($cf3j_actual = $cf3j_indice; $cf3j_actual < count($cf3j_filas); $cf3j_actual++) {
-                $cf3j_necesario += $this->altoFila($cf3j_filas[$cf3j_actual]);
-                if ($cf3j_filas[$cf3j_actual]['movimiento']) {
+                $cf3j_necesario += $cf3j_altoFila($cf3j_filas[$cf3j_actual]);
+                if ($cf3j_cierraRama($cf3j_filas[$cf3j_actual])) {
                     break;
                 }
             }
@@ -85,22 +85,26 @@ trait ExportaEstado
                 $cf3j_usado = 0;
             }
             $cf3j_hojas[array_key_last($cf3j_hojas)][] = $cf3j_fila;
-            $cf3j_usado += $this->altoFila($cf3j_fila);
+            $cf3j_usado += $cf3j_altoFila($cf3j_fila);
         }
 
         // Si el pie no cabe, pasa a otra hoja con las últimas filas, nunca solo
-        if ($cf3j_usado + self::ALTO_PIE > self::ALTO_HOJA) {
+        if ($cf3j_usado + $cf3j_altoPie > self::ALTO_HOJA) {
             $cf3j_hojas[] = array_splice($cf3j_hojas[array_key_last($cf3j_hojas)], -3);
         }
 
         return $cf3j_hojas;
     }
 
-    // Alto de una fila en el PDF según los renglones de su nombre
-    private function altoFila(array $cf3j_fila): float
+    // Alto de una fila en el PDF según los renglones de su texto en un ancho
+    protected function altoTexto(string $cf3j_texto, float $cf3j_ancho): float
     {
-        $cf3j_ancho = self::ANCHO_HOJA * self::ANCHOS_PDF[1] / 100 - self::RELLENO - self::SANGRIA_PDF * ($cf3j_fila['nivel'] - 1);
+        return $this->renglones($cf3j_texto, $cf3j_ancho, self::LETRA) * self::RENGLON + self::RELLENO_VERTICAL;
+    }
 
-        return $this->renglones($cf3j_fila['nombre'], $cf3j_ancho, self::LETRA) * self::RENGLON + self::RELLENO_VERTICAL;
+    // Alto de una cuenta del árbol: el nombre pierde ancho con su sangría
+    private function altoCuenta(array $cf3j_fila): float
+    {
+        return $this->altoTexto($cf3j_fila['nombre'], self::ANCHO_HOJA * self::ANCHOS_PDF[1] / 100 - self::RELLENO - self::SANGRIA_PDF * ($cf3j_fila['nivel'] - 1));
     }
 }

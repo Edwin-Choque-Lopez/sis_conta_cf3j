@@ -44,6 +44,7 @@ export const menu = [
                     { label: 'Balance General', ruta: 'reportes.balance_general', permiso: 'reportes.balance_general' },
                     { label: 'Estado de Resultados', ruta: 'reportes.estado_resultados', permiso: 'reportes.estado_resultados' },
                     { label: 'Evolución del Patrimonio', ruta: 'reportes.evolucion_patrimonio', permiso: 'reportes.evolucion_patrimonio' },
+                    { label: 'Flujo de Efectivo', ruta: 'reportes.flujo_efectivo', permiso: 'reportes.flujo_efectivo' },
                 ],
             },
         ],

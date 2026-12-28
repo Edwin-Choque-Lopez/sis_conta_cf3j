@@ -85,12 +85,12 @@ abstract class HojaEstado
         return $cf3j_numero;
     }
 
-    // Fila de un total en negrilla: nombre en B e importe en su columna
-    protected function total(Worksheet $cf3j_hoja, int $cf3j_numero, string $cf3j_nombre, string $cf3j_columnaImporte, int $cf3j_centavos): void
+    // Fila de un total en negrilla: nombre (en B si no se indica) e importe en su columna
+    protected function total(Worksheet $cf3j_hoja, int $cf3j_numero, string $cf3j_nombre, string $cf3j_columnaImporte, int $cf3j_centavos, string $cf3j_columnaNombre = 'B'): void
     {
-        $this->texto($cf3j_hoja, "B{$cf3j_numero}", $cf3j_nombre);
+        $this->texto($cf3j_hoja, "{$cf3j_columnaNombre}{$cf3j_numero}", $cf3j_nombre);
         $this->importe($cf3j_hoja, "{$cf3j_columnaImporte}{$cf3j_numero}", $cf3j_centavos);
-        $cf3j_hoja->getStyle("B{$cf3j_numero}:{$cf3j_columnaImporte}{$cf3j_numero}")->getFont()->setBold(true);
+        $cf3j_hoja->getStyle("{$cf3j_columnaNombre}{$cf3j_numero}:{$cf3j_columnaImporte}{$cf3j_numero}")->getFont()->setBold(true);
     }
 
     // Texto literal: nada se vuelve fórmula

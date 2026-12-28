@@ -40,6 +40,7 @@ class EtiquetasPermisos
         'reportes.balance_general' => 'Balance general',
         'reportes.estado_resultados' => 'Estado de resultados',
         'reportes.evolucion_patrimonio' => 'Evolución del patrimonio',
+        'reportes.flujo_efectivo' => 'Flujo de efectivo',
         'usuarios.asignar_roles' => 'Asignar roles',
         'usuarios.restablecer_password' => 'Restablecer contraseña',
     ];
