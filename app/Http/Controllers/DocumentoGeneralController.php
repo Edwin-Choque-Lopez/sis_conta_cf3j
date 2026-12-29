@@ -8,6 +8,7 @@ use App\Http\Requests\StoreDocumentoGeneralRequest;
 use App\Http\Requests\UpdateDocumentoGeneralRequest;
 use App\Models\DocumentoGeneral;
 use App\Models\Usuario;
+use App\Support\Auditoria;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -84,12 +85,12 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
         $cf3j_ruta = $this->guardarArchivo($cf3j_peticion->file('archivo'), $cf3j_peticion->validated('tipo'));
 
         try {
-            $cf3j_documento = DocumentoGeneral::create([
+            $cf3j_documento = Auditoria::crear(fn () => DocumentoGeneral::create([
                 ...Arr::except($cf3j_peticion->validated(), 'archivo'),
                 'usuario_id' => $cf3j_peticion->user()->id,
                 'ruta_archivo' => $cf3j_ruta,
                 'subido_en' => now(),
-            ]);
+            ]), 'SUBIR');
         } catch (\Throwable $cf3j_error) {
             Storage::disk(DocumentoGeneral::DISCO)->delete($cf3j_ruta);
 
@@ -142,7 +143,9 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
             $cf3j_anterior = DB::transaction(function () use ($documento, $cf3j_datos, $cf3j_ruta) {
                 $cf3j_documento = DocumentoGeneral::query()->lockForUpdate()->findOrFail($documento->id);
                 $cf3j_rutaAnterior = $cf3j_documento->ruta_archivo;
+                $cf3j_fotoAntes = Auditoria::foto($cf3j_documento);
                 $cf3j_documento->update([...$cf3j_datos, 'ruta_archivo' => $cf3j_ruta ?? $cf3j_rutaAnterior]);
+                Auditoria::registrar('EDITAR', $cf3j_documento, $cf3j_fotoAntes, Auditoria::foto($cf3j_documento->refresh()));
 
                 return $cf3j_rutaAnterior;
             });
@@ -172,7 +175,9 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
         // Se bloquea antes de leer la ruta, por si otro usuario está cambiando el PDF
         $cf3j_ruta = DB::transaction(function () use ($documento) {
             $cf3j_documento = DocumentoGeneral::query()->lockForUpdate()->findOrFail($documento->id);
+            $cf3j_fotoAntes = Auditoria::foto($cf3j_documento);
             $cf3j_documento->delete();
+            Auditoria::registrar('ELIMINAR', $cf3j_documento, $cf3j_fotoAntes, []);
 
             return $cf3j_documento->ruta_archivo;
         });
@@ -230,16 +235,6 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
             'subido_por' => $cf3j_documento->usuario->personal->nombre_completo,
             'administrable' => $cf3j_documento->puedeAdministrarlo($cf3j_usuario),
         ];
-    }
-
-    // Fecha AAAA-MM-DD de la dirección; vacía si no es válida
-    private function fechaFiltro(Request $cf3j_peticion, string $cf3j_clave): string
-    {
-        $cf3j_texto = $this->textoFiltro($cf3j_peticion, $cf3j_clave);
-
-        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $cf3j_texto, $cf3j_partes) && checkdate((int) $cf3j_partes[2], (int) $cf3j_partes[3], (int) $cf3j_partes[1])
-            ? $cf3j_texto
-            : '';
     }
 
     // Listas y límites del formulario

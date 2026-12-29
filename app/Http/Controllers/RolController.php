@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\StoreRolRequest;
 use App\Http\Requests\UpdateRolRequest;
 use App\Models\Usuario;
+use App\Support\Auditoria;
 use App\Support\EtiquetasPermisos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -62,7 +63,7 @@ class RolController extends Controller implements HasMiddleware
 
     public function store(StoreRolRequest $cf3j_peticion): RedirectResponse
     {
-        $cf3j_rolNuevo = DB::transaction(function () use ($cf3j_peticion) {
+        $cf3j_rolNuevo = Auditoria::crear(function () use ($cf3j_peticion) {
             $cf3j_rolNuevo = Role::create(['name' => $cf3j_peticion->validated('name'), 'guard_name' => 'web']);
             $cf3j_rolNuevo->syncPermissions($cf3j_peticion->validated('permisos'));
 
@@ -97,7 +98,7 @@ class RolController extends Controller implements HasMiddleware
             return $this->rechazarProtegido();
         }
 
-        DB::transaction(function () use ($cf3j_peticion, $rol) {
+        Auditoria::editar($rol, function () use ($cf3j_peticion, $rol) {
             $rol->update(['name' => $cf3j_peticion->validated('name')]);
             $rol->syncPermissions($cf3j_peticion->validated('permisos'));
         });
@@ -120,7 +121,11 @@ class RolController extends Controller implements HasMiddleware
             return back();
         }
 
-        $rol->delete();
+        DB::transaction(function () use ($rol) {
+            $cf3j_fotoAntes = Auditoria::foto($rol);
+            $rol->delete();
+            Auditoria::registrar('ELIMINAR', $rol, $cf3j_fotoAntes, []);
+        });
 
         Inertia::flash('success', "Rol {$rol->name} eliminado.");
 

@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Support\Auditoria;
 use App\Support\CotizacionesApi;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -68,19 +71,26 @@ class Cotizacion extends Model
         }
     }
 
-    // Consulta la API y guarda (o reemplaza) la cotización de la fecha; lanza RuntimeException si no se pudo
+    // Consulta la API y guarda la cotización de la fecha; lanza RuntimeException si no se pudo. Con $cf3j_reemplazar la pidió
+    // un usuario con el botón: cambia la que hubiera y queda en la auditoría
     public static function traerDeApi(string $cf3j_fecha, bool $cf3j_reemplazar = false): self
     {
         $cf3j_datos = [...(new CotizacionesApi)->obtener($cf3j_fecha), 'origen' => self::ORIGEN_API];
 
         // createOrFirst: si dos personas la piden a la vez, el índice único deja una sola fila
-        $cf3j_cotizacion = self::guardada($cf3j_fecha) ?? self::createOrFirst(['fecha' => $cf3j_fecha], $cf3j_datos);
-
-        if ($cf3j_reemplazar) {
-            $cf3j_cotizacion->update($cf3j_datos);
+        if (! $cf3j_reemplazar) {
+            return self::guardada($cf3j_fecha) ?? self::createOrFirst(['fecha' => $cf3j_fecha], $cf3j_datos);
         }
 
-        return $cf3j_cotizacion;
+        // Si otra persona la registra en ese momento, el índice único lo rechaza y el segundo intento ya la encuentra
+        return retry(2, fn () => DB::transaction(function () use ($cf3j_fecha, $cf3j_datos) {
+            $cf3j_cotizacion = self::query()->where('fecha', $cf3j_fecha)->lockForUpdate()->first();
+            $cf3j_fotoAntes = $cf3j_cotizacion ? Auditoria::foto($cf3j_cotizacion) : [];
+            $cf3j_cotizacion ? $cf3j_cotizacion->update($cf3j_datos) : $cf3j_cotizacion = self::create(['fecha' => $cf3j_fecha, ...$cf3j_datos]);
+            Auditoria::registrar($cf3j_fotoAntes === [] ? 'CREAR' : 'EDITAR', $cf3j_cotizacion, $cf3j_fotoAntes, Auditoria::foto($cf3j_cotizacion));
+
+            return $cf3j_cotizacion;
+        }), 0, fn ($cf3j_error) => $cf3j_error instanceof UniqueConstraintViolationException);
     }
 
     // Valor sin ceros de sobra, con 2 decimales como mínimo: 11.7100 → 11.71

@@ -6,6 +6,7 @@ use App\Http\Requests\ReabrirGestionRequest;
 use App\Models\Comprobante;
 use App\Models\Gestion;
 use App\Models\Usuario;
+use App\Support\Auditoria;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -82,12 +83,14 @@ class GestionController extends Controller implements HasMiddleware
                 return null;
             }
 
+            $cf3j_fotoAntes = Auditoria::foto($cf3j_gestion);
             $cf3j_gestion->update([
                 'estado' => Gestion::ESTADO_ABIERTA,
                 'reabierta_por' => $cf3j_peticion->user()->id,
                 'reabierta_en' => now(),
                 'motivo_reapertura' => $cf3j_peticion->validated('motivo'),
             ]);
+            Auditoria::registrar('REABRIR', $cf3j_gestion, $cf3j_fotoAntes, Auditoria::foto($cf3j_gestion), $cf3j_gestion->motivo_reapertura);
 
             return $cf3j_gestion;
         });

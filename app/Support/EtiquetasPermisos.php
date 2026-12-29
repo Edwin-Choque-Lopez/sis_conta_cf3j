@@ -25,6 +25,8 @@ class EtiquetasPermisos
 
     // Descripción de acciones que necesitan más contexto que su nombre
     public const ACCIONES = [
+        'auditoria.ver' => 'Ver los cambios de todos los usuarios',
+        'auditoria.exportar' => 'Exportar (también necesita Ver)',
         'comprobantes.copiar' => 'Copiar (también necesita Ver y Crear)',
         'comprobantes_escaneados.ver' => 'Ver el PDF escaneado',
         'comprobantes_escaneados.subir' => 'Subir el PDF escaneado',

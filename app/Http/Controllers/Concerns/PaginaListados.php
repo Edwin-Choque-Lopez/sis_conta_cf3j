@@ -20,6 +20,16 @@ trait PaginaListados
         return is_string($cf3j_valor) ? trim($cf3j_valor) : '';
     }
 
+    // Fecha AAAA-MM-DD de la dirección; vacía si no es válida
+    protected function fechaFiltro(Request $cf3j_peticion, string $cf3j_clave): string
+    {
+        $cf3j_texto = $this->textoFiltro($cf3j_peticion, $cf3j_clave);
+
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $cf3j_texto, $cf3j_partes) && checkdate((int) $cf3j_partes[2], (int) $cf3j_partes[3], (int) $cf3j_partes[1])
+            ? $cf3j_texto
+            : '';
+    }
+
     // Registros por página pedidos, limitados a las opciones permitidas
     protected function porPagina(Request $cf3j_peticion): int
     {

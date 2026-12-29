@@ -6,6 +6,7 @@ use App\Exports\PlanCuentasExportador;
 use App\Http\Requests\StoreCuentaRequest;
 use App\Http\Requests\UpdateCuentaRequest;
 use App\Models\Cuenta;
+use App\Support\Auditoria;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -149,6 +150,7 @@ class CuentaController extends Controller implements HasMiddleware
 
             // El padre deja de ser hoja: ya no recibe movimientos
             $cf3j_cuentaPadre->update(['acepta_movimiento' => false]);
+            Auditoria::registrar('CREAR', $cf3j_cuentaNueva, [], Auditoria::foto($cf3j_cuentaNueva));
 
             return $cf3j_cuentaNueva;
         });
@@ -215,12 +217,14 @@ class CuentaController extends Controller implements HasMiddleware
                 $cf3j_datosCuenta['codigo_cuenta'] = $cf3j_codigo;
             }
 
+            $cf3j_fotoAntes = Auditoria::foto(Cuenta::lockForUpdate()->findOrFail($cuenta->id));
             $cuenta->fill($cf3j_datosCuenta);
             // Con otro código puede pasar a ser padre de bloque (no recibe movimientos) o dejar de serlo
             if ($cf3j_cambiaCodigo) {
                 $cuenta->acepta_movimiento = $cuenta->puedeAceptarMovimientos();
             }
             $cuenta->save();
+            Auditoria::registrar('EDITAR', $cuenta, $cf3j_fotoAntes, Auditoria::foto($cuenta->refresh()));
 
             return null;
         });
@@ -253,9 +257,23 @@ class CuentaController extends Controller implements HasMiddleware
         $cf3j_conSubcuentas = ! $cf3j_activar || $cf3j_peticion->boolean('subcuentas', true);
 
         DB::transaction(function () use ($cuenta, $cf3j_activar, $cf3j_conSubcuentas) {
-            Cuenta::query()
+            // Solo las que cambian de estado: son las que se anotan en la auditoría
+            $cf3j_afectadas = Cuenta::query()
                 ->whereKey($cf3j_conSubcuentas ? [$cuenta->id, ...$cuenta->idsDescendientes()] : [$cuenta->id])
-                ->update(['estado' => $cf3j_activar]);
+                ->where('estado', ! $cf3j_activar)
+                ->orderBy('codigo_cuenta')
+                ->lockForUpdate()
+                ->pluck('codigo_cuenta', 'id');
+
+            Cuenta::query()->whereKey($cf3j_afectadas->keys())->update(['estado' => $cf3j_activar]);
+
+            $cf3j_estados = fn (bool $cf3j_estado) => ['estado' => $cf3j_estado ? 'ACTIVO' : 'INACTIVO'];
+            Auditoria::registrar(
+                $cf3j_activar ? 'ACTIVAR' : 'DESACTIVAR',
+                $cuenta,
+                $cf3j_afectadas->has($cuenta->id) ? $cf3j_estados(! $cf3j_activar) : [],
+                [...($cf3j_afectadas->has($cuenta->id) ? $cf3j_estados($cf3j_activar) : []), 'subcuentas' => $cf3j_afectadas->except($cuenta->id)->implode(', ')],
+            );
         });
 
         Inertia::flash('success', match (true) {
@@ -287,7 +305,9 @@ class CuentaController extends Controller implements HasMiddleware
                 return 'No se puede eliminar: la cuenta tiene movimientos registrados. Puede desactivarla.';
             }
 
+            $cf3j_fotoAntes = Auditoria::foto($cuenta->refresh());
             $cuenta->delete();
+            Auditoria::registrar('ELIMINAR', $cuenta, $cf3j_fotoAntes, []);
 
             // Si el padre se quedó sin subcuentas vuelve a ser hoja y acepta movimientos (salvo el nivel 1 y los padres de bloque)
             if ($cf3j_cuentaPadre->puedeAceptarMovimientos() && ! $cf3j_cuentaPadre->hijas()->exists()) {

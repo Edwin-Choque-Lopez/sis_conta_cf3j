@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditoriaController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\CotizacionController;
@@ -151,4 +152,13 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::resource('roles', RolController::class)
         ->except('show')
         ->parameters(['roles' => 'rol']);
+
+    // Auditoría: solo consulta y exportación (los registros no se editan ni se eliminan)
+    Route::get('/auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
+    Route::get('/auditoria/exportar/{formato}', [AuditoriaController::class, 'exportar'])
+        ->whereIn('formato', ['xlsx', 'pdf'])
+        ->name('auditoria.exportar');
+    Route::get('/auditoria/{registro}', [AuditoriaController::class, 'show'])
+        ->whereNumber('registro')
+        ->name('auditoria.show');
 });

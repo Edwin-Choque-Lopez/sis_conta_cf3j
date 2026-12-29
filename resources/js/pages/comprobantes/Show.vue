@@ -6,6 +6,7 @@ import { ArrowLeft, Ban, Building2, Copy, FileCheck, FileText, History, Pencil, 
 import AppLayout from '@/layouts/AppLayout.vue';
 import ModalAnular from '@/components/comprobantes/ModalAnular.vue';
 import ModalEscaneado from '@/components/comprobantes/ModalEscaneado.vue';
+import { COLORES_ACCION_AUDITORIA } from '@/components/auditoria/acciones';
 import { ESTILOS_TIPO } from '@/components/comprobantes/tiposComprobante';
 import { usePermission } from '@/composables/usePermission';
 
@@ -14,6 +15,7 @@ const cf3j_props = defineProps({
     tipos: { type: Object, required: true },
     monedas: { type: Object, required: true },
     abrirPdf: { type: Boolean, default: false }, // true: se acaba de guardar
+    historial: { type: Array, default: null }, // auditoría del comprobante; null sin el permiso
 });
 
 const { can } = usePermission();
@@ -202,6 +204,23 @@ onMounted(() => {
                     </div>
                     <p class="text-sm mt-2"><span class="font-semibold">Son:</span> {{ comprobante.literal }}</p>
                 </div>
+            </div>
+        </div>
+
+        <!-- Historial de cambios: solo para quien ve la auditoría -->
+        <div v-if="historial" class="card bg-base-100 border border-base-300 mt-4">
+            <div class="card-body">
+                <h2 class="card-title text-base"><History class="size-4" /> Historial de cambios</h2>
+                <p v-if="!historial.length" class="text-sm text-base-content/60">Sin cambios anotados: se registró antes de tener la auditoría.</p>
+                <ul v-else class="flex flex-col gap-2">
+                    <li v-for="cf3j_registro in historial" :key="cf3j_registro.id" class="flex flex-wrap items-center gap-2 text-sm">
+                        <span class="badge badge-soft badge-sm" :class="COLORES_ACCION_AUDITORIA[cf3j_registro.accion]">{{ cf3j_registro.accion_texto }}</span>
+                        <span>{{ cf3j_registro.usuario }}, {{ cf3j_registro.fecha_hora }}</span>
+                        <span v-if="cf3j_registro.accion === 'EDITAR'" class="text-base-content/60">{{ cf3j_registro.campos.join(', ') }}</span>
+                        <span v-else-if="cf3j_registro.tabla !== 'Comprobante'" class="text-base-content/60">{{ cf3j_registro.tabla }}</span>
+                        <Link :href="route('auditoria.show', cf3j_registro.id)" class="link link-primary">Ver detalle</Link>
+                    </li>
+                </ul>
             </div>
         </div>
 
