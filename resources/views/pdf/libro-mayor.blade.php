@@ -8,8 +8,8 @@
     <style>
         /* Más lugar para los movimientos: márgenes angostos y el título a la altura de los datos de la empresa */
         @page { margin: 96px 28px 28px 28px; }
-        .fijo { top: -68px; }
-        .fijo h1 { margin-top: -51px; }
+        .fijo { top: -78px; }
+        .fijo h1 { margin-top: -71px; }
         /* Cada cuenta empieza en una hoja; su nombre y los títulos se repiten si sigue en otras */
         .cuenta { font-size: 10px; }
         .siguiente { page-break-before: always; }

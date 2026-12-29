@@ -1,9 +1,9 @@
 {{-- Encabezado común de los reportes: logo, empresa, título, subtítulo y detalle a la derecha --}}
 <table class="encabezado">
     <tr>
-        <td style="width: 50px;">
+        <td style="width: 58px;">
             @if ($cf3j_logo)
-                <img src="{{ $cf3j_logo }}" style="width: 44px; height: 44px;" alt="Logo">
+                <img src="{{ $cf3j_logo }}" style="height: 62px;" alt="Logo">
             @endif
         </td>
         <td>

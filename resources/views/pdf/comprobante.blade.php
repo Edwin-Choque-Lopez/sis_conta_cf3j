@@ -9,9 +9,10 @@
         body { font-family: Helvetica, sans-serif; font-size: 11px; color: #000000; }
         table { width: 100%; border-collapse: collapse; table-layout: fixed; }
         td, th { border: none; vertical-align: top; }
+        .encabezado { margin-top: -12px; }
         .encabezado td { vertical-align: middle; }
         .empresa { font-size: 14px; font-weight: bold; }
-        h1 { text-align: center; font-size: 18px; margin: 14px 0 12px 0; }
+        h1 { text-align: center; font-size: 18px; margin: 4px 0 12px 0; }
         .datos td { padding: 2px 0; }
         .lineas { margin-top: 12px; }
         .lineas thead { display: table-header-group; }
@@ -42,12 +43,12 @@
     {{-- Encabezado: logo y datos de la empresa ("Página N" se escribe arriba a la derecha al dibujar) --}}
     <table class="encabezado">
         <tr>
-            <td style="width: 9%;">
+            <td style="width: 10%;">
                 @if ($cf3j_logo)
-                    <img src="{{ $cf3j_logo }}" style="width: 50px; height: 50px;" alt="Logo">
+                    <img src="{{ $cf3j_logo }}" style="height: 72px;" alt="Logo">
                 @endif
             </td>
-            <td style="width: 91%;">
+            <td style="width: 90%;">
                 <div class="empresa">{{ $cf3j_empresa['nombre'] }}</div>
                 <div>NIT: {{ $cf3j_empresa['nit'] }}</div>
                 <div>{{ mb_strtoupper($cf3j_empresa['ciudad']) }}</div>

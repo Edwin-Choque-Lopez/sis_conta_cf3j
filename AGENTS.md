@@ -462,7 +462,8 @@ resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa
 resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, DocumentoGeneralForm, FiltroCorte, TablaEstado, LineasAuditadas)
 resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman), useEliminarDocumento
 resources/js/utils/            montos.js (centavos con BigInt, sin float), documentos.js (filtro y ayuda del CI) y coloresAcciones.js (color de los botones de acción de los índices)
-public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
+public/images/logo.png         Logo vertical: reportes PDF, menú lateral e ícono de la pestaña (reemplazar el archivo para cambiarlo)
+public/images/logo-horizontal.png  Logo horizontal del login (GuestLayout)
 tests/Feature/                 Pruebas Pest (una por módulo)
 .github/workflows/tests.yml    CI: ejecuta las pruebas en cada push a main
 ```

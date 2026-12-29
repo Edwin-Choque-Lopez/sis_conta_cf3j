@@ -1,6 +1,5 @@
 <script setup>
-// Layout para páginas sin sesión (login): logo arriba, selector de tema y tarjeta centrada
-import Logo from '@/components/ui/Logo.vue';
+// Layout para páginas sin sesión (login): logo horizontal arriba, selector de tema y tarjeta centrada
 import SelectorTema from '@/components/ui/SelectorTema.vue';
 </script>
 
@@ -12,7 +11,8 @@ import SelectorTema from '@/components/ui/SelectorTema.vue';
 
         <div class="w-full max-w-sm">
             <div class="mb-6 flex flex-col items-center text-center">
-                <Logo compacto tamano="size-40" />
+                <!-- Su borde blanco lo hace legible también en el tema oscuro -->
+                <img src="/images/logo-horizontal.png" alt="Logo Campo Ferial 3 de Julio" class="w-full" />
                 <h1 class="mt-4 text-2xl font-bold">Sistema Contable</h1>
             </div>
             <slot />

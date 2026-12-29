@@ -8,8 +8,8 @@
     <style>
         /* Márgenes angostos y el título a la altura de los datos de la empresa, como en el Libro Mayor */
         @page { margin: 96px 28px 28px 28px; }
-        .fijo { top: -68px; }
-        .fijo h1 { margin-top: -51px; font-size: 16px; }
+        .fijo { top: -78px; }
+        .fijo h1 { margin-top: -71px; font-size: 16px; }
         .balance { font-size: 10px; }
         .siguiente { page-break-before: always; }
         .balance td, .balance th { border: 1px solid #000000; padding: 1.5px 3px; line-height: 1.1; }

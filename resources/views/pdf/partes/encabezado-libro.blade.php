@@ -2,12 +2,12 @@
 <div class="fijo">
     <table class="encabezado">
         <tr>
-            <td style="width: 9%;">
+            <td style="width: 68px;">
                 @if ($cf3j_logo)
-                    <img src="{{ $cf3j_logo }}" style="width: 50px; height: 50px;" alt="Logo">
+                    <img src="{{ $cf3j_logo }}" style="height: 72px;" alt="Logo">
                 @endif
             </td>
-            <td style="width: 91%;">
+            <td>
                 <div class="empresa">{{ $cf3j_empresa['nombre'] }}</div>
                 <div>NIT: {{ $cf3j_empresa['nit'] }}</div>
                 <div>{{ mb_strtoupper($cf3j_empresa['ciudad']) }}</div>
