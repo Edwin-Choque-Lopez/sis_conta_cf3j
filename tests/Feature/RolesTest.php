@@ -61,7 +61,7 @@ test('el SUPER ADMINISTRADOR no se edita ni se elimina', function () {
     $this->actingAs($this->admin)->delete(route('roles.destroy', $cf3j_rolSuperAdministrador));
 
     expect(Role::where('name', Usuario::ROL_SUPER_ADMINISTRADOR)->exists())->toBeTrue()
-        ->and($cf3j_rolSuperAdministrador->refresh()->permissions()->count())->toBe(63);
+        ->and($cf3j_rolSuperAdministrador->refresh()->permissions()->count())->toBe(64);
 });
 
 test('un rol con usuarios no se elimina; uno sin usuarios sí', function () {

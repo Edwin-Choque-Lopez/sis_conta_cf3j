@@ -5,6 +5,7 @@ use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\CotizacionController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentoGeneralController;
 use App\Http\Controllers\DocumentoIdentidadController;
 use App\Http\Controllers\EntidadController;
 use App\Http\Controllers\EscaneadoController;
@@ -122,6 +123,17 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->name('entidades.documentos.descargar');
     Route::post('/entidades/{entidad}/documentos/{documento}/reemplazar', [DocumentoIdentidadController::class, 'reemplazar'])
         ->name('entidades.documentos.reemplazar');
+
+    // Documentos generales: contratos, solicitudes, reglamentos... (editar va por POST porque los archivos no viajan por PUT)
+    Route::resource('documentos_generales', DocumentoGeneralController::class)
+        ->except('update')
+        ->parameters(['documentos_generales' => 'documento']);
+    Route::post('/documentos_generales/{documento}', [DocumentoGeneralController::class, 'update'])
+        ->name('documentos_generales.update');
+    Route::get('/documentos_generales/{documento}/pdf', [DocumentoGeneralController::class, 'ver'])
+        ->name('documentos_generales.ver');
+    Route::get('/documentos_generales/{documento}/descargar', [DocumentoGeneralController::class, 'descargar'])
+        ->name('documentos_generales.descargar');
 
     // Personal (no se eliminan, se desactivan)
     Route::resource('personal', PersonalController::class)->except(['destroy']);

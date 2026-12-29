@@ -21,10 +21,11 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/copiar/editar/anular/imprimir` |
 | Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/ver_historial/subir/reemplazar` |
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
+| Documentos generales (tabla `documentos_generales`: contratos, solicitudes, reglamentos...) | Listo | `documentos_generales.*` | `DocumentoGeneralController` | `documentos_generales.ver/ver_todos/subir/editar/eliminar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
 | Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General, Estado de Resultados, Evolución del Patrimonio, Flujo de Efectivo y Archivo para el SIAT (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados`, `reportes.evolucion_patrimonio`, `reportes.flujo_efectivo`, `reportes.archivo_siat` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/evolucion_patrimonio/flujo_efectivo/archivo_siat/exportar` |
-| Demás reportes, activos fijos, depreciación, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
+| Demás reportes, activos fijos, depreciación, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático), `personas:repetidas` (lista los CI que
 están a la vez en Personal y en Entidades; solo consulta) y `comprobantes:desordenados` (fechas que no siguen el orden del número; solo consulta).
@@ -320,11 +321,27 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   No se eliminan; «Reemplazar» cambia el PDF y conserva el tipo. La ficha `entidades/Show` los lista (prop `documentos`,
   `null` sin `documentos_identidad.ver`) con `ModalDocumentoIdentidad`. Un documento de otra entidad responde 404.
 
+### Reglas de documentos generales
+- Una sola tabla (`documentos_generales`, modelo `DocumentoGeneral`) para todos los tipos, relacionada solo con `usuarios`. `relacionado` (persona o
+  empresa) es texto libre, sin llave a `entidades` ni `personal`.
+- **Tipos en un solo lugar:** `DocumentoGeneral::TIPOS`. Cada bloque da el nombre, la etiqueta y si es obligatorio de `numero`, `fecha_documento` y
+  `relacionado` (`null`: no se pide ni se guarda) y los `sugeridos`. Validación, formulario, filtro y ficha leen de ahí; no se escriben tipos en Vue.
+  La clave se guarda en la tabla: no se cambia ni se borra si ya se usó.
+- **Lo propio de cada tipo** va en `datos_adicionales` (JSON `[{dato, valor}]`, hasta 10); las filas sin valor se descartan. No se crean columnas por tipo.
+- **Búsqueda:** `texto_busqueda` reúne todos los datos sin tildes y en minúsculas; lo arma el modelo en `saving` (no uses `update()` masivo, que no lo
+  dispara). `scopeBuscar()` exige todas las palabras con `like '%…%'`, por eso no lleva índice. Los filtros usan (`tipo`, `numero`) y `fecha_documento`.
+- **Acceso:** `ver` muestra solo los que subió el usuario y `ver_todos` (solo del SUPER ADMINISTRADOR al sembrar; se otorga en Roles), los de todos.
+  Editar y eliminar, solo los propios, aunque se tenga `ver_todos`; el SUPER ADMINISTRADOR administra todos (`puedeVerlo()`, `puedeAdministrarlo()`).
+  Un documento que no puede ver responde 404; uno que solo puede ver, 403 al cambiarlo. `UpdateDocumentoGeneralRequest::authorize()` lo revisa antes de validar.
+- `usuario_id` es quien lo subió y no cambia al editar. El número repetido en el mismo tipo pide confirmar; el aviso nombra el otro documento solo si se puede ver.
+- Solo PDF de hasta 10 MB en `storage/app/private/documentos_generales/{año}/`. Editar puede cambiar el PDF (el anterior se borra; `update` va por POST)
+  y eliminar borra el registro y el archivo, sin recuperación. Una versión nueva se sube como otro documento.
+
 ### Avisos que se confirman
 - Cuando un cambio es válido pero conviene avisar, el Form Request usa el trait `Concerns\PideConfirmacion`: agrega el error
   `confirmacion` y Vue (`composables/useGuardado.js`) lo muestra y reenvía con `confirmado = true` si el usuario continúa.
 - Se usa al renombrar una entidad, al personal o una cuenta que ya salen en comprobantes (`Comprobante::avisoCambioNombre()`: cuántos
-  y cuántos de una gestión cerrada) y con el cheque repetido. El nombre **no** se copia en los comprobantes: la ficha y el PDF
+  y cuántos de una gestión cerrada) con el cheque repetido y con el número repetido de un documento general. El nombre **no** se copia en los comprobantes: la ficha y el PDF
   muestran el actual, y el escaneado firmado conserva el anterior (decisión de la Auditoría 3).
 
 ### Reglas de seguridad
@@ -396,7 +413,7 @@ app/Http/Requests/Concerns/    NormalizaTextos (limpieza y regex: SOLO_LETRAS, C
 app/Http/Middleware/CabecerasSeguridad.php      Cabeceras de seguridad en todas las respuestas
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
-app/Models/                    Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
+app/Models/                    Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoGeneral, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
 app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
 app/Support/                   Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV) y EtiquetasPermisos
 app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos, SaldosCuentas, BalanceGeneral, EstadoResultados, EvolucionPatrimonio, FlujoEfectivo, EstadosFinancieros)
@@ -408,7 +425,7 @@ config/auth.php                Proveedor de usuarios → App\Models\Usuario
 config/inertia.php             Historial cifrado (el resto, valores del paquete)
 routes/web.php                 Todas las rutas (no hay routes/api.php)
 routes/console.php             Comandos propios
-database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial, gestiones y cotizaciones); una por tabla o módulo
+database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial, gestiones, cotizaciones y documentos_generales); una por tabla o módulo
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder, PersonalEntidadesSeeder (datos de ejemplo de personal sin usuario y entidades; los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            PersonalFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
@@ -421,8 +438,8 @@ resources/js/pages/            Páginas (lo que renderiza Inertia::render) — s
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
-resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, FiltroCorte, TablaEstado)
-resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman)
+resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, DocumentoGeneralForm, FiltroCorte, TablaEstado)
+resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman), useEliminarDocumento
 resources/js/utils/            montos.js (centavos con BigInt, sin float), documentos.js (filtro y ayuda del CI) y coloresAcciones.js (color de los botones de acción de los índices)
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
 tests/Feature/                 Pruebas Pest (una por módulo)
@@ -556,7 +573,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
-  (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`),
+  (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` y `DocumentosGeneralesTest` (`Storage::fake()` y `UploadedFile::fake()`),
   `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `BalanceGeneralTest` (y la base `SaldosCuentas`), `EstadoResultadosTest`, `EvolucionPatrimonioTest`, `FlujoEfectivoTest`, `ArchivoSiatTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
   (nombres, cheques y personas repetidas); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
@@ -611,9 +628,9 @@ composer audit && npm audit                       # fallos de seguridad conocido
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 63 permisos, `Gate::before` y el módulo Roles).
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 64 permisos, `Gate::before` y el módulo Roles).
 - `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (50 permisos: todo menos usuarios,
-  personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
+  personal, auditoría, `plan_cuentas.eliminar` y `documentos_generales.ver_todos`; tampoco entra a Roles).
 - Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).
 - Los nombres de los roles están en `Usuario::ROL_SUPER_ADMINISTRADOR` / `Usuario::ROL_CONTADOR`
@@ -626,5 +643,6 @@ Después de `php artisan migrate:fresh --seed`:
   gestiones (hoy solo se guarda el último motivo). Conviene hacerlo antes de usar datos reales.
 - `UsuariosSeeder` reinicia contraseñas si se vuelve a ejecutar (Auditoría 2, hallazgo 4: diferido por el usuario).
 - `../CF3J/fuentes/tomar_capturas.sh`: `demo_datos.php` todavía usa el modelo `Empleado`, que ya no existe.
-- Documentos generales, contenido del dashboard y el resto de módulos.
+- Documentos generales: la lista definitiva de tipos (la actual es provisional).
+- Contenido del dashboard y el resto de módulos.
 - Observación abierta del diccionario de datos: `vidautil` como texto.

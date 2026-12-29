@@ -20,7 +20,7 @@ class RolesPermisosSeeder extends Seeder
         'cotizaciones' => ['ver', 'crear', 'editar'],
         'depreciacion_activos' => ['ver', 'calcular', 'generar_comprobante'],
         'documentos_identidad' => ['ver', 'subir', 'reemplazar', 'descargar'],
-        'documentos_generales' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
+        'documentos_generales' => ['ver', 'ver_todos', 'subir', 'editar', 'eliminar', 'descargar'],
         'personal' => ['ver', 'crear', 'editar', 'desactivar'],
         'entidades' => ['ver', 'crear', 'editar', 'desactivar'],
         'gestiones' => ['ver', 'cerrar', 'reabrir'],
@@ -33,7 +33,7 @@ class RolesPermisosSeeder extends Seeder
     private const MODULOS_SOLO_ADMINISTRADOR = ['auditoria', 'personal', 'usuarios'];
 
     // Permisos sueltos que el CONTADOR tampoco tiene
-    private const PERMISOS_SOLO_ADMINISTRADOR = ['plan_cuentas.eliminar'];
+    private const PERMISOS_SOLO_ADMINISTRADOR = ['plan_cuentas.eliminar', 'documentos_generales.ver_todos'];
 
     public function run(): void
     {
