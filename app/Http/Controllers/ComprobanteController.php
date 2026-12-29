@@ -45,8 +45,9 @@ class ComprobanteController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:comprobantes.ver', only: ['index', 'show']),
-            new Middleware('permission:comprobantes.crear', only: ['create', 'store']),
+            new Middleware('permission:comprobantes.ver', only: ['index', 'show', 'copiar']),
+            new Middleware('permission:comprobantes.crear', only: ['create', 'store', 'copiar']),
+            new Middleware('permission:comprobantes.copiar', only: ['copiar']),
             new Middleware('permission:comprobantes.editar', only: ['edit', 'update']),
             new Middleware('permission:comprobantes.anular', only: ['anular']),
             new Middleware('permission:comprobantes.imprimir', only: ['pdf']),
@@ -129,8 +130,68 @@ class ComprobanteController extends Controller implements HasMiddleware
     // Formulario de registro
     public function create(Request $cf3j_peticion): Response
     {
+        return Inertia::render('comprobantes/Create', $this->datosRegistro($cf3j_peticion));
+    }
+
+    // Formulario de registro lleno con los datos de otro comprobante; no guarda nada hasta que el usuario lo revise y guarde
+    public function copiar(Request $cf3j_peticion, Comprobante $comprobante): Response|RedirectResponse
+    {
+        if ($cf3j_bloqueo = $this->bloqueo($comprobante)) {
+            return $cf3j_bloqueo;
+        }
+
+        $comprobante->load(['entidad', 'personal', 'detalles.cuenta']);
+
         return Inertia::render('comprobantes/Create', [
-            ...$this->datosFormulario(),
+            ...$this->datosRegistro($cf3j_peticion, $comprobante->detalles->pluck('cuenta_id')->all()),
+            'copia' => $this->datosCopia($comprobante),
+        ]);
+    }
+
+    // Lo que se repite del original; la fecha, el correlativo, el tipo de cambio y el número de documento son propios de cada comprobante
+    private function datosCopia(Comprobante $cf3j_original): array
+    {
+        $cf3j_destinatario = $cf3j_original->destinatario();
+        $cf3j_activo = (bool) ($cf3j_original->personal ?? $cf3j_original->entidad)?->estado;
+        $cf3j_avisos = $cf3j_activo ? [] : ["{$cf3j_destinatario['nombre']} está desactivado: elija otra razón social."];
+
+        foreach ($cf3j_original->detalles as $cf3j_indice => $cf3j_detalle) {
+            if (! $cf3j_detalle->cuenta->estado || ! $cf3j_detalle->cuenta->acepta_movimiento) {
+                $cf3j_avisos[] = 'Línea '.($cf3j_indice + 1).": la cuenta {$cf3j_detalle->cuenta->codigo_cuenta} {$cf3j_detalle->cuenta->nombre_cuenta} ya no está disponible; cámbiela por otra.";
+            }
+        }
+
+        return [
+            'numero' => $cf3j_original->numeroFormateado(),
+            'tipo_comprobante' => $cf3j_original->tipo_comprobante,
+            // La apertura y el cierre son únicos de cada gestión: no se repiten por copiar
+            'clase_asiento' => in_array($cf3j_original->clase_asiento, ['APERTURA', 'CIERRE'], true) ? Comprobante::CLASE_NORMAL : $cf3j_original->clase_asiento,
+            'tipo_documento' => $cf3j_original->tipo_documento,
+            'glosa_general' => $cf3j_original->glosa_general,
+            'destinatario_tipo' => $cf3j_destinatario['tipo'],
+            'entidad_id' => $cf3j_activo ? $cf3j_original->entidad_id : null,
+            'personal_id' => $cf3j_activo ? $cf3j_original->personal_id : null,
+            'detalles' => $this->lineasFormulario($cf3j_original),
+            'avisos' => $cf3j_avisos,
+        ];
+    }
+
+    // Líneas de un comprobante como las usa el formulario (el lado sin monto va vacío)
+    private function lineasFormulario(Comprobante $cf3j_comprobante): array
+    {
+        return $cf3j_comprobante->detalles->map(fn (DetalleComprobante $cf3j_detalle) => [
+            'cuenta_id' => $cf3j_detalle->cuenta_id,
+            'glosa_linea' => $cf3j_detalle->glosa_linea ?? '',
+            'debe' => Montos::aCentavos($cf3j_detalle->debe) > 0 ? $cf3j_detalle->debe : '',
+            'haber' => Montos::aCentavos($cf3j_detalle->haber) > 0 ? $cf3j_detalle->haber : '',
+        ])->all();
+    }
+
+    // Datos de la página de registro, vacía o con una copia
+    private function datosRegistro(Request $cf3j_peticion, array $cf3j_cuentasUsadas = []): array
+    {
+        return [
+            ...$this->datosFormulario($cf3j_cuentasUsadas),
             'cotizacion' => $this->cotizacionDiferida($cf3j_peticion, now()->toDateString()),
             'hoy' => now()->toDateString(),
             'entidades' => Entidad::query()->where('estado', true)->orderBy('razon_social')->get(['id', 'nit_ci', 'tipo_documento', 'razon_social', 'tipo_entidad']),
@@ -150,7 +211,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             'ultimasFechas' => $this->ultimasFechas(),
             // De la gestión anterior abierta solo se registra diciembre (asientos de cierre)
             'gestionAnteriorAbierta' => Comprobante::registraEnGestionAnterior() ? Gestion::anioAnterior() : null,
-        ]);
+        ];
     }
 
     // Registra la cabecera y sus líneas en una transacción; el número (escrito o el siguiente libre) se asigna dentro del bloqueo
@@ -312,12 +373,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'tipo_documento' => $comprobante->tipo_documento,
                 'destinatario' => $comprobante->destinatario(),
                 'tiene_escaneado' => $comprobante->escaneado()->exists(),
-                'detalles' => $comprobante->detalles->map(fn (DetalleComprobante $cf3j_detalle) => [
-                    'cuenta_id' => $cf3j_detalle->cuenta_id,
-                    'glosa_linea' => $cf3j_detalle->glosa_linea ?? '',
-                    'debe' => Montos::aCentavos($cf3j_detalle->debe) > 0 ? $cf3j_detalle->debe : '',
-                    'haber' => Montos::aCentavos($cf3j_detalle->haber) > 0 ? $cf3j_detalle->haber : '',
-                ]),
+                'detalles' => $this->lineasFormulario($comprobante),
             ],
         ]);
     }

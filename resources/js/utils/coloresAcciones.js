@@ -2,6 +2,7 @@
 export const COLORES_ACCION = {
     ver: 'text-info',
     editar: 'text-warning',
+    copiar: 'text-success',
     documento: 'text-primary',
     subir: 'text-error',
     reemplazar: 'text-secondary',

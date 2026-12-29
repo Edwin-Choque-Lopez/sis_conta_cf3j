@@ -50,6 +50,8 @@ Route::middleware(['auth', 'activo'])->group(function () {
 
     // Comprobantes contables de la gestión en curso y de la anterior (no se eliminan, se anulan)
     Route::resource('comprobantes', ComprobanteController::class)->except('destroy');
+    Route::get('/comprobantes/{comprobante}/copiar', [ComprobanteController::class, 'copiar'])
+        ->name('comprobantes.copiar');
     Route::patch('/comprobantes/{comprobante}/anular', [ComprobanteController::class, 'anular'])
         ->name('comprobantes.anular');
     Route::get('/comprobantes/{comprobante}/pdf', [ComprobanteController::class, 'pdf'])

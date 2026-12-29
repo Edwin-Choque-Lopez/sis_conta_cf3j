@@ -8,6 +8,7 @@ use App\Models\ComprobanteEscaneado;
 use App\Models\ComprobanteEscaneadoHistorial;
 use App\Models\Cuenta;
 use App\Models\Entidad;
+use App\Models\Gestion;
 use App\Models\Personal;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
@@ -835,4 +836,73 @@ test('uno que ya estaba desordenado se lista, corrige sus otros datos y se puede
     $this->put(route('comprobantes.update', $cf3j_segundo), datosComprobante($this, ['fecha' => '2026-07-03']))->assertSessionHasNoErrors();
 
     $this->artisan('comprobantes:desordenados')->expectsOutputToContain('en orden cronológico')->assertSuccessful();
+});
+
+test('copiar abre el registro con los datos del original y no guarda nada', function () {
+    $cf3j_original = registrarComprobante($this, ['tipo_comprobante' => 'EGRESO', 'fecha' => '2026-07-03', 'tipo_documento' => 'RECIBO', 'numero_documento' => 'A-15', 'clase_asiento' => 'AJUSTE']);
+
+    $cf3j_copia = $this->get(route('comprobantes.copiar', $cf3j_original))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('comprobantes/Create')
+            ->where('hoy', '2026-07-10')
+            ->where('siguientesCorrelativos.EGRESO.2026-07', 2)
+            ->where('copia.numero', '2-070001')
+            ->where('copia.tipo_comprobante', 'EGRESO')
+            ->where('copia.clase_asiento', 'AJUSTE')
+            ->where('copia.tipo_documento', 'RECIBO')
+            ->where('copia.entidad_id', $this->entidad->id)
+            ->where('copia.detalles.0', ['cuenta_id' => $this->caja->id, 'glosa_linea' => 'Efectivo recibido', 'debe' => '100.10', 'haber' => ''])
+            ->where('copia.detalles.1.haber', '100.10')
+            ->where('copia.avisos', [])
+            ->missing('copia.fecha')->missing('copia.numero_documento')->missing('copia.numero_correlativo'))
+        ->viewData('page')['props']['copia'];
+    expect(Comprobante::count())->toBe(1);
+
+    // Al guardarla es un comprobante nuevo y el original queda igual
+    $cf3j_nuevo = registrarComprobante($this, [...collect($cf3j_copia)->except(['numero', 'avisos'])->all(), 'numero_documento' => '']);
+    expect($cf3j_nuevo->numeroFormateado())->toBe('2-070002')
+        ->and($cf3j_nuevo->fecha->toDateString())->toBe('2026-07-10')
+        ->and($cf3j_nuevo->totalCentavos())->toBe(10010)
+        ->and($cf3j_original->fresh()->getAttributes())->toBe($cf3j_original->getAttributes());
+});
+
+test('copiar vale para anulados y gestiones cerradas, pero no repite el cierre ni sale de las gestiones visibles', function () {
+    $cf3j_original = registrarComprobante($this, ['clase_asiento' => 'CIERRE']);
+    $this->patch(route('comprobantes.anular', $cf3j_original), ['motivo' => 'Se registró con un monto equivocado'])->assertSessionHasNoErrors();
+
+    $this->travelTo(Carbon::parse('2027-02-01 09:00:00'));
+    Gestion::updateOrCreate(['anio' => 2026], ['estado' => Gestion::ESTADO_CERRADA]);
+    $this->get(route('comprobantes.copiar', $cf3j_original))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('copia.clase_asiento', 'NORMAL')->where('hoy', '2027-02-01'));
+
+    $this->travelTo(Carbon::parse('2028-02-01 09:00:00'));
+    $this->get(route('comprobantes.copiar', $cf3j_original))->assertRedirect(route('comprobantes.index'))
+        ->assertSessionHas('inertia.flash_data.error', ComprobanteController::ERROR_OTRA_GESTION);
+});
+
+test('la copia avisa si la razón social o una cuenta ya no están disponibles', function () {
+    $cf3j_original = registrarComprobante($this);
+    $this->entidad->update(['estado' => false]);
+    $this->banco->update(['estado' => false]);
+
+    $this->get(route('comprobantes.copiar', $cf3j_original))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
+            ->where('copia.entidad_id', null)
+            ->where('copia.detalles.1.cuenta_id', $this->banco->id)
+            ->has('copia.avisos', 2)
+            ->where('cuentas', fn ($cf3j_cuentas) => collect($cf3j_cuentas)->firstWhere('id', $this->banco->id)['disponible'] === false));
+});
+
+test('copiar exige los permisos copiar, ver y crear', function () {
+    $cf3j_original = registrarComprobante($this);
+    $cf3j_todos = ['comprobantes.ver', 'comprobantes.crear', 'comprobantes.copiar'];
+    $cf3j_rol = Role::create(['name' => 'COPIAS']);
+    $cf3j_usuario = Usuario::factory()->create()->assignRole($cf3j_rol);
+
+    foreach ($cf3j_todos as $cf3j_falta) {
+        $cf3j_rol->syncPermissions(array_diff($cf3j_todos, [$cf3j_falta]));
+        $this->actingAs($cf3j_usuario->fresh())->get(route('comprobantes.copiar', $cf3j_original))->assertForbidden();
+    }
+
+    $cf3j_rol->syncPermissions($cf3j_todos);
+    $this->actingAs($cf3j_usuario->fresh())->get(route('comprobantes.copiar', $cf3j_original))->assertOk();
 });

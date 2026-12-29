@@ -25,6 +25,7 @@ class EtiquetasPermisos
 
     // Descripción de acciones que necesitan más contexto que su nombre
     public const ACCIONES = [
+        'comprobantes.copiar' => 'Copiar (también necesita Ver y Crear)',
         'comprobantes_escaneados.ver' => 'Ver el PDF escaneado',
         'comprobantes_escaneados.subir' => 'Subir el PDF escaneado',
         'comprobantes_escaneados.reemplazar' => 'Reemplazar el PDF escaneado',

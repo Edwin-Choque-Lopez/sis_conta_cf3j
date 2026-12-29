@@ -2,7 +2,7 @@
 // Ficha de un comprobante (ComprobanteController@show): solo lectura; tras guardar abre su PDF para firmarlo
 import { onMounted, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Building2, FileCheck, FileText, History, Pencil, Printer, RefreshCw, Upload, User } from 'lucide-vue-next';
+import { ArrowLeft, Ban, Building2, Copy, FileCheck, FileText, History, Pencil, Printer, RefreshCw, Upload, User } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ModalAnular from '@/components/comprobantes/ModalAnular.vue';
 import ModalEscaneado from '@/components/comprobantes/ModalEscaneado.vue';
@@ -45,6 +45,10 @@ onMounted(() => {
             <Link :href="route('comprobantes.index')" class="btn btn-ghost"><ArrowLeft class="size-4" /> Volver</Link>
             <Link v-if="comprobante.modificable && can('comprobantes.editar')" :href="route('comprobantes.edit', comprobante.id)" class="btn btn-primary">
                 <Pencil class="size-4" /> Editar
+            </Link>
+            <!-- Abre el registro lleno con estos datos; también desde un anulado o una gestión cerrada -->
+            <Link v-if="can('comprobantes.copiar') && can('comprobantes.crear')" :href="route('comprobantes.copiar', comprobante.id)" class="btn btn-outline">
+                <Copy class="size-4" /> Copiar
             </Link>
             <a v-if="can('comprobantes.imprimir')" :href="cf3j_urlPdf" target="_blank" class="btn btn-outline"><Printer class="size-4" /> Imprimir</a>
             <!-- Escaneado firmado: uno por comprobante; se ve y se reemplaza, o se sube si aún no existe -->

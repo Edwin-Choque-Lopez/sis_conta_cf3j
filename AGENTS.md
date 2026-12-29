@@ -18,7 +18,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Personal (tabla `personal`) | Listo (con ficha `personal.show`) | `personal.*` | `PersonalController` | `personal.ver/crear/editar/desactivar` |
 | Usuarios | Listo (con ficha `usuarios.show`) | `usuarios.*` | `UsuarioController` | `usuarios.ver/crear/editar/desactivar/asignar_roles/restablecer_password` |
 | Roles | Listo | `roles.*` | `RolController` | Ninguno: solo el SUPER ADMINISTRADOR (middleware `role:`) |
-| Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/editar/anular/imprimir` |
+| Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/copiar/editar/anular/imprimir` |
 | Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/ver_historial/subir/reemplazar` |
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
@@ -133,6 +133,11 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   gestiones»), pero al editar la fecha no sale del mes del comprobante
   (`UpdateComprobanteRequest::rangoFechaEdicion()`), porque el mes forma parte del número. La zona horaria
   (`APP_TIMEZONE`, por defecto `America/La_Paz`) define qué es "hoy".
+- **Copiar** (`ComprobanteController::copiar()`, ruta GET `comprobantes.copiar`, permisos `comprobantes.copiar`, `ver` y `crear`): abre `comprobantes/Create`
+  con la prop `copia` y **no guarda nada** hasta que el usuario guarda (`store` no cambia). Copia el tipo, el destinatario, la glosa, el tipo de documento y
+  las líneas con sus montos; van nuevos la fecha (hoy), el correlativo y el T.C., y quedan vacíos el número de documento y, si está desactivado, el
+  destinatario. La clase `APERTURA` o `CIERRE` pasa a `NORMAL`. Vale para vigentes y anulados de las gestiones visibles, también cerradas. `copia.avisos`
+  nombra lo que ya no está disponible. Botones en la ficha y en el índice.
 - Al registrar, **primero se elige el tipo** (`SelectorTipo`: tres tarjetas; el formulario no aparece hasta elegirlo). El
   formulario muestra el tipo en una franja de color (`components/comprobantes/tiposComprobante.js`) y permite «Cambiar
   tipo» (con confirmación) hasta guardar.
@@ -606,8 +611,8 @@ composer audit && npm audit                       # fallos de seguridad conocido
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 62 permisos, `Gate::before` y el módulo Roles).
-- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (49 permisos: todo menos usuarios,
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 63 permisos, `Gate::before` y el módulo Roles).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (50 permisos: todo menos usuarios,
   personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
 - Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).

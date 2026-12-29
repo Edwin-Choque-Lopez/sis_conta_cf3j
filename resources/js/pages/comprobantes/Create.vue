@@ -1,8 +1,8 @@
 <script setup>
-// Registrar un comprobante (ComprobanteController@create / @store): primero se elige el tipo; al guardar se abre su PDF para firmarlo
+// Registrar un comprobante, vacío o como copia de otro (ComprobanteController@create, @copiar / @store): primero se elige el tipo; al guardar se abre su PDF para firmarlo
 import { computed, ref } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
-import { Save } from 'lucide-vue-next';
+import { Copy, Save } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ComprobanteForm from '@/components/comprobantes/ComprobanteForm.vue';
 import SelectorTipo from '@/components/comprobantes/SelectorTipo.vue';
@@ -30,27 +30,29 @@ const cf3j_props = defineProps({
     siguientesCorrelativos: { type: Object, required: true },
     ultimasFechas: { type: Object, default: () => ({}) },
     gestionAnteriorAbierta: { type: Number, default: null },
+    copia: { type: Object, default: null }, // datos del comprobante que se copia (null: registro vacío)
 });
 
 const { confirmar } = useConfirmacion();
 
 const cf3j_formulario = ref(null);
 
-// Sin tipo elegido: solo se muestran las tarjetas de SelectorTipo
+// Sin tipo elegido: solo se muestran las tarjetas de SelectorTipo; una copia ya trae su tipo, y la fecha, el número y el T.C. son nuevos
+const cf3j_copia = cf3j_props.copia;
 const cf3j_form = useForm({
-    tipo_comprobante: '',
+    tipo_comprobante: cf3j_copia?.tipo_comprobante ?? '',
     fecha: cf3j_props.hoy,
     numero_correlativo: '',
-    clase_asiento: 'NORMAL',
+    clase_asiento: cf3j_copia?.clase_asiento ?? 'NORMAL',
     moneda: 'BOB',
     tipo_cambio: '',
-    tipo_documento: 'CHEQUE',
+    tipo_documento: cf3j_copia?.tipo_documento ?? 'CHEQUE',
     numero_documento: '',
-    glosa_general: '',
-    destinatario_tipo: 'entidad',
-    entidad_id: null,
-    personal_id: null,
-    detalles: [],
+    glosa_general: cf3j_copia?.glosa_general ?? '',
+    destinatario_tipo: cf3j_copia?.destinatario_tipo ?? 'entidad',
+    entidad_id: cf3j_copia?.entidad_id ?? null,
+    personal_id: cf3j_copia?.personal_id ?? null,
+    detalles: (cf3j_copia?.detalles ?? []).map((cf3j_linea, cf3j_indice) => ({ clave: cf3j_indice + 1, ...cf3j_linea })),
 });
 
 // Nro. Doc. que tomaría cada tipo con la fecha del formulario (el definitivo se asigna al guardar)
@@ -92,6 +94,17 @@ const guardar = () => guardarFormulario(cf3j_form, 'post', route('comprobantes.s
 
 <template>
     <AppLayout :titulo="cf3j_titulo" subtitulo="Ingreso, egreso o traspaso de la gestión en curso">
+        <!-- Copia: qué revisar y qué ya no está disponible del original -->
+        <div v-if="copia" role="alert" class="alert alert-soft mb-4" :class="copia.avisos.length ? 'alert-warning' : 'alert-info'">
+            <Copy class="size-5" />
+            <div>
+                <p>Copia del {{ copia.numero }}: revise la fecha, los montos y la glosa antes de guardar. El original no cambia.</p>
+                <ul v-if="copia.avisos.length" class="mt-1 list-disc ps-5 text-sm">
+                    <li v-for="cf3j_aviso in copia.avisos" :key="cf3j_aviso">{{ cf3j_aviso }}</li>
+                </ul>
+            </div>
+        </div>
+
         <SelectorTipo v-if="!cf3j_form.tipo_comprobante" :tipos="tipos" :siguientes-numeros="cf3j_numerosPrevistos" @elegir="cf3j_form.tipo_comprobante = $event" />
 
         <form v-else @submit.prevent="guardar">

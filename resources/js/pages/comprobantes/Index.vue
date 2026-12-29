@@ -3,7 +3,7 @@
 import { COLORES_ACCION } from '@/utils/coloresAcciones';
 import { reactive, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Ban, Building2, Eye, FileCheck, FileText, Lock, Pencil, Plus, Printer, Upload, User } from 'lucide-vue-next';
+import { Ban, Building2, Copy, Eye, FileCheck, FileText, Lock, Pencil, Plus, Printer, Upload, User } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CampoBusqueda from '@/components/ui/CampoBusqueda.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
@@ -155,6 +155,15 @@ const anular = (cf3j_comprobante) => {
                                             title="Editar"
                                         >
                                             <Pencil class="size-4" />
+                                        </Link>
+                                        <Link
+                                            v-if="can('comprobantes.copiar') && can('comprobantes.crear')"
+                                            :href="route('comprobantes.copiar', cf3j_comprobante.id)"
+                                            class="btn btn-ghost btn-sm btn-square"
+                                            :class="COLORES_ACCION.copiar"
+                                            title="Copiar"
+                                        >
+                                            <Copy class="size-4" />
                                         </Link>
                                         <!-- Escaneado firmado: verlo si ya se subió, o subirlo -->
                                         <a
