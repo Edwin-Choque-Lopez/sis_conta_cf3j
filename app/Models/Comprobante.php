@@ -220,6 +220,39 @@ class Comprobante extends Model
             ->exists();
     }
 
+    // Vigentes del tipo y mes que limitan la fecha de un correlativo: el más reciente con número menor y el más antiguo con número mayor
+    public static function limitesOrden(string $cf3j_tipo, int $cf3j_gestion, int $cf3j_mes, int $cf3j_correlativo, ?int $cf3j_ignorar = null): array
+    {
+        $cf3j_vigentes = fn () => static::query()
+            ->where('tipo_comprobante', $cf3j_tipo)
+            ->where('gestion', $cf3j_gestion)
+            ->where('mes', $cf3j_mes)
+            ->where('estado', self::ESTADO_VIGENTE)
+            ->when($cf3j_ignorar, fn ($cf3j_consulta) => $cf3j_consulta->whereKeyNot($cf3j_ignorar));
+
+        return [
+            'anterior' => $cf3j_vigentes()->where('numero_correlativo', '<', $cf3j_correlativo)
+                ->orderByDesc('fecha')->orderByDesc('numero_correlativo')->first(),
+            'siguiente' => $cf3j_vigentes()->where('numero_correlativo', '>', $cf3j_correlativo)
+                ->orderBy('fecha')->orderBy('numero_correlativo')->first(),
+        ];
+    }
+
+    // Error si la fecha rompe el orden cronológico de los números del tipo y mes (la misma fecha sí se admite); null si lo respeta
+    public static function errorOrden(string $cf3j_tipo, Carbon $cf3j_fecha, int $cf3j_correlativo, ?int $cf3j_ignorar = null): ?string
+    {
+        ['anterior' => $cf3j_anterior, 'siguiente' => $cf3j_siguiente] = self::limitesOrden($cf3j_tipo, $cf3j_fecha->year, $cf3j_fecha->month, $cf3j_correlativo, $cf3j_ignorar);
+        $cf3j_dia = $cf3j_fecha->toDateString();
+        $cf3j_nombre = mb_strtolower($cf3j_tipo);
+        $cf3j_numero = self::formatearNumero($cf3j_tipo, $cf3j_fecha->month, $cf3j_correlativo);
+
+        return match (true) {
+            $cf3j_anterior && $cf3j_dia < $cf3j_anterior->fecha->toDateString() => "El {$cf3j_nombre} {$cf3j_anterior->numeroFormateado()} es del {$cf3j_anterior->fecha->format('d/m/Y')}: el {$cf3j_numero} no puede tener una fecha anterior. Cambie la fecha o escriba un número libre que respete el orden.",
+            $cf3j_siguiente && $cf3j_dia > $cf3j_siguiente->fecha->toDateString() => "El {$cf3j_nombre} {$cf3j_siguiente->numeroFormateado()} es del {$cf3j_siguiente->fecha->format('d/m/Y')}: el {$cf3j_numero} no puede tener una fecha posterior. Cambie la fecha o escriba un número libre que respete el orden.",
+            default => null,
+        };
+    }
+
     // Número de documento [código del tipo]-[mes][correlativo]: el ingreso 1 de julio es 1-070001
     public static function formatearNumero(string $cf3j_tipo, int $cf3j_mes, int $cf3j_correlativo): string
     {
@@ -239,6 +272,12 @@ class Comprobante extends Model
 
         return $cf3j_tipo === false || ! array_key_exists($cf3j_mes, self::MESES) ? null
             : ['tipo_comprobante' => $cf3j_tipo, 'mes' => $cf3j_mes, 'numero_correlativo' => (int) $cf3j_partes[3]];
+    }
+
+    // ¿La edición cambia la fecha o el número? Si no, uno que ya estaba desordenado puede corregir sus otros datos
+    public function cambiaOrden(Carbon $cf3j_fecha, int $cf3j_correlativo): bool
+    {
+        return $this->fecha->toDateString() !== $cf3j_fecha->toDateString() || $this->numero_correlativo !== $cf3j_correlativo;
     }
 
     // Número de documento de este comprobante: 1-070001

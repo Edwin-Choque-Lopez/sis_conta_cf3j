@@ -26,8 +26,8 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General, Estado de Resultados, Evolución del Patrimonio, Flujo de Efectivo y Archivo para el SIAT (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados`, `reportes.evolucion_patrimonio`, `reportes.flujo_efectivo`, `reportes.archivo_siat` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/evolucion_patrimonio/flujo_efectivo/archivo_siat/exportar` |
 | Demás reportes, activos fijos, depreciación, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
-Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático) y `personas:repetidas` (lista los CI que
-están a la vez en Personal y en Entidades; solo consulta).
+Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático), `personas:repetidas` (lista los CI que
+están a la vez en Personal y en Entidades; solo consulta) y `comprobantes:desordenados` (fechas que no siguen el orden del número; solo consulta).
 
 ### Documentación fuera del repositorio (carpeta padre `../`)
 
@@ -121,6 +121,11 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   en lugar de cambiarlo. Índice único `comprobantes_numero_mensual_unique` (`tipo_comprobante`, `gestion`, `mes`,
   `numero_vigente`: columna calculada, igual al correlativo si está vigente y nula si está anulado). En Vue, la franja del tipo muestra `[tipo]-[mes]` fijo y el campo del correlativo con el siguiente
   como sugerencia (`siguientesCorrelativos` por tipo y `"AAAA-MM"`, `periodoDeFecha`; `formatearNumero` en `tiposComprobante.js`). Un anulado conserva su número, así que puede haber varios anulados y un solo vigente con el mismo.
+- **Orden cronológico:** en el mismo tipo, gestión y mes, un número mayor nunca lleva una fecha anterior a la de un número menor (la misma fecha
+  sí). Cuentan solo los vigentes. `Comprobante::errorOrden()` rechaza con error en `fecha`; lo usan `StoreComprobanteRequest::validarOrden()` y
+  otra vez `store`/`update` dentro del bloqueo. Al editar se revisa solo si cambia la fecha o el número (`cambiaOrden()`). Para registrar después
+  fechas pasadas, el contador deja números libres (el día 2 registra 3, 4 y 5; el día 3, el 1 y el 2 con fecha 1). Vue muestra el límite en la
+  ayuda de la fecha (`ultimasFechas` en Create, `limitesOrden` en Edit). `php artisan comprobantes:desordenados` lista los antiguos que no cumplen.
 - Fecha: de la gestión en curso, desde el 1 de enero hasta **hoy + 2 días** (`Comprobante::DIAS_MARGEN`, `fechaMinima()` /
   `fechaMaxima()`, sin pasar al año siguiente), para registrar comprobantes de meses anteriores. Mientras la **gestión
   anterior esté abierta**, también se registran comprobantes de **su diciembre** (asientos de cierre): `fechaMinima()` pasa

@@ -49,6 +49,9 @@ export const mesDeFecha = (fecha) => (/^\d{4}-\d{2}-\d{2}$/.test(fecha ?? '') ? 
 // Año y mes "AAAA-MM" de una fecha "AAAA-MM-DD" (clave de los siguientes correlativos); null si está vacía
 export const periodoDeFecha = (fecha) => (/^\d{4}-\d{2}-\d{2}$/.test(fecha ?? '') ? fecha.slice(0, 7) : null);
 
+// Fecha "AAAA-MM-DD" como "DD/MM/AAAA"
+export const mostrarFecha = (fecha) => fecha.split('-').reverse().join('/');
+
 // Nombre del número de respaldo según su tipo (igual que Comprobante::etiquetaDocumento)
 export const etiquetaDocumento = (tiposDocumento, tipoDocumento) => `N° de ${(tiposDocumento[tipoDocumento] ?? 'documento').toLowerCase()}`;
 

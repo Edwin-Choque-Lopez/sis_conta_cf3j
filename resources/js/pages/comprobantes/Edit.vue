@@ -14,6 +14,7 @@ const cf3j_props = defineProps({
     cotizacion: { type: Object, default: null }, // diferida: dólar de la fecha del formulario
     fechaMinima: { type: String, required: true },
     fechaMaxima: { type: String, required: true },
+    limitesOrden: { type: Object, required: true },
     cuentas: { type: Array, required: true },
     minGlosa: { type: Number, required: true },
     maxGlosa: { type: Number, required: true },
@@ -76,6 +77,7 @@ const guardar = () =>
                 :max-documento="maxDocumento"
                 :codigos-tipo="codigosTipo"
                 :tipos-documento="tiposDocumento"
+                :limites-orden="limitesOrden"
                 :mes-fijo="comprobante.mes"
                 :destinatario-fijo="comprobante.destinatario"
             />

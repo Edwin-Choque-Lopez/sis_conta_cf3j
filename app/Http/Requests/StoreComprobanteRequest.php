@@ -182,11 +182,39 @@ class StoreComprobanteRequest extends FormRequest
         }
     }
 
-    // Número libre, y partida doble: un solo monto por línea, al menos una línea al debe y otra al haber, y totales iguales
+    // La fecha respeta el orden de los números del tipo y mes (el controlador lo repite con la gestión bloqueada)
+    private function validarOrden(Validator $cf3j_validador): void
+    {
+        $cf3j_periodo = $this->periodo();
+        $cf3j_tipo = $this->tipoComprobante();
+
+        if ($cf3j_periodo === null || $cf3j_tipo === null
+            || $cf3j_validador->errors()->hasAny(['numero_correlativo', 'fecha', 'tipo_comprobante'])) {
+            return;
+        }
+
+        $cf3j_fecha = Carbon::parse($this->input('fecha'));
+        $cf3j_actual = $this->comprobanteActual();
+        // Sin número escrito: el que ya tiene al editar o el siguiente del mes al registrar
+        $cf3j_correlativo = (int) ($this->input('numero_correlativo') ?? $cf3j_actual?->numero_correlativo
+            ?? Comprobante::siguienteNumero($cf3j_tipo, $cf3j_periodo['gestion'], $cf3j_periodo['mes']));
+
+        // Sin números libres lo avisa el controlador; al editar, solo importa si cambió la fecha o el número
+        if ($cf3j_correlativo > Comprobante::MAX_CORRELATIVO || ($cf3j_actual && ! $cf3j_actual->cambiaOrden($cf3j_fecha, $cf3j_correlativo))) {
+            return;
+        }
+
+        if ($cf3j_error = Comprobante::errorOrden($cf3j_tipo, $cf3j_fecha, $cf3j_correlativo, $cf3j_actual?->id)) {
+            $cf3j_validador->errors()->add('fecha', $cf3j_error);
+        }
+    }
+
+    // Número libre, fecha en orden y partida doble: un solo monto por línea, al menos una línea al debe y otra al haber, y totales iguales
     public function after(): array
     {
         return [
             fn (Validator $cf3j_validador) => $this->validarCorrelativo($cf3j_validador),
+            fn (Validator $cf3j_validador) => $this->validarOrden($cf3j_validador),
             function (Validator $cf3j_validador) {
                 // Si algún monto tiene mal formato, primero debe corregirse
                 if (collect($cf3j_validador->errors()->keys())->contains(fn (string $cf3j_clave) => str_starts_with($cf3j_clave, 'detalles'))) {

@@ -146,6 +146,8 @@ class ComprobanteController extends Controller implements HasMiddleware
                 ->mapWithKeys(fn (Carbon $cf3j_mes) => [
                     $cf3j_mes->format('Y-m') => Comprobante::siguienteNumero($cf3j_tipo, $cf3j_mes->year, $cf3j_mes->month),
                 ])),
+            // Fecha del vigente más reciente de cada tipo por "AAAA-MM": desde ella se registra con el siguiente correlativo
+            'ultimasFechas' => $this->ultimasFechas(),
             // De la gestión anterior abierta solo se registra diciembre (asientos de cierre)
             'gestionAnteriorAbierta' => Comprobante::registraEnGestionAnterior() ? Gestion::anioAnterior() : null,
         ]);
@@ -177,6 +179,11 @@ class ComprobanteController extends Controller implements HasMiddleware
 
             if ($cf3j_correlativo > Comprobante::MAX_CORRELATIVO) {
                 throw ValidationException::withMessages(['numero_correlativo' => Comprobante::ERROR_SIN_NUMEROS]);
+            }
+
+            // Otra persona pudo registrar uno del mismo tipo y mes mientras se llenaba el formulario
+            if ($cf3j_errorOrden = Comprobante::errorOrden($cf3j_datos['tipo_comprobante'], $cf3j_fecha, $cf3j_correlativo)) {
+                throw ValidationException::withMessages(['fecha' => $cf3j_errorOrden]);
             }
 
             $cf3j_comprobante = Comprobante::create([
@@ -286,6 +293,9 @@ class ComprobanteController extends Controller implements HasMiddleware
             'cotizacion' => $this->cotizacionDiferida($cf3j_peticion, $comprobante->fecha->toDateString()),
             'fechaMinima' => $cf3j_fechaMinima,
             'fechaMaxima' => $cf3j_fechaMaxima,
+            // Fechas entre las que su número actual respeta el orden (null: sin límite de ese lado)
+            'limitesOrden' => array_map(fn (?Comprobante $cf3j_limite) => $cf3j_limite?->fecha->toDateString(),
+                Comprobante::limitesOrden($comprobante->tipo_comprobante, $comprobante->gestion, $comprobante->mes, $comprobante->numero_correlativo, $comprobante->id)),
             'comprobante' => [
                 'id' => $comprobante->id,
                 'tipo_comprobante' => $comprobante->tipo_comprobante,
@@ -338,12 +348,21 @@ class ComprobanteController extends Controller implements HasMiddleware
                         return $cf3j_actual->motivoNoModificable();
                     }
 
+                    // La fecha y el número siguen el orden del tipo y mes (también si otra persona registró uno mientras se editaba)
+                    $cf3j_fecha = Carbon::parse($cf3j_datos['fecha']);
+                    $cf3j_correlativo = $cf3j_escrito !== null ? (int) $cf3j_escrito : $cf3j_actual->numero_correlativo;
+
+                    if ($cf3j_actual->cambiaOrden($cf3j_fecha, $cf3j_correlativo)
+                        && ($cf3j_errorOrden = Comprobante::errorOrden($cf3j_actual->tipo_comprobante, $cf3j_fecha, $cf3j_correlativo, $cf3j_actual->id))) {
+                        throw ValidationException::withMessages(['fecha' => $cf3j_errorOrden]);
+                    }
+
                     $cf3j_antes = $cf3j_actual->datosImpresos();
 
                     // El correlativo puede corregirse (vacío: se conserva); el mes queda fijo porque la fecha no sale de él
                     $cf3j_actual->update([
                         'fecha' => $cf3j_datos['fecha'],
-                        'numero_correlativo' => $cf3j_escrito !== null ? (int) $cf3j_escrito : $cf3j_actual->numero_correlativo,
+                        'numero_correlativo' => $cf3j_correlativo,
                         'clase_asiento' => $cf3j_datos['clase_asiento'] ?? $cf3j_actual->clase_asiento,
                         'moneda' => $cf3j_datos['moneda'],
                         'tipo_cambio' => $cf3j_datos['tipo_cambio'] ?? null,
@@ -500,6 +519,22 @@ class ComprobanteController extends Controller implements HasMiddleware
         }
 
         return $cf3j_meses;
+    }
+
+    // Fecha del comprobante vigente más reciente por tipo y mes: { INGRESO: { '2026-07': '2026-07-10' } }
+    private function ultimasFechas(): array
+    {
+        return Comprobante::query()
+            ->where('estado', Comprobante::ESTADO_VIGENTE)
+            ->whereIn('gestion', Gestion::aniosVisibles())
+            ->groupBy('tipo_comprobante', 'gestion', 'mes')
+            ->selectRaw('tipo_comprobante, gestion, mes, max(fecha) as fecha')
+            ->get()
+            ->groupBy('tipo_comprobante')
+            ->map(fn ($cf3j_filas) => $cf3j_filas->mapWithKeys(fn (Comprobante $cf3j_fila) => [
+                $cf3j_fila->fecha->format('Y-m') => $cf3j_fila->fecha->toDateString(),
+            ]))
+            ->toArray();
     }
 
     // Catálogos y cuentas de movimiento que usan Create y Edit

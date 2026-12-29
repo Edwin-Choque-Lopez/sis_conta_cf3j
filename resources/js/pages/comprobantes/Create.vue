@@ -28,6 +28,7 @@ const cf3j_props = defineProps({
     entidades: { type: Array, required: true },
     personal: { type: Array, required: true },
     siguientesCorrelativos: { type: Object, required: true },
+    ultimasFechas: { type: Object, default: () => ({}) },
     gestionAnteriorAbierta: { type: Number, default: null },
 });
 
@@ -112,6 +113,7 @@ const guardar = () => guardarFormulario(cf3j_form, 'post', route('comprobantes.s
                 :entidades="entidades"
                 :personal="personal"
                 :siguientes-correlativos="siguientesCorrelativos"
+                :ultimas-fechas="ultimasFechas"
                 :gestion-anterior-abierta="gestionAnteriorAbierta"
                 @cambiar-tipo="cambiarTipo"
             />

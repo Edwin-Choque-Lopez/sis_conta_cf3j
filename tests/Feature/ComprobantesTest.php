@@ -757,3 +757,82 @@ test('solo se repite el correlativo de un comprobante anulado, al registrar y al
     // La base de datos tampoco admite dos vigentes con el mismo número
     expect(fn () => $cf3j_segundo->replicate(['numero_vigente'])->save())->toThrow(UniqueConstraintViolationException::class);
 });
+
+test('un número mayor no lleva una fecha anterior a la de un número menor, en los tres tipos', function (string $cf3j_tipo) {
+    $this->travelTo(Carbon::parse('2026-01-03 10:00:00'));
+    $cf3j_primero = registrarComprobante($this, ['tipo_comprobante' => $cf3j_tipo, 'fecha' => '2026-01-02']);
+
+    // Con el número sugerido y con el mismo número escrito
+    foreach (['', '2'] as $cf3j_numero) {
+        $this->post(route('comprobantes.store'), datosComprobante($this, ['tipo_comprobante' => $cf3j_tipo, 'fecha' => '2026-01-01', 'numero_correlativo' => $cf3j_numero]))
+            ->assertSessionHasErrors(['fecha' => Comprobante::errorOrden($cf3j_tipo, Carbon::parse('2026-01-01'), 2)]);
+    }
+
+    expect(Comprobante::count())->toBe(1)
+        ->and(Comprobante::errorOrden($cf3j_tipo, Carbon::parse('2026-01-01'), 2))->toContain($cf3j_primero->numeroFormateado().' es del 02/01/2026');
+
+    // La misma fecha y una posterior sí; los otros tipos tienen su propio orden
+    registrarComprobante($this, ['tipo_comprobante' => $cf3j_tipo, 'fecha' => '2026-01-02']);
+    registrarComprobante($this, ['tipo_comprobante' => $cf3j_tipo, 'fecha' => '2026-01-03']);
+    registrarComprobante($this, ['tipo_comprobante' => $cf3j_tipo === 'INGRESO' ? 'EGRESO' : 'INGRESO', 'fecha' => '2026-01-01']);
+})->with(['INGRESO', 'EGRESO', 'TRASPASO']);
+
+test('se dejan números libres para registrar después comprobantes de fechas pasadas', function () {
+    $this->travelTo(Carbon::parse('2026-01-02 10:00:00'));
+    foreach (['3', '4', '5'] as $cf3j_numero) {
+        registrarComprobante($this, ['fecha' => '2026-01-02', 'numero_correlativo' => $cf3j_numero]);
+    }
+
+    // Al día siguiente, el 1 y el 2 con fecha 1; con fecha 3 quedarían después del 3
+    $this->travelTo(Carbon::parse('2026-01-03 10:00:00'));
+    $this->post(route('comprobantes.store'), datosComprobante($this, ['fecha' => '2026-01-03', 'numero_correlativo' => '1']))
+        ->assertSessionHasErrors('fecha');
+
+    expect(registrarComprobante($this, ['fecha' => '2026-01-01', 'numero_correlativo' => '1'])->numeroFormateado())->toBe('1-010001')
+        ->and(registrarComprobante($this, ['fecha' => '2026-01-01', 'numero_correlativo' => '2'])->numeroFormateado())->toBe('1-010002')
+        ->and(registrarComprobante($this, ['fecha' => '2026-01-03'])->numeroFormateado())->toBe('1-010006');
+});
+
+test('al editar, la fecha y el número siguen el orden del mes', function () {
+    registrarComprobante($this, ['fecha' => '2026-07-02']);
+    $cf3j_segundo = registrarComprobante($this, ['fecha' => '2026-07-04']);
+    registrarComprobante($this, ['fecha' => '2026-07-06']);
+    $cf3j_editar = fn (array $cf3j_cambios) => $this->put(route('comprobantes.update', $cf3j_segundo), datosComprobante($this, $cf3j_cambios));
+
+    $this->get(route('comprobantes.edit', $cf3j_segundo))->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
+        ->where('limitesOrden.anterior', '2026-07-02')->where('limitesOrden.siguiente', '2026-07-06'));
+
+    $cf3j_editar(['fecha' => '2026-07-01'])->assertSessionHasErrors('fecha');
+    $cf3j_editar(['fecha' => '2026-07-07'])->assertSessionHasErrors('fecha');
+    $cf3j_editar(['fecha' => '2026-07-04', 'numero_correlativo' => '4'])->assertSessionHasErrors('fecha');
+    expect($cf3j_segundo->refresh()->fecha->toDateString())->toBe('2026-07-04')->and($cf3j_segundo->numero_correlativo)->toBe(2);
+
+    $cf3j_editar(['fecha' => '2026-07-06'])->assertSessionHasNoErrors();
+    $cf3j_editar(['fecha' => '2026-07-07', 'numero_correlativo' => '4'])->assertSessionHasNoErrors();
+    expect($cf3j_segundo->refresh()->numeroFormateado())->toBe('1-070004');
+});
+
+test('los anulados no limitan la fecha de los demás', function () {
+    $cf3j_anulado = registrarComprobante($this, ['fecha' => '2026-07-08']);
+    $this->patch(route('comprobantes.anular', $cf3j_anulado), ['motivo' => 'Se registró con una fecha equivocada'])->assertSessionHasNoErrors();
+
+    expect(registrarComprobante($this, ['fecha' => '2026-07-05'])->numero_correlativo)->toBe(2);
+    $this->get(route('comprobantes.create'))
+        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('ultimasFechas.INGRESO.2026-07', '2026-07-05'));
+});
+
+test('uno que ya estaba desordenado se lista, corrige sus otros datos y se puede ordenar', function () {
+    $this->artisan('comprobantes:desordenados')->expectsOutputToContain('en orden cronológico')->assertSuccessful();
+
+    registrarComprobante($this, ['fecha' => '2026-07-02']);
+    $cf3j_segundo = registrarComprobante($this, ['fecha' => '2026-07-02']);
+    Comprobante::whereKey($cf3j_segundo->id)->update(['fecha' => '2026-07-01']);
+
+    $this->artisan('comprobantes:desordenados')->expectsOutputToContain('1-070002')->assertSuccessful();
+
+    $this->put(route('comprobantes.update', $cf3j_segundo), datosComprobante($this, ['fecha' => '2026-07-01', 'glosa_general' => 'Glosa corregida del cobro']))
+        ->assertSessionHasNoErrors();
+    $this->put(route('comprobantes.update', $cf3j_segundo), datosComprobante($this, ['fecha' => '2026-07-03']))->assertSessionHasNoErrors();
+
+    $this->artisan('comprobantes:desordenados')->expectsOutputToContain('en orden cronológico')->assertSuccessful();
+});

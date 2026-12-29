@@ -6,7 +6,7 @@ import { Building2, Lock, Pencil, RefreshCw, Trash2, User } from 'lucide-vue-nex
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 import CampoAutocompletar from '@/components/ui/CampoAutocompletar.vue';
 import LineaCaptura from '@/components/comprobantes/LineaCaptura.vue';
-import { AYUDAS_CLASE, DIGITOS_NUMERO, ESTILOS_TIPO, documentoEntidad, etiquetaDocumento, mesDeFecha, periodoDeFecha } from '@/components/comprobantes/tiposComprobante';
+import { AYUDAS_CLASE, DIGITOS_NUMERO, ESTILOS_TIPO, documentoEntidad, etiquetaDocumento, mesDeFecha, mostrarFecha, periodoDeFecha } from '@/components/comprobantes/tiposComprobante';
 import { aCentavos, filtrarCotizacion, mostrarMonto } from '@/utils/montos';
 
 const cf3j_props = defineProps({
@@ -28,6 +28,10 @@ const cf3j_props = defineProps({
     personal: { type: Array, default: () => [] },
     // Solo al registrar: siguiente correlativo de cada tipo por mes "AAAA-MM" ({ INGRESO: { '2026-07': 3 } })
     siguientesCorrelativos: { type: Object, default: () => ({}) },
+    // Solo al registrar: fecha del vigente más reciente de cada tipo por mes ({ INGRESO: { '2026-07': '2026-07-10' } })
+    ultimasFechas: { type: Object, default: () => ({}) },
+    // Solo en edición: fechas de los comprobantes vecinos ({ anterior, siguiente }, null sin límite)
+    limitesOrden: { type: Object, default: null },
     // Solo al registrar: año de la gestión anterior si sigue abierta (se registra su diciembre); null si ya se cerró
     gestionAnteriorAbierta: { type: Number, default: null },
     // Solo en edición: el tipo, el mes del número y el destinatario no se cambian
@@ -119,13 +123,26 @@ if (!cf3j_props.form.tipo_documento) {
 }
 limpiarDocumento();
 
+// Orden cronológico: fechas que admite el número sugerido o, en edición, el que ya tenía; con otro número lo revisa el servidor
+const cf3j_correlativoInicial = cf3j_props.form.numero_correlativo;
+const cf3j_ayudaOrden = computed(() => {
+    const cf3j_escrito = Number(cf3j_props.form.numero_correlativo || 0);
+    if (cf3j_escrito && cf3j_escrito !== Number(cf3j_esEdicion.value ? cf3j_correlativoInicial : cf3j_sugerido.value)) {
+        return '. Debe respetar el orden de los números del mes';
+    }
+    const cf3j_desde = cf3j_esEdicion.value ? cf3j_props.limitesOrden?.anterior : cf3j_props.ultimasFechas[cf3j_props.form.tipo_comprobante]?.[periodoDeFecha(cf3j_props.form.fecha)];
+    const cf3j_hasta = cf3j_esEdicion.value ? cf3j_props.limitesOrden?.siguiente : null;
+    const cf3j_partes = [cf3j_desde && `desde el ${mostrarFecha(cf3j_desde)}`, cf3j_hasta && `hasta el ${mostrarFecha(cf3j_hasta)}`].filter(Boolean);
+    return cf3j_partes.length ? `. Con este número, ${cf3j_partes.join(' ')}` : '';
+});
+
 // Qué fechas se aceptan: en edición, el mes del comprobante; al registrar, la gestión en curso y diciembre de la anterior si sigue abierta
 const cf3j_ayudaFecha = computed(() => {
     if (cf3j_esEdicion.value) {
-        return 'Solo días del mes del comprobante';
+        return `Solo días del mes del comprobante${cf3j_ayudaOrden.value}`;
     }
     const cf3j_anterior = cf3j_props.gestionAnteriorAbierta ? `, o diciembre de ${cf3j_props.gestionAnteriorAbierta} (gestión anterior abierta)` : '';
-    return `De la gestión en curso hasta 2 días después de hoy${cf3j_anterior}`;
+    return `De la gestión en curso hasta 2 días después de hoy${cf3j_anterior}${cf3j_ayudaOrden.value}`;
 });
 
 // Totales en centavos (BigInt): el botón Guardar depende de que cuadren
