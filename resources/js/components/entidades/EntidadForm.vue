@@ -3,6 +3,7 @@
 import { computed } from 'vue';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 import { DOCUMENTO_POR_TIPO, ICONOS_TIPO } from '@/components/entidades/tiposEntidad';
+import { AYUDA_CI, MAX_CI, limpiarCi } from '@/utils/documentos';
 
 const cf3j_props = defineProps({
     form: { type: Object, required: true },
@@ -17,10 +18,10 @@ const cf3j_esNit = computed(() => cf3j_props.form.tipo_documento === 'NIT');
 // Máximo del nombre: persona 35, empresa u otro 150
 const cf3j_maxNombre = computed(() => (cf3j_esPersona.value ? 35 : 150));
 
-// NIT: solo dígitos; CI: dígitos, guion y complemento
+// NIT: solo dígitos; CI: E- de extranjero, dígitos, guion y complemento
 const limpiarNitCi = () => {
-    const cf3j_valor = cf3j_props.form.nit_ci.toUpperCase();
-    cf3j_props.form.nit_ci = cf3j_esNit.value ? cf3j_valor.replace(/\D/g, '').slice(0, 15) : cf3j_valor.replace(/[^0-9A-Z-]/g, '');
+    const cf3j_valor = cf3j_props.form.nit_ci;
+    cf3j_props.form.nit_ci = cf3j_esNit.value ? cf3j_valor.replace(/\D/g, '').slice(0, 15) : limpiarCi(cf3j_valor);
 };
 
 // Persona: solo letras y espacios; empresa u otro: también números y . , - ( ) " / &
@@ -79,13 +80,13 @@ const elegirDocumento = (cf3j_documento) => {
         <CampoFormulario
             :etiqueta="form.tipo_documento ? tiposDocumento[form.tipo_documento] : 'CI o NIT'"
             :error="form.errors.nit_ci"
-            :ayuda="!form.tipo_documento ? 'Elija primero el tipo de entidad' : (cf3j_esNit ? 'Solo números, de 8 a 15 dígitos' : 'De 5 a 10 dígitos; complemento opcional (ej.: 1234567-1B)')"
+            :ayuda="!form.tipo_documento ? 'Elija primero el tipo de entidad' : (cf3j_esNit ? 'Solo números, de 8 a 15 dígitos' : AYUDA_CI)"
         >
             <input
                 v-model="form.nit_ci"
                 class="input w-full font-mono"
                 :class="{ 'input-error': form.errors.nit_ci }"
-                :maxlength="cf3j_esNit ? 15 : 13"
+                :maxlength="cf3j_esNit ? 15 : MAX_CI"
                 :inputmode="cf3j_esNit ? 'numeric' : 'text'"
                 :disabled="!form.tipo_documento"
                 required

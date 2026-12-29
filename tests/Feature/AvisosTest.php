@@ -182,3 +182,12 @@ test('una entidad de tipo Otro con CI tampoco repite a una persona activa en Per
     expect($cf3j_entidad->fresh()->estado)->toBeFalse();
     $this->artisan('personas:repetidas')->expectsOutputToContain('6012457')->assertSuccessful();
 });
+
+test('el mismo CI de extranjero no está activo a la vez en Personal y en Entidades', function () {
+    $this->cajero->update(['ci' => 'E-6012457']);
+    $cf3j_persona = ['tipo_entidad' => 'PERSONA', 'razon_social' => 'Luis Fernando Gutiérrez'];
+
+    $this->post(route('entidades.store'), [...$cf3j_persona, 'nit_ci' => 'e6012457'])->assertSessionHasErrors('nit_ci');
+    // Sin E- es otro documento
+    $this->post(route('entidades.store'), [...$cf3j_persona, 'nit_ci' => '6012457'])->assertSessionHasNoErrors();
+});

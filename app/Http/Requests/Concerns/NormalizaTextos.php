@@ -8,8 +8,11 @@ trait NormalizaTextos
     // Solo letras (con tildes y ñ) y espacios
     public const SOLO_LETRAS = '/^[\pL\s]+$/u';
 
-    // Cédula de identidad: 5 a 10 dígitos y complemento opcional (1234567 o 1234567-1B)
-    public const CI = '/^\d{5,10}(-\d[A-Z])?$/';
+    // Cédula de identidad: E- si es de extranjero, 5 a 10 dígitos y complemento opcional (1234567, 1234567-1B o E-1234567)
+    public const CI = '/^(E-)?\d{5,10}(-\d[A-Z])?$/';
+
+    // Mensaje cuando el CI no cumple el formato
+    public const ERROR_CI = 'El CI debe tener de 5 a 10 dígitos, con E- al inicio si es de extranjero (ej.: E-1234567) y, si corresponde, un complemento (ej.: 1234567-1B).';
 
     // Nombres de cuentas y razones sociales: letras, números, espacios y . , - ( ) " / &
     public const NOMBRE_GENERAL = '/^[\pL\pN\s.,\-()"\/&]+$/u';
@@ -24,6 +27,12 @@ trait NormalizaTextos
     protected function textoLimpio(mixed $cf3j_valorTexto): mixed
     {
         return is_string($cf3j_valorTexto) ? preg_replace('/\s+/u', ' ', trim($cf3j_valorTexto)) : $cf3j_valorTexto;
+    }
+
+    // CI en mayúsculas, sin espacios y con el guion después de la E de extranjero (e1234567 → E-1234567)
+    protected function ciLimpio(string $cf3j_ci): string
+    {
+        return preg_replace('/^E(?=\d)/', 'E-', mb_strtoupper(preg_replace('/\s+/u', '', $cf3j_ci)));
     }
 
     // Aplica textoLimpio a varios campos de la petición

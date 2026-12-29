@@ -2,6 +2,7 @@
 
 // Módulo de entidades: persona (CI), empresa (NIT) u otro (CI o NIT), NIT/CI único, ficha y desactivación (sin borrado)
 
+use App\Http\Requests\StoreEntidadRequest;
 use App\Models\Entidad;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
@@ -48,7 +49,7 @@ test('una persona se registra siempre con CI (con complemento opcional), aunque 
 test('el CI de una persona tiene de 5 a 10 dígitos y su nombre solo letras', function () {
     $this->actingAs($this->contador)
         ->post(route('entidades.store'), datosEntidad(['tipo_entidad' => 'PERSONA', 'nit_ci' => '123456789012', 'razon_social' => 'Juan Pérez']))
-        ->assertSessionHasErrors(['nit_ci' => 'El CI debe tener de 5 a 10 dígitos y, si corresponde, un complemento (ej.: 1234567-1B).']);
+        ->assertSessionHasErrors(['nit_ci' => StoreEntidadRequest::ERROR_CI]);
 
     foreach (['Juan Pérez 2', 'Juan & Pérez', 'Juan Pérez S.R.L.'] as $cf3j_nombre) {
         $this->actingAs($this->contador)
@@ -170,4 +171,24 @@ test('la ficha muestra la entidad y no existe la ruta para borrarla', function (
 
 test('sin el permiso entidades.ver no se accede', function () {
     $this->actingAs(Usuario::factory()->create())->get(route('entidades.index'))->assertForbidden();
+});
+
+test('una persona extranjera se registra con E- en el CI, pero un NIT no lo admite', function () {
+    $this->actingAs($this->contador);
+    $cf3j_persona = ['tipo_entidad' => 'PERSONA', 'razon_social' => 'John Smith'];
+
+    $this->post(route('entidades.store'), datosEntidad([...$cf3j_persona, 'nit_ci' => 'e 7345678']))->assertSessionHasNoErrors();
+    $cf3j_extranjera = Entidad::where('nit_ci', 'E-7345678')->sole();
+
+    // El mismo documento escrito de otra forma está repetido; sin E- es de otra persona
+    $this->post(route('entidades.store'), datosEntidad([...$cf3j_persona, 'nit_ci' => 'E7345678']))->assertSessionHasErrors('nit_ci');
+    $this->post(route('entidades.store'), datosEntidad([...$cf3j_persona, 'nit_ci' => '7345678']))->assertSessionHasNoErrors();
+    $this->post(route('entidades.store'), datosEntidad(['tipo_entidad' => 'OTRO', 'tipo_documento' => 'CI', 'nit_ci' => 'E-1234567-1b']))->assertSessionHasNoErrors();
+    expect(Entidad::where('nit_ci', 'E-1234567-1B')->exists())->toBeTrue();
+
+    $this->put(route('entidades.update', $cf3j_extranjera), datosEntidad([...$cf3j_persona, 'nit_ci' => 'E-7345679']))->assertSessionHasNoErrors();
+    expect($cf3j_extranjera->refresh()->nit_ci)->toBe('E-7345679');
+
+    $this->post(route('entidades.store'), datosEntidad(['nit_ci' => 'E-1023456029']))
+        ->assertSessionHasErrors(['nit_ci' => 'El NIT solo admite números, de 8 a 15 dígitos.']);
 });

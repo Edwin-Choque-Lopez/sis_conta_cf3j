@@ -2,6 +2,7 @@
 
 // Módulo de personal: registro, validaciones de texto y CI, y desactivación
 
+use App\Http\Requests\StorePersonalRequest;
 use App\Models\Personal;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
@@ -170,4 +171,21 @@ test('la ficha del personal se ve con personal.ver, aunque no pueda modificarlo'
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('administrable', false));
 
     $this->actingAs($cf3j_contador)->get(route('personal.show', $this->admin->personal))->assertForbidden();
+});
+
+test('el CI de un extranjero lleva E- al inicio y solo se cuentan los dígitos del número', function () {
+    $this->actingAs($this->admin);
+
+    foreach (['e-12345' => 'E-12345', 'E 12345678' => 'E-12345678', 'E1234567890' => 'E-1234567890', 'E-1234567890-1a' => 'E-1234567890-1A'] as $cf3j_escrito => $cf3j_guardado) {
+        $this->post(route('personal.store'), datosPersonal(['ci' => $cf3j_escrito]))->assertSessionHasNoErrors();
+        expect(Personal::where('ci', $cf3j_guardado)->exists())->toBeTrue();
+    }
+
+    foreach (['E-1234', 'E-12345678901', 'X-1234567', '1234567-E', 'E--1234567', 'EE-1234567', 'E-'] as $cf3j_ci) {
+        $this->post(route('personal.store'), datosPersonal(['ci' => $cf3j_ci]))->assertSessionHasErrors(['ci' => StorePersonalRequest::ERROR_CI]);
+    }
+
+    $cf3j_personal = Personal::where('ci', 'E-12345678')->sole();
+    $this->put(route('personal.update', $cf3j_personal), datosPersonal(['ci' => 'E12345679']))->assertSessionHasNoErrors();
+    expect($cf3j_personal->refresh()->ci)->toBe('E-12345679');
 });

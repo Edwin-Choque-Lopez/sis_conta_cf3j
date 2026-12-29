@@ -13,7 +13,7 @@ return new class extends Migration
         // Personal de la empresa (todos los campos obligatorios)
         Schema::create('personal', function (Blueprint $cf3j_tabla) {
             $cf3j_tabla->id();
-            $cf3j_tabla->string('ci', 30)->unique()->comment('Cédula de identidad: 5 a 10 dígitos y complemento opcional (1234567-1B)');
+            $cf3j_tabla->string('ci', 15)->unique()->comment('Cédula de identidad: 5 a 10 dígitos, E- al inicio si es de extranjero y complemento opcional (1234567-1B, E-1234567)');
             $cf3j_tabla->string('nombres', 35)->comment('Solo letras y espacios');
             $cf3j_tabla->string('apellidos', 35)->comment('Solo letras y espacios');
             $cf3j_tabla->string('cargo', 100)->comment('Solo letras y espacios');

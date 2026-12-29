@@ -19,13 +19,13 @@ class StorePersonalRequest extends FormRequest
         return true;
     }
 
-    // Limpia espacios y pone el CI en mayúsculas antes de validar
+    // Limpia espacios y ordena el CI antes de validar
     protected function prepareForValidation(): void
     {
         $this->limpiarCampos(['ci', 'nombres', 'apellidos', 'cargo']);
 
         if (is_string($this->input('ci'))) {
-            $this->merge(['ci' => mb_strtoupper(str_replace(' ', '', $this->input('ci')))]);
+            $this->merge(['ci' => $this->ciLimpio($this->input('ci'))]);
         }
     }
 
@@ -61,7 +61,7 @@ class StorePersonalRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'ci.regex' => 'El CI debe tener de 5 a 10 dígitos y, si corresponde, un complemento (ej.: 1234567-1B).',
+            'ci.regex' => self::ERROR_CI,
             'ci.unique' => 'Ya existe una persona del personal registrada con este CI.',
             'nombres.regex' => 'Los nombres solo pueden contener letras y espacios.',
             'apellidos.regex' => 'Los apellidos solo pueden contener letras y espacios.',

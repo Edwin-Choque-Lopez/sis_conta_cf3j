@@ -217,7 +217,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Fichas de solo lectura con el permiso `*.ver`: `personal/Show` (datos y su usuario) y `usuarios/Show` (cuenta, personal
   y permisos efectivos agrupados por módulo; el súper administrador muestra «Acceso total»).
 - Textos de personas: solo letras y espacios (`NormalizaTextos::SOLO_LETRAS`), nombres y apellidos máx. 35, cargo máx. 40.
-  CI: `NormalizaTextos::CI` (5–10 dígitos y complemento opcional `-1B`). Nombres de cuentas y razones
+  CI: `NormalizaTextos::CI` (`E-` al inicio si es de extranjero, 5–10 dígitos sin contar `E-` ni el complemento, y complemento opcional `-1B`;
+  `ciLimpio()` guarda `E1234567` como `E-1234567`, y `1234567` y `E-1234567` son documentos distintos). Nombres de cuentas y razones
   sociales: `NormalizaTextos::NOMBRE_GENERAL`.
 - Contraseñas: mínimo 8, letras y números, escritas dos veces (`confirmed`); en Vue con `CampoPassword`.
   El administrador las restablece (`usuarios.password`), lo que cierra las demás sesiones de ese usuario
@@ -299,8 +300,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   `Entidad::TIPOS_ENTIDAD` / `TIPOS_DOCUMENTO` y se envían a Vue como props; los íconos, en
   `components/entidades/tiposEntidad.js`.
 - Documento: persona siempre **CI** y empresa siempre **NIT** (`Entidad::DOCUMENTO_POR_TIPO`, lo fuerza
-  `StoreEntidadRequest::prepareForValidation`); **Otro** elige CI o NIT. CI = `NormalizaTextos::CI` (5–10 dígitos y
-  complemento opcional `-1B`); NIT = `StoreEntidadRequest::NIT` (8–15 dígitos, solo números).
+  `StoreEntidadRequest::prepareForValidation`); **Otro** elige CI o NIT. CI = `NormalizaTextos::CI` (el mismo del
+  personal, con `E-` para extranjeros); NIT = `StoreEntidadRequest::NIT` (8–15 dígitos, solo números).
 - Nombre en mayúsculas: persona máx. 35, solo letras y espacios (`SOLO_LETRAS`, «Nombre completo»); empresa u otro, máx. 150 y
   `NOMBRE_GENERAL` («Razón social»).
 - No se eliminan (no hay `destroy`): se desactivan y las inactivas siguen en la lista.
@@ -417,7 +418,7 @@ resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
 resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, FiltroCorte, TablaEstado)
 resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman)
-resources/js/utils/            montos.js (centavos con BigInt, sin float) y coloresAcciones.js (color de los botones de acción de los índices)
+resources/js/utils/            montos.js (centavos con BigInt, sin float), documentos.js (filtro y ayuda del CI) y coloresAcciones.js (color de los botones de acción de los índices)
 public/images/logo.png         Logo de la empresa (reemplazar el archivo para cambiarlo)
 tests/Feature/                 Pruebas Pest (una por módulo)
 .github/workflows/tests.yml    CI: ejecuta las pruebas en cada push a main

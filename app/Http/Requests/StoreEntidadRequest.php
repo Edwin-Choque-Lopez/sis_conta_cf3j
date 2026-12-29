@@ -32,14 +32,15 @@ class StoreEntidadRequest extends FormRequest
             $this->merge(['razon_social' => mb_strtoupper($this->input('razon_social'))]);
         }
 
-        if (is_string($this->input('nit_ci'))) {
-            $this->merge(['nit_ci' => mb_strtoupper(str_replace(' ', '', $this->input('nit_ci')))]);
-        }
-
         // Persona siempre CI y empresa siempre NIT, aunque se envíe otro documento
         $cf3j_tipoEntidad = $this->input('tipo_entidad');
         if (is_string($cf3j_tipoEntidad) && isset(Entidad::DOCUMENTO_POR_TIPO[$cf3j_tipoEntidad])) {
             $this->merge(['tipo_documento' => Entidad::DOCUMENTO_POR_TIPO[$cf3j_tipoEntidad]]);
+        }
+
+        // Con el documento ya definido: el NIT solo pierde los espacios y el CI se ordena
+        if (is_string($this->input('nit_ci'))) {
+            $this->merge(['nit_ci' => $this->esNit() ? str_replace(' ', '', $this->input('nit_ci')) : $this->ciLimpio($this->input('nit_ci'))]);
         }
     }
 
@@ -85,7 +86,7 @@ class StoreEntidadRequest extends FormRequest
             'tipo_documento.in' => 'Elija si el documento es CI o NIT.',
             'nit_ci.regex' => $this->esNit()
                 ? 'El NIT solo admite números, de 8 a 15 dígitos.'
-                : 'El CI debe tener de 5 a 10 dígitos y, si corresponde, un complemento (ej.: 1234567-1B).',
+                : self::ERROR_CI,
             'nit_ci.unique' => 'Ya existe una entidad registrada con este NIT/CI.',
             'razon_social.regex' => $this->esPersona()
                 ? 'El nombre de una persona solo admite letras y espacios.'
