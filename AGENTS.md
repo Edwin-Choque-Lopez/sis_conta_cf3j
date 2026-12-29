@@ -240,7 +240,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - **Cierre manual** (`GestionController::cerrar`, PATCH `gestiones/{anio}/cerrar`, permiso `gestiones.cerrar`): solo la
   gestión anterior y solo si todos sus comprobantes **vigentes** tienen escaneado (`comprobantesSinEscaneado()`; los anulados
   no cuentan). **Reapertura** (`reabrir`, con motivo de 15 a 250 caracteres en `ReabrirGestionRequest`, permiso
-  `gestiones.reabrir`): solo la anterior cerrada. En Vue, `pages/gestiones/Index.vue` y `components/gestiones/ModalReabrir.vue`.
+  `gestiones.reabrir`): solo la anterior cerrada. En Vue, `pages/gestiones/Index.vue`, `components/gestiones/ModalReabrir.vue` y
+  `ConteoComprobantes.vue` (tabla por tipo; la columna «Comprobantes» son los vigentes y sus números abren la lista filtrada; `conteoPorTipo()` hace una sola consulta).
 - **Cierre automático** (`Gestion::cerrarVencidas()`, idempotente): cierra con `AUTOMATICO` y sin usuario, **aunque falten
   escaneados**, cuando llega `fechaCierreAutomatico()`: el 1 de julio del año siguiente (fijo) o, si se reabrió, un mes
   después de reabrirla (nunca antes del 1 de julio), desde las 00:00. Se dispara **al iniciar sesión**

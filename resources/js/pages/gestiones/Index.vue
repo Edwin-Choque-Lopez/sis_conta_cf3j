@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { CalendarClock, FileText, FileWarning, Lock, LockOpen } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
+import ConteoComprobantes from '@/components/gestiones/ConteoComprobantes.vue';
 import ModalReabrir from '@/components/gestiones/ModalReabrir.vue';
 import { useConfirmacion } from '@/composables/useConfirmacion';
 import { usePermission } from '@/composables/usePermission';
@@ -24,7 +25,7 @@ const cf3j_reabriendo = ref(null);
 const cerrar = async (cf3j_gestion) => {
     const cf3j_acepta = await confirmar({
         titulo: `Cerrar la gestión ${cf3j_gestion.anio}`,
-        mensaje: `Sus ${cf3j_gestion.vigentes + cf3j_gestion.anulados} comprobantes quedarán solo para consulta: no se podrán editar, anular ni registrar, ni subir o reemplazar escaneados. Se puede reabrir después con un motivo.`,
+        mensaje: `Sus ${cf3j_gestion.totales.vigentes + cf3j_gestion.totales.anulados} comprobantes quedarán solo para consulta: no se podrán editar, anular ni registrar, ni subir o reemplazar escaneados. Se puede reabrir después con un motivo.`,
         textoBoton: 'Cerrar gestión',
         tipo: 'warning',
     });
@@ -47,20 +48,7 @@ const cerrar = async (cf3j_gestion) => {
                         </span>
                     </div>
 
-                    <dl class="grid grid-cols-3 gap-2 text-center">
-                        <div class="rounded-box bg-base-200 p-2">
-                            <dt class="text-xs text-base-content/60">Vigentes</dt>
-                            <dd class="text-lg font-semibold">{{ cf3j_gestion.vigentes }}</dd>
-                        </div>
-                        <div class="rounded-box bg-base-200 p-2">
-                            <dt class="text-xs text-base-content/60">Anulados</dt>
-                            <dd class="text-lg font-semibold">{{ cf3j_gestion.anulados }}</dd>
-                        </div>
-                        <div class="rounded-box p-2" :class="cf3j_gestion.sin_escaneado ? 'bg-warning/15' : 'bg-base-200'">
-                            <dt class="text-xs text-base-content/60">Sin escaneado</dt>
-                            <dd class="text-lg font-semibold" :class="{ 'text-warning': cf3j_gestion.sin_escaneado }">{{ cf3j_gestion.sin_escaneado }}</dd>
-                        </div>
-                    </dl>
+                    <ConteoComprobantes :anio="cf3j_gestion.anio" :por-tipo="cf3j_gestion.por_tipo" :totales="cf3j_gestion.totales" />
 
                     <!-- Gestión en curso: no se cierra hasta que termine el año -->
                     <p v-if="!cf3j_gestion.es_anterior" class="text-sm text-base-content/70">
@@ -78,7 +66,7 @@ const cerrar = async (cf3j_gestion) => {
                                 <CalendarClock class="size-4 mt-0.5 shrink-0 text-info" />
                                 <span>Se cerrará automáticamente el <strong>{{ cf3j_gestion.cierre_automatico }}</strong> si nadie la cierra antes (aunque falten escaneados). Mientras tanto se pueden corregir sus comprobantes y registrar los de diciembre.</span>
                             </p>
-                            <p v-if="cf3j_gestion.sin_escaneado" class="flex items-start gap-2 text-sm text-warning">
+                            <p v-if="cf3j_gestion.totales.sin_escaneado" class="flex items-start gap-2 text-sm text-warning">
                                 <FileWarning class="size-4 mt-0.5 shrink-0" />
                                 <span>
                                     Para cerrarla a mano, todos sus comprobantes vigentes deben tener su escaneado firmado.

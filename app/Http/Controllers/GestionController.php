@@ -108,11 +108,12 @@ class GestionController extends Controller implements HasMiddleware
     {
         $cf3j_gestion = Gestion::query()->with(['cerradaPor.personal', 'reabiertaPor.personal'])->firstOrNew(['anio' => $cf3j_anio], ['estado' => Gestion::ESTADO_ABIERTA]);
         $cf3j_esAnterior = $cf3j_anio === Gestion::anioAnterior();
-        $cf3j_conteo = Comprobante::query()->where('gestion', $cf3j_anio)
-            ->selectRaw('estado, count(*) as total')
-            ->groupBy('estado')
-            ->pluck('total', 'estado');
-        $cf3j_sinEscaneado = $cf3j_gestion->comprobantesSinEscaneado();
+        $cf3j_porTipo = $this->conteoPorTipo($cf3j_anio);
+        $cf3j_totales = [
+            'vigentes' => array_sum(array_column($cf3j_porTipo, 'vigentes')),
+            'anulados' => array_sum(array_column($cf3j_porTipo, 'anulados')),
+            'sin_escaneado' => array_sum(array_column($cf3j_porTipo, 'sin_escaneado')),
+        ];
 
         return [
             'anio' => $cf3j_anio,
@@ -126,11 +127,34 @@ class GestionController extends Controller implements HasMiddleware
             'motivo_reapertura' => $cf3j_gestion->motivo_reapertura,
             // Solo la anterior abierta tiene fecha de cierre automático
             'cierre_automatico' => $cf3j_esAnterior && ! $cf3j_gestion->esCerrada() ? $cf3j_gestion->fechaCierreAutomatico()->format('d/m/Y') : null,
-            'vigentes' => (int) ($cf3j_conteo[Comprobante::ESTADO_VIGENTE] ?? 0),
-            'anulados' => (int) ($cf3j_conteo[Comprobante::ESTADO_ANULADO] ?? 0),
-            'sin_escaneado' => $cf3j_sinEscaneado,
-            'puede_cerrar' => $cf3j_esAnterior && ! $cf3j_gestion->esCerrada() && $cf3j_sinEscaneado === 0,
+            'por_tipo' => $cf3j_porTipo,
+            'totales' => $cf3j_totales,
+            'puede_cerrar' => $cf3j_esAnterior && ! $cf3j_gestion->esCerrada() && $cf3j_totales['sin_escaneado'] === 0,
             'puede_reabrir' => $cf3j_esAnterior && $cf3j_gestion->esCerrada(),
         ];
+    }
+
+    // Comprobantes de la gestión por tipo: vigentes, anulados y vigentes sin escaneado (en cero si no hay)
+    private function conteoPorTipo(int $cf3j_anio): array
+    {
+        $cf3j_conteo = Comprobante::query()
+            ->leftJoin('comprobantes_escaneados', 'comprobantes_escaneados.comprobante_id', '=', 'comprobantes.id')
+            ->where('gestion', $cf3j_anio)
+            ->selectRaw('tipo_comprobante, estado, count(*) as total, count(comprobantes_escaneados.id) as con_escaneado')
+            ->groupBy('tipo_comprobante', 'estado')
+            ->toBase()->get()
+            ->keyBy(fn (object $cf3j_fila) => "{$cf3j_fila->tipo_comprobante}-{$cf3j_fila->estado}");
+
+        return array_map(function (string $cf3j_tipo) use ($cf3j_conteo) {
+            $cf3j_vigentes = $cf3j_conteo->get($cf3j_tipo.'-'.Comprobante::ESTADO_VIGENTE);
+            $cf3j_anulados = $cf3j_conteo->get($cf3j_tipo.'-'.Comprobante::ESTADO_ANULADO);
+
+            return [
+                'tipo' => $cf3j_tipo,
+                'vigentes' => (int) $cf3j_vigentes?->total,
+                'anulados' => (int) $cf3j_anulados?->total,
+                'sin_escaneado' => (int) $cf3j_vigentes?->total - (int) $cf3j_vigentes?->con_escaneado,
+            ];
+        }, array_keys(Comprobante::TIPOS));
     }
 }

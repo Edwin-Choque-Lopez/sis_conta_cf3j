@@ -101,11 +101,30 @@ test('la pantalla muestra la gestión en curso y la anterior con sus comprobante
             ->where('gestiones.0.puede_cerrar', false)
             ->where('gestiones.1.anio', 2026)
             ->where('gestiones.1.cerrada', false)
-            ->where('gestiones.1.vigentes', 1)
-            ->where('gestiones.1.anulados', 1)
-            ->where('gestiones.1.sin_escaneado', 1)
+            ->where('gestiones.1.totales.vigentes', 1)
+            ->where('gestiones.1.totales.anulados', 1)
+            ->where('gestiones.1.totales.sin_escaneado', 1)
             ->where('gestiones.1.cierre_automatico', '01/07/2027')
             ->where('gestiones.1.puede_cerrar', false));
+});
+
+test('la pantalla cuenta los comprobantes de cada tipo, sus anulados y los que faltan escanear', function () {
+    $cf3j_anulado = ['estado' => Comprobante::ESTADO_ANULADO];
+    escanearComprobante($this, comprobanteDeGestion($this, '2026-05-04'));
+    comprobanteDeGestion($this, '2026-05-05');
+    escanearComprobante($this, comprobanteDeGestion($this, '2026-05-06', $cf3j_anulado)); // un anulado escaneado no resta de los que faltan
+    comprobanteDeGestion($this, '2026-06-01', ['tipo_comprobante' => 'EGRESO', 'numero_correlativo' => 1]);
+    comprobanteDeGestion($this, '2026-06-02', ['tipo_comprobante' => 'EGRESO', 'numero_correlativo' => 2, ...$cf3j_anulado]);
+    comprobanteDeGestion($this, '2027-02-01');
+
+    $this->actingAs($this->contador)->get(route('gestiones.index'))->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina
+        ->where('gestiones.1.por_tipo', [
+            ['tipo' => 'INGRESO', 'vigentes' => 2, 'anulados' => 1, 'sin_escaneado' => 1],
+            ['tipo' => 'EGRESO', 'vigentes' => 1, 'anulados' => 1, 'sin_escaneado' => 1],
+            ['tipo' => 'TRASPASO', 'vigentes' => 0, 'anulados' => 0, 'sin_escaneado' => 0],
+        ])
+        ->where('gestiones.1.totales', ['vigentes' => 3, 'anulados' => 2, 'sin_escaneado' => 2])
+        ->where('gestiones.0.totales', ['vigentes' => 1, 'anulados' => 0, 'sin_escaneado' => 1]));
 });
 
 test('se cierra a mano solo si todos los vigentes tienen su escaneado; los anulados no cuentan', function () {
