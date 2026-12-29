@@ -36,7 +36,7 @@ const filtrar = () => {
 </script>
 
 <template>
-    <AppLayout titulo="Documentos generales" :subtitulo="veTodos ? 'Contratos, solicitudes, reglamentos y otros' : 'Los documentos que usted subió'">
+    <AppLayout titulo="Documentos generales" :subtitulo="veTodos ? 'Contratos, órdenes de servicio y solicitudes' : 'Los documentos que usted subió'">
         <template #acciones>
             <Link v-if="can('documentos_generales.subir')" :href="route('documentos_generales.create')" class="btn btn-primary">
                 <Plus class="size-4" /> Subir documento
@@ -46,18 +46,18 @@ const filtrar = () => {
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
                 <div class="flex flex-col lg:flex-row gap-3 lg:items-center">
-                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Número, título, persona, versión..." @buscar="filtrar" />
+                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Código, referencia o razón social" @buscar="filtrar" />
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 lg:ms-auto">
                         <select v-model="cf3j_filtros.tipo" class="select" aria-label="Tipo de documento" @change="filtrar">
                             <option value="">Todos los tipos</option>
                             <option v-for="(cf3j_opcion, cf3j_clave) in tipos" :key="cf3j_clave" :value="cf3j_clave">{{ cf3j_opcion.nombre }}</option>
                         </select>
-                        <label class="input" title="Fecha del documento">
+                        <label class="input" title="Fecha de subida">
                             <span class="label">Desde</span>
                             <input v-model="cf3j_filtros.desde" type="date" @change="filtrar" />
                         </label>
-                        <label class="input" title="Fecha del documento">
+                        <label class="input" title="Fecha de subida">
                             <span class="label">Hasta</span>
                             <input v-model="cf3j_filtros.hasta" type="date" @change="filtrar" />
                         </label>
@@ -70,11 +70,10 @@ const filtrar = () => {
                             <tr>
                                 <th class="w-12">N°</th>
                                 <th>Tipo</th>
-                                <th>Número</th>
-                                <th>Título</th>
-                                <th>Persona o empresa</th>
-                                <th>Fecha</th>
-                                <th v-if="veTodos">Subido por</th>
+                                <th>Código</th>
+                                <th>Referencia</th>
+                                <th>Razón social</th>
+                                <th>Subido</th>
                                 <th class="text-right">Acciones</th>
                             </tr>
                         </thead>
@@ -82,13 +81,15 @@ const filtrar = () => {
                             <tr v-for="(cf3j_documento, cf3j_indice) in documentos.data" :key="cf3j_documento.id">
                                 <td class="text-base-content/60">{{ documentos.from + cf3j_indice }}</td>
                                 <td><span class="badge badge-primary badge-soft badge-sm whitespace-nowrap">{{ tipos[cf3j_documento.tipo]?.nombre ?? cf3j_documento.tipo }}</span></td>
-                                <td class="font-mono whitespace-nowrap">{{ cf3j_documento.numero ?? '—' }}</td>
+                                <td class="font-mono whitespace-nowrap">{{ cf3j_documento.codigo ?? '—' }}</td>
                                 <td>
-                                    <Link :href="route('documentos_generales.show', cf3j_documento.id)" class="font-medium link link-hover">{{ cf3j_documento.titulo }}</Link>
+                                    <Link :href="route('documentos_generales.show', cf3j_documento.id)" class="font-medium link link-hover">{{ cf3j_documento.referencia ?? 'Sin referencia' }}</Link>
                                 </td>
-                                <td>{{ cf3j_documento.relacionado ?? '—' }}</td>
-                                <td class="whitespace-nowrap">{{ cf3j_documento.fecha_documento ?? '—' }}</td>
-                                <td v-if="veTodos">{{ cf3j_documento.subido_por }}</td>
+                                <td>{{ cf3j_documento.razon_social }}</td>
+                                <td>
+                                    {{ cf3j_documento.subido_en.split(' ')[0] }}
+                                    <span v-if="veTodos" class="block text-xs text-base-content/60">{{ cf3j_documento.subido_por }}</span>
+                                </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
                                         <Link :href="route('documentos_generales.show', cf3j_documento.id)" class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.ver" title="Ver datos">
@@ -134,7 +135,7 @@ const filtrar = () => {
                                 </td>
                             </tr>
                             <tr v-if="documentos.data.length === 0">
-                                <td :colspan="veTodos ? 8 : 7" class="text-center text-base-content/60 py-8">No se encontraron documentos.</td>
+                                <td colspan="7" class="text-center text-base-content/60 py-8">No se encontraron documentos.</td>
                             </tr>
                         </tbody>
                     </table>

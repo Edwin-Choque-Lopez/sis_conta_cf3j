@@ -19,12 +19,12 @@ class UpdateDocumentoGeneralRequest extends StoreDocumentoGeneralRequest
         return 'nullable';
     }
 
-    // El aviso solo sale si cambió el tipo o el número
+    // El aviso solo sale si cambió el tipo o el código
     protected function avisoRepetido(): ?string
     {
         $cf3j_documento = $this->route('documento');
 
-        return $cf3j_documento->tipo === $this->input('tipo') && $cf3j_documento->numero === $this->input('numero')
+        return $cf3j_documento->tipo === $this->input('tipo') && $cf3j_documento->codigo === $this->input('codigo')
             ? null
             : parent::avisoRepetido();
     }

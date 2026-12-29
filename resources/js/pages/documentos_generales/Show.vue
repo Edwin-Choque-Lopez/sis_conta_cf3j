@@ -21,11 +21,9 @@ const cf3j_datos = computed(() => {
 
     return [
         ['Tipo de documento', cf3j_tipo.nombre ?? cf3j_props.documento.tipo],
-        [cf3j_tipo.numero?.etiqueta ?? 'Número', cf3j_props.documento.numero],
-        [cf3j_tipo.fecha_documento?.etiqueta ?? 'Fecha', cf3j_props.documento.fecha_documento],
-        [cf3j_tipo.relacionado?.etiqueta ?? 'Persona o empresa', cf3j_props.documento.relacionado],
-        ['Descripción', cf3j_props.documento.descripcion],
-        ...cf3j_props.documento.datos_adicionales.map((cf3j_fila) => [cf3j_fila.dato, cf3j_fila.valor]),
+        [cf3j_tipo.codigo?.etiqueta ?? 'Código', cf3j_props.documento.codigo],
+        [cf3j_tipo.referencia?.etiqueta ?? 'Referencia', cf3j_props.documento.referencia],
+        [cf3j_tipo.razon_social?.etiqueta ?? 'Razón social', cf3j_props.documento.razon_social],
         ['Subido por', `${cf3j_props.documento.subido_por}, el ${cf3j_props.documento.subido_en}`],
     ].filter(([, cf3j_valor]) => cf3j_valor);
 });

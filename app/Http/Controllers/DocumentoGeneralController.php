@@ -21,7 +21,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 
-// Documentos generales (contratos, solicitudes, reglamentos...): cada usuario ve y administra los suyos
+// Documentos generales (contratos, órdenes de servicio y solicitudes): cada usuario ve y administra los suyos
 class DocumentoGeneralController extends Controller implements HasMiddleware
 {
     use GuardaArchivos, PaginaListados;
@@ -41,7 +41,7 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
         ];
     }
 
-    // Listado con búsqueda en todos los datos, filtros por tipo y fecha del documento, y paginación
+    // Listado con búsqueda en todos los datos, filtros por tipo y fecha de subida, y paginación
     public function index(Request $cf3j_peticion): Response
     {
         $cf3j_usuario = $cf3j_peticion->user();
@@ -57,8 +57,8 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
             ->visiblesPara($cf3j_usuario)
             ->when($cf3j_filtros['buscar'] !== '', fn ($cf3j_consulta) => $cf3j_consulta->buscar($cf3j_filtros['buscar']))
             ->when(array_key_exists($cf3j_filtros['tipo'], DocumentoGeneral::TIPOS), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo', $cf3j_filtros['tipo']))
-            ->when($cf3j_filtros['desde'], fn ($cf3j_consulta, $cf3j_desde) => $cf3j_consulta->where('fecha_documento', '>=', $cf3j_desde))
-            ->when($cf3j_filtros['hasta'], fn ($cf3j_consulta, $cf3j_hasta) => $cf3j_consulta->where('fecha_documento', '<=', $cf3j_hasta.' 23:59:59'))
+            ->when($cf3j_filtros['desde'], fn ($cf3j_consulta, $cf3j_desde) => $cf3j_consulta->where('subido_en', '>=', $cf3j_desde.' 00:00:00'))
+            ->when($cf3j_filtros['hasta'], fn ($cf3j_consulta, $cf3j_hasta) => $cf3j_consulta->where('subido_en', '<=', $cf3j_hasta.' 23:59:59'))
             ->with('usuario.personal')
             ->orderByDesc('id')
             ->paginate($this->porPagina($cf3j_peticion))
@@ -96,7 +96,7 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
             throw $cf3j_error;
         }
 
-        Inertia::flash('success', "Documento «{$cf3j_documento->titulo}» subido.");
+        Inertia::flash('success', "Documento «{$cf3j_documento->titulo()}» subido.");
 
         return to_route('documentos_generales.show', $cf3j_documento);
     }
@@ -107,12 +107,7 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
         $this->verificarAcceso($cf3j_peticion, $documento);
 
         return Inertia::render('documentos_generales/Show', [
-            'documento' => [
-                ...$this->resumen($documento, $cf3j_peticion->user()),
-                'descripcion' => $documento->descripcion,
-                'datos_adicionales' => $documento->datos_adicionales ?? [],
-                'subido_en' => $documento->subido_en->format('d/m/Y H:i'),
-            ],
+            'documento' => $this->resumen($documento, $cf3j_peticion->user()),
             'tipos' => DocumentoGeneral::TIPOS,
         ]);
     }
@@ -123,9 +118,8 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
 
         return Inertia::render('documentos_generales/Edit', [
             'documento' => [
-                ...$documento->only(['id', 'tipo', 'titulo', 'numero', 'relacionado', 'descripcion']),
-                'fecha_documento' => $documento->fecha_documento?->format('Y-m-d'),
-                'datos_adicionales' => $documento->datos_adicionales ?? [],
+                ...$documento->only(['id', 'tipo', 'codigo', 'referencia', 'razon_social']),
+                'titulo' => $documento->titulo(),
             ],
             ...$this->catalogos(),
         ]);
@@ -159,7 +153,7 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
             Storage::disk(DocumentoGeneral::DISCO)->delete($cf3j_anterior);
         }
 
-        Inertia::flash('success', "Documento «{$cf3j_datos['titulo']}» actualizado.");
+        Inertia::flash('success', "Documento «{$documento->refresh()->titulo()}» actualizado.");
 
         return to_route('documentos_generales.show', $documento);
     }
@@ -178,7 +172,7 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
         });
         Storage::disk(DocumentoGeneral::DISCO)->delete($cf3j_ruta);
 
-        Inertia::flash('success', "Documento «{$documento->titulo}» eliminado.");
+        Inertia::flash('success', "Documento «{$documento->titulo()}» eliminado.");
 
         return to_route('documentos_generales.index');
     }
@@ -207,7 +201,7 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
         }
 
         // Ej.: contrato-cf3j-015-2025.pdf
-        $cf3j_nombre = Str::slug($cf3j_documento->nombreTipo().' '.str_replace(['/', '.'], '-', $cf3j_documento->numero ?? $cf3j_documento->titulo)).'.pdf';
+        $cf3j_nombre = Str::slug($cf3j_documento->nombreTipo().' '.str_replace(['/', '.'], '-', $cf3j_documento->codigo ?? $cf3j_documento->titulo())).'.pdf';
 
         return Storage::disk(DocumentoGeneral::DISCO)->response($cf3j_documento->ruta_archivo, $cf3j_nombre, [
             'Content-Type' => 'application/pdf',
@@ -225,8 +219,9 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
     private function resumen(DocumentoGeneral $cf3j_documento, Usuario $cf3j_usuario): array
     {
         return [
-            ...$cf3j_documento->only(['id', 'tipo', 'titulo', 'numero', 'relacionado']),
-            'fecha_documento' => $cf3j_documento->fecha_documento?->format('d/m/Y'),
+            ...$cf3j_documento->only(['id', 'tipo', 'codigo', 'referencia', 'razon_social']),
+            'titulo' => $cf3j_documento->titulo(),
+            'subido_en' => $cf3j_documento->subido_en->format('d/m/Y H:i'),
             'subido_por' => $cf3j_documento->usuario->personal->nombre_completo,
             'administrable' => $cf3j_documento->puedeAdministrarlo($cf3j_usuario),
         ];
@@ -237,7 +232,7 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
     {
         return [
             'tipos' => DocumentoGeneral::TIPOS,
-            'maxDatos' => DocumentoGeneral::MAX_DATOS,
+            'maximos' => ['codigo' => DocumentoGeneral::MAX_CODIGO, 'referencia' => DocumentoGeneral::MAX_REFERENCIA, 'razon_social' => DocumentoGeneral::MAX_RAZON_SOCIAL],
             'maxMb' => DocumentoGeneral::MAX_KB / 1024,
         ];
     }

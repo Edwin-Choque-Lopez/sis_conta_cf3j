@@ -13,7 +13,7 @@ class EtiquetasPermisos
         'comprobantes_escaneados' => ['Comprobantes escaneados', 'PDF firmado de cada comprobante'],
         'cotizaciones' => ['Cotizaciones', 'Dólar y UFV de cada día'],
         'depreciacion_activos' => ['Depreciación de activos', 'Cálculo y comprobante de depreciación'],
-        'documentos_generales' => ['Documentos generales', 'Contratos, reglamentos y otros'],
+        'documentos_generales' => ['Documentos generales', 'Contratos, órdenes de servicio y solicitudes'],
         'documentos_identidad' => ['Documentos de identidad de entidades', 'CI o NIT escaneado de cada entidad'],
         'entidades' => ['Entidades', 'Personas y empresas con las que se trabaja'],
         'gestiones' => ['Gestiones', 'Cierre y reapertura del año contable'],

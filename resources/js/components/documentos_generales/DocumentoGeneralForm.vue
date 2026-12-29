@@ -1,13 +1,12 @@
 <script setup>
 // Campos de un documento general (Create y Edit): las etiquetas y lo obligatorio salen de DocumentoGeneral::TIPOS (prop tipos)
 import { computed, ref, watch } from 'vue';
-import { Plus, Trash2 } from 'lucide-vue-next';
 import CampoFormulario from '@/components/ui/CampoFormulario.vue';
 
 const cf3j_props = defineProps({
     form: { type: Object, required: true },
-    tipos: { type: Object, required: true }, // { CONTRATO: { nombre, numero, fecha_documento, relacionado, sugeridos } }
-    maxDatos: { type: Number, default: 10 },
+    tipos: { type: Object, required: true }, // { CONTRATO: { nombre, codigo, referencia, razon_social } }
+    maximos: { type: Object, required: true }, // largo máximo de cada campo
     maxMb: { type: Number, default: 10 },
     editando: { type: Boolean, default: false },
 });
@@ -16,37 +15,17 @@ const cf3j_tipo = computed(() => cf3j_props.tipos[cf3j_props.form.tipo] ?? null)
 const cf3j_errorLocal = ref('');
 const cf3j_errorArchivo = computed(() => cf3j_errorLocal.value || cf3j_props.form.errors.archivo);
 
-// Al cambiar el tipo se ofrecen sus datos sugeridos y se quitan los que quedaron sin valor
+// Al cambiar el tipo cambia lo obligatorio: los errores anteriores ya no valen
 watch(
     () => cf3j_props.form.tipo,
-    () => {
-        const cf3j_conValor = cf3j_props.form.datos_adicionales.filter((cf3j_fila) => cf3j_fila.valor);
-        const cf3j_nuevos = (cf3j_tipo.value?.sugeridos ?? [])
-            .filter((cf3j_dato) => !cf3j_conValor.some((cf3j_fila) => cf3j_fila.dato === cf3j_dato))
-            .map((cf3j_dato) => ({ dato: cf3j_dato, valor: '' }));
-        cf3j_props.form.datos_adicionales = [...cf3j_conValor, ...cf3j_nuevos].slice(0, cf3j_props.maxDatos);
-        cf3j_props.form.clearErrors();
-    },
+    () => cf3j_props.form.clearErrors(),
 );
 
-const agregarDato = () => cf3j_props.form.datos_adicionales.push({ dato: '', valor: '' });
-
-// Los errores llegan por posición: al quitar una fila dejarían de coincidir
-const quitarDato = (cf3j_indice) => {
-    cf3j_props.form.datos_adicionales.splice(cf3j_indice, 1);
-    limpiarErroresDatos();
-};
-
-const limpiarErroresDatos = () => {
-    const cf3j_claves = Object.keys(cf3j_props.form.errors).filter((cf3j_clave) => cf3j_clave.startsWith('datos_adicionales'));
-    if (cf3j_claves.length) cf3j_props.form.clearErrors(...cf3j_claves);
-};
-
-// El servidor descarta las filas sin valor, así que sus posiciones cuentan solo las que lo tienen
-const errorDato = (cf3j_indice, cf3j_campo) => {
-    if (!cf3j_props.form.datos_adicionales[cf3j_indice].valor?.trim()) return '';
-    const cf3j_posicion = cf3j_props.form.datos_adicionales.slice(0, cf3j_indice).filter((cf3j_fila) => cf3j_fila.valor?.trim()).length;
-    return cf3j_props.form.errors[`datos_adicionales.${cf3j_posicion}.${cf3j_campo}`] ?? '';
+// El código solo admite letras, números, guiones y barras (ayuda: el servidor vuelve a validar)
+const filtrarCodigo = (cf3j_evento) => {
+    const cf3j_limpio = cf3j_evento.target.value.toUpperCase().replace(/[^A-ZÑ0-9/-]/g, '').slice(0, cf3j_props.maximos.codigo);
+    cf3j_evento.target.value = cf3j_limpio;
+    cf3j_props.form.codigo = cf3j_limpio;
 };
 
 // Revisa el archivo elegido antes de enviarlo (solo ayuda)
@@ -76,98 +55,38 @@ const elegirArchivo = (cf3j_evento) => {
     </CampoFormulario>
 
     <template v-if="cf3j_tipo">
-        <CampoFormulario etiqueta="Título" :error="form.errors.titulo">
-            <input v-model="form.titulo" type="text" maxlength="150" class="input w-full" :class="{ 'input-error': form.errors.titulo }" required />
-        </CampoFormulario>
-
-        <div class="grid sm:grid-cols-2 gap-x-4">
-            <CampoFormulario v-if="cf3j_tipo.numero" :etiqueta="cf3j_tipo.numero.etiqueta" :opcional="!cf3j_tipo.numero.obligatorio" :error="form.errors.numero">
-                <input
-                    v-model="form.numero"
-                    type="text"
-                    maxlength="50"
-                    class="input w-full uppercase"
-                    :class="{ 'input-error': form.errors.numero }"
-                    :required="cf3j_tipo.numero.obligatorio"
-                />
-            </CampoFormulario>
-
-            <CampoFormulario
-                v-if="cf3j_tipo.fecha_documento"
-                :etiqueta="cf3j_tipo.fecha_documento.etiqueta"
-                :opcional="!cf3j_tipo.fecha_documento.obligatorio"
-                :error="form.errors.fecha_documento"
-                ayuda="La que figura en el documento"
-            >
-                <input
-                    v-model="form.fecha_documento"
-                    type="date"
-                    class="input w-full"
-                    :class="{ 'input-error': form.errors.fecha_documento }"
-                    :required="cf3j_tipo.fecha_documento.obligatorio"
-                />
-            </CampoFormulario>
-        </div>
-
-        <CampoFormulario
-            v-if="cf3j_tipo.relacionado"
-            :etiqueta="cf3j_tipo.relacionado.etiqueta"
-            :opcional="!cf3j_tipo.relacionado.obligatorio"
-            :error="form.errors.relacionado"
-            ayuda="Nombre de la persona o empresa"
-        >
+        <CampoFormulario v-if="cf3j_tipo.codigo" :etiqueta="cf3j_tipo.codigo.etiqueta" :opcional="!cf3j_tipo.codigo.obligatorio" :error="form.errors.codigo" :ayuda="`Letras, números, guiones y barras, hasta ${maximos.codigo}. Ej.: ST-SOL-07/2025`">
             <input
-                v-model="form.relacionado"
+                :value="form.codigo"
+                @input="filtrarCodigo"
                 type="text"
-                maxlength="150"
-                class="input w-full"
-                :class="{ 'input-error': form.errors.relacionado }"
-                :required="cf3j_tipo.relacionado.obligatorio"
+                :maxlength="maximos.codigo"
+                class="input w-full uppercase"
+                :class="{ 'input-error': form.errors.codigo }"
+                :required="cf3j_tipo.codigo.obligatorio"
             />
         </CampoFormulario>
 
-        <CampoFormulario etiqueta="Descripción" opcional :error="form.errors.descripcion">
-            <textarea v-model="form.descripcion" rows="2" maxlength="300" class="textarea w-full" :class="{ 'textarea-error': form.errors.descripcion }"></textarea>
+        <CampoFormulario v-if="cf3j_tipo.referencia" :etiqueta="cf3j_tipo.referencia.etiqueta" :opcional="!cf3j_tipo.referencia.obligatorio" :error="form.errors.referencia" ayuda="De qué trata el documento">
+            <input
+                v-model="form.referencia"
+                type="text"
+                :maxlength="maximos.referencia"
+                class="input w-full"
+                :class="{ 'input-error': form.errors.referencia }"
+                :required="cf3j_tipo.referencia.obligatorio"
+            />
         </CampoFormulario>
 
-        <CampoFormulario
-            etiqueta="Datos adicionales"
-            opcional
-            :error="form.errors.datos_adicionales"
-            ayuda="También sirven para buscar el documento. Los que queden sin valor no se guardan."
-        >
-            <div v-for="(cf3j_fila, cf3j_indice) in form.datos_adicionales" :key="cf3j_indice" class="flex items-start gap-2 mb-2">
-                <div class="w-2/5">
-                    <input
-                        v-model="cf3j_fila.dato"
-                        type="text"
-                        maxlength="40"
-                        placeholder="Dato (ej.: Versión)"
-                        aria-label="Nombre del dato"
-                        class="input w-full"
-                        :class="{ 'input-error': errorDato(cf3j_indice, 'dato') }"
-                    />
-                    <p v-if="errorDato(cf3j_indice, 'dato')" class="label text-error whitespace-normal">{{ errorDato(cf3j_indice, 'dato') }}</p>
-                </div>
-                <div class="flex-1">
-                    <input
-                        v-model="cf3j_fila.valor"
-                        type="text"
-                        maxlength="150"
-                        placeholder="Valor"
-                        :aria-label="`Valor de ${cf3j_fila.dato || 'este dato'}`"
-                        class="input w-full"
-                        :class="{ 'input-error': errorDato(cf3j_indice, 'valor') }"
-                    />
-                    <p v-if="errorDato(cf3j_indice, 'valor')" class="label text-error whitespace-normal">{{ errorDato(cf3j_indice, 'valor') }}</p>
-                </div>
-                <button type="button" class="btn btn-ghost btn-square text-error" title="Quitar" @click="quitarDato(cf3j_indice)">
-                    <Trash2 class="size-4" />
-                </button>
-            </div>
-            <button v-if="form.datos_adicionales.length < maxDatos" type="button" class="btn btn-sm w-fit" @click="agregarDato">
-                <Plus class="size-4" /> Agregar dato
-            </button>
+        <CampoFormulario v-if="cf3j_tipo.razon_social" :etiqueta="cf3j_tipo.razon_social.etiqueta" :opcional="!cf3j_tipo.razon_social.obligatorio" :error="form.errors.razon_social" ayuda="Nombre de la persona o empresa">
+            <input
+                v-model="form.razon_social"
+                type="text"
+                :maxlength="maximos.razon_social"
+                class="input w-full uppercase"
+                :class="{ 'input-error': form.errors.razon_social }"
+                :required="cf3j_tipo.razon_social.obligatorio"
+            />
         </CampoFormulario>
 
         <CampoFormulario

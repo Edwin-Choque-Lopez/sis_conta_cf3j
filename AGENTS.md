@@ -21,7 +21,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/copiar/editar/anular/imprimir` |
 | Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/ver_historial/subir/reemplazar` |
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
-| Documentos generales (tabla `documentos_generales`: contratos, solicitudes, reglamentos...) | Listo | `documentos_generales.*` | `DocumentoGeneralController` | `documentos_generales.ver/ver_todos/subir/editar/eliminar/descargar` |
+| Documentos generales (tabla `documentos_generales`: contratos, órdenes de servicio y solicitudes) | Listo | `documentos_generales.*` | `DocumentoGeneralController` | `documentos_generales.ver/ver_todos/subir/editar/eliminar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
 | Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General, Estado de Resultados, Evolución del Patrimonio, Flujo de Efectivo y Archivo para el SIAT (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados`, `reportes.evolucion_patrimonio`, `reportes.flujo_efectivo`, `reportes.archivo_siat` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/evolucion_patrimonio/flujo_efectivo/archivo_siat/exportar` |
@@ -327,18 +327,19 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   `null` sin `documentos_identidad.ver`) con `ModalDocumentoIdentidad`. Un documento de otra entidad responde 404.
 
 ### Reglas de documentos generales
-- Una sola tabla (`documentos_generales`, modelo `DocumentoGeneral`) para todos los tipos, relacionada solo con `usuarios`. `relacionado` (persona o
-  empresa) es texto libre, sin llave a `entidades` ni `personal`.
-- **Tipos en un solo lugar:** `DocumentoGeneral::TIPOS`. Cada bloque da el nombre, la etiqueta y si es obligatorio de `numero`, `fecha_documento` y
-  `relacionado` (`null`: no se pide ni se guarda) y los `sugeridos`. Validación, formulario, filtro y ficha leen de ahí; no se escriben tipos en Vue.
-  La clave se guarda en la tabla: no se cambia ni se borra si ya se usó.
-- **Lo propio de cada tipo** va en `datos_adicionales` (JSON `[{dato, valor}]`, hasta 10); las filas sin valor se descartan. No se crean columnas por tipo.
+- Una sola tabla (`documentos_generales`, modelo `DocumentoGeneral`), relacionada solo con `usuarios`. `razon_social` es texto libre, sin llave a `entidades` ni `personal`.
+- **Solo cuatro tipos** (pedido de la empresa, 29/12/2026): `CONTRATO`, `ORDEN_SERVICIO`, `SOLICITUD_GERENCIA` y `SOLICITUD_CONTABILIDAD`. Razón social y PDF, siempre
+  obligatorios; referencia, en todos menos la orden de servicio; código, opcional.
+- **Tipos y reglas en un solo lugar:** `DocumentoGeneral::TIPOS` da el nombre de cada tipo y la etiqueta y si es obligatorio de `codigo`, `referencia` y `razon_social`
+  (`null`: no se pide; `razon_social` no puede ser `null`). Los límites son `MAX_CODIGO` (15; la columna admite 50), `CODIGO` (letras, números, `-` y `/`), `MAX_REFERENCIA` y
+  `MAX_RAZON_SOCIAL`. Validación, formulario y ficha leen de ahí; no se escriben en Vue. La clave de un tipo ya usado no se cambia ni se borra.
+- `titulo()` nombra el documento: la referencia o, si falta, el tipo con su código o razón social. No se guarda la fecha del documento: el filtro usa `subido_en`.
 - **Búsqueda:** `texto_busqueda` reúne todos los datos sin tildes y en minúsculas; lo arma el modelo en `saving` (no uses `update()` masivo, que no lo
-  dispara). `scopeBuscar()` exige todas las palabras con `like '%…%'`, por eso no lleva índice. Los filtros usan (`tipo`, `numero`) y `fecha_documento`.
+  dispara). `scopeBuscar()` exige todas las palabras con `like '%…%'`, por eso no lleva índice. Los filtros usan (`tipo`, `codigo`) y `subido_en`.
 - **Acceso:** `ver` muestra solo los que subió el usuario y `ver_todos` (solo del SUPER ADMINISTRADOR al sembrar; se otorga en Roles), los de todos.
   Editar y eliminar, solo los propios, aunque se tenga `ver_todos`; el SUPER ADMINISTRADOR administra todos (`puedeVerlo()`, `puedeAdministrarlo()`).
   Un documento que no puede ver responde 404; uno que solo puede ver, 403 al cambiarlo. `UpdateDocumentoGeneralRequest::authorize()` lo revisa antes de validar.
-- `usuario_id` es quien lo subió y no cambia al editar. El número repetido en el mismo tipo pide confirmar; el aviso nombra el otro documento solo si se puede ver.
+- `usuario_id` es quien lo subió y no cambia al editar. El código repetido en el mismo tipo pide confirmar; el aviso nombra el otro documento solo si se puede ver.
 - Solo PDF de hasta 10 MB en `storage/app/private/documentos_generales/{año}/`. Editar puede cambiar el PDF (el anterior se borra; `update` va por POST)
   y eliminar borra el registro y el archivo, sin recuperación. Una versión nueva se sube como otro documento.
 
@@ -360,7 +361,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Cuando un cambio es válido pero conviene avisar, el Form Request usa el trait `Concerns\PideConfirmacion`: agrega el error
   `confirmacion` y Vue (`composables/useGuardado.js`) lo muestra y reenvía con `confirmado = true` si el usuario continúa.
 - Se usa al renombrar una entidad, al personal o una cuenta que ya salen en comprobantes (`Comprobante::avisoCambioNombre()`: cuántos
-  y cuántos de una gestión cerrada) con el cheque repetido y con el número repetido de un documento general. El nombre **no** se copia en los comprobantes: la ficha y el PDF
+  y cuántos de una gestión cerrada) con el cheque repetido y con el código repetido de un documento general. El nombre **no** se copia en los comprobantes: la ficha y el PDF
   muestran el actual, y el escaneado firmado conserva el anterior (decisión de la Auditoría 3).
 
 ### Reglas de seguridad
@@ -667,6 +668,5 @@ Después de `php artisan migrate:fresh --seed`:
 - Manuales `.odt` (versión 1.4): falta describir comprobantes, gestiones, cotizaciones, documentos y reportes, y cambiar «Empleados» por «Personal». La Auditoría ya está
   (sus capturas: `../CF3J/fuentes/capturar_auditoria.sh`).
 - `../CF3J/fuentes/tomar_capturas.sh`: `demo_datos.php` todavía usa el modelo `Empleado`, que ya no existe.
-- Documentos generales: la lista definitiva de tipos (la actual es provisional).
 - Contenido del dashboard y el resto de módulos.
 - Observación abierta del diccionario de datos: `vidautil` como texto.

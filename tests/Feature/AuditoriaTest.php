@@ -205,7 +205,7 @@ test('el cierre automático es del sistema y no de quien inició sesión', funct
 
 test('los demás módulos guardan sus cambios sin dejar registro', function () {
     $this->actingAs($this->admin);
-    $cf3j_documento = ['tipo' => 'OTRO', 'titulo' => 'Acta de reunión', 'numero' => '', 'fecha_documento' => '', 'relacionado' => '', 'descripcion' => '', 'datos_adicionales' => []];
+    $cf3j_documento = ['tipo' => 'CONTRATO', 'codigo' => '', 'referencia' => 'Acta de reunión', 'razon_social' => 'Juan Pérez'];
     $cf3j_claves = ['password' => 'secreta123', 'password_confirmation' => 'secreta123'];
 
     $this->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $this->caja->id, 'nombre_cuenta' => 'CAJA CHICA', 'flujo_efectivo' => 'EFECTIVO'])->assertSessionHasNoErrors();
@@ -232,7 +232,7 @@ test('los demás módulos guardan sus cambios sin dejar registro', function () {
     expect($cf3j_usuario->refresh()->getRoleNames()->all())->toBe(['CONTADOR'])->and(Role::where('name', 'AUXILIAR')->exists())->toBeFalse();
 
     $this->post(route('documentos_generales.store'), [...$cf3j_documento, 'archivo' => pdfAuditado()])->assertSessionHasNoErrors();
-    $this->post(route('documentos_generales.update', DocumentoGeneral::first()), [...$cf3j_documento, 'titulo' => 'Acta de directorio'])->assertSessionHasNoErrors();
+    $this->post(route('documentos_generales.update', DocumentoGeneral::first()), [...$cf3j_documento, 'referencia' => 'Acta de directorio'])->assertSessionHasNoErrors();
     $this->delete(route('documentos_generales.destroy', DocumentoGeneral::first()));
     $this->post(route('cotizaciones.store'), ['fecha' => '2026-07-09', 'valor_usd' => '11.5', 'valor_ufv' => '3.09'])->assertSessionHasNoErrors();
     $this->put(route('cotizaciones.update', Cotizacion::first()), ['valor_usd' => '12', 'valor_ufv' => '3.1'])->assertSessionHasNoErrors();

@@ -1,6 +1,6 @@
 <?php
 
-// Documentos generales: tipos, datos adicionales, búsqueda, documentos propios y ajenos, cambio de PDF y eliminación
+// Documentos generales: tipos y lo obligatorio de cada uno, búsqueda, documentos propios y ajenos, cambio de PDF y eliminación
 
 use App\Models\DocumentoGeneral;
 use App\Models\Usuario;
@@ -27,12 +27,9 @@ function datosDocumento(array $cf3j_cambios = []): array
 {
     return [
         'tipo' => 'CONTRATO',
-        'titulo' => 'Alquiler del pabellón Quirquincho',
-        'numero' => 'cf3j-015/2025',
-        'fecha_documento' => '2025-03-10',
-        'relacionado' => 'Juan Pérez Mamani',
-        'descripcion' => '',
-        'datos_adicionales' => [['dato' => 'Vigencia', 'valor' => 'Hasta el 30/04/2025'], ['dato' => 'Monto', 'valor' => '']],
+        'codigo' => 'cf3j-015/2025',
+        'referencia' => 'Alquiler del pabellón Quirquincho',
+        'razon_social' => 'Juan Pérez Mamani',
         'archivo' => UploadedFile::fake()->create('documento.pdf', 100, 'application/pdf'),
         ...$cf3j_cambios,
     ];
@@ -62,54 +59,64 @@ function usuarioDocumentos(array $cf3j_acciones): Usuario
     return Usuario::factory()->create()->assignRole($cf3j_rol);
 }
 
-test('sube un documento con sus datos adicionales y descarta los que no tienen valor', function () {
+test('sube un documento con su código y su razón social en mayúsculas', function () {
+    $this->travelTo('2026-12-29 10:00:00');
     $cf3j_documento = subirDocumento($this, $this->contador);
 
-    expect($cf3j_documento->numero)->toBe('CF3J-015/2025')
-        ->and($cf3j_documento->usuario_id)->toBe($this->contador->id)
-        ->and($cf3j_documento->datos_adicionales)->toBe([['dato' => 'Vigencia', 'valor' => 'Hasta el 30/04/2025']])
-        ->and($cf3j_documento->texto_busqueda)->toBe('contrato alquiler del pabellon quirquincho cf3j-015/2025 juan perez mamani 10/03/2025 vigencia hasta el 30/04/2025');
+    expect($cf3j_documento->only(['codigo', 'referencia', 'razon_social', 'usuario_id']))->toBe([
+        'codigo' => 'CF3J-015/2025', 'referencia' => 'Alquiler del pabellón Quirquincho', 'razon_social' => 'JUAN PÉREZ MAMANI', 'usuario_id' => $this->contador->id,
+    ])->and($cf3j_documento->texto_busqueda)->toBe('contrato cf3j-015/2025 alquiler del pabellon quirquincho juan perez mamani');
     Storage::disk(DocumentoGeneral::DISCO)->assertExists($cf3j_documento->ruta_archivo);
 
     $this->get(route('documentos_generales.show', $cf3j_documento))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('documentos_generales/Show')
-            ->where('documento.fecha_documento', '10/03/2025')
-            ->where('documento.administrable', true)
-            ->has('documento.datos_adicionales', 1));
+            ->where('documento.titulo', 'Alquiler del pabellón Quirquincho')
+            ->where('documento.subido_en', '29/12/2026 10:00')
+            ->where('documento.administrable', true));
 });
 
-test('todos los tipos de la lista tienen su configuración completa y caben en la columna', function () {
+test('solo hay cuatro tipos, con su configuración completa', function () {
+    expect(array_column(DocumentoGeneral::TIPOS, 'nombre'))->toBe(['Contrato', 'Orden de servicio', 'Solicitud a gerencia', 'Solicitud a contabilidad']);
+
     foreach (DocumentoGeneral::TIPOS as $cf3j_clave => $cf3j_tipo) {
-        expect(strlen($cf3j_clave))->toBeLessThanOrEqual(30)
-            ->and($cf3j_tipo)->toHaveKeys(['nombre', 'sugeridos', ...DocumentoGeneral::CAMPOS_POR_TIPO]);
+        expect(strlen($cf3j_clave))->toBeLessThanOrEqual(30)->and($cf3j_tipo)->toHaveKeys(['nombre', ...DocumentoGeneral::CAMPOS_POR_TIPO]);
     }
 });
 
-test('lo obligatorio depende del tipo y lo que el tipo no pide no se guarda', function () {
-    $cf3j_vacios = ['numero' => '', 'fecha_documento' => '', 'relacionado' => ''];
+test('la razón social es obligatoria siempre, la referencia en todos menos la orden de servicio y el código nunca', function (string $cf3j_tipo, array $cf3j_faltan) {
+    $cf3j_vacios = ['tipo' => $cf3j_tipo, 'codigo' => '', 'referencia' => '', 'razon_social' => ''];
 
     $this->actingAs($this->contador)->post(route('documentos_generales.store'), datosDocumento($cf3j_vacios))
-        ->assertSessionHasErrors(['numero', 'fecha_documento', 'relacionado']);
-    $this->post(route('documentos_generales.store'), datosDocumento(['tipo' => 'REGLAMENTO', ...$cf3j_vacios]))
-        ->assertSessionHasErrors(['fecha_documento'])->assertSessionDoesntHaveErrors(['numero', 'relacionado']);
+        ->assertSessionHasErrors($cf3j_faltan)
+        ->assertSessionDoesntHaveErrors(array_diff(DocumentoGeneral::CAMPOS_POR_TIPO, $cf3j_faltan));
 
-    expect(subirDocumento($this, $this->contador, ['tipo' => 'OTRO', ...$cf3j_vacios])->numero)->toBeNull()
-        ->and(subirDocumento($this, $this->contador, ['tipo' => 'REGLAMENTO'])->relacionado)->toBeNull();
+    expect(subirDocumento($this, $this->contador, ['tipo' => $cf3j_tipo, 'codigo' => ''])->codigo)->toBeNull();
+})->with([
+    ['CONTRATO', ['referencia', 'razon_social']],
+    ['SOLICITUD_GERENCIA', ['referencia', 'razon_social']],
+    ['SOLICITUD_CONTABILIDAD', ['referencia', 'razon_social']],
+    ['ORDEN_SERVICIO', ['razon_social']],
+]);
+
+test('sin referencia, el documento se nombra con su tipo y su código o razón social', function () {
+    $cf3j_datos = ['tipo' => 'ORDEN_SERVICIO', 'referencia' => ''];
+
+    expect(subirDocumento($this, $this->contador, $cf3j_datos)->titulo())->toBe('Orden de servicio CF3J-015/2025')
+        ->and(subirDocumento($this, $this->contador, [...$cf3j_datos, 'codigo' => ''])->titulo())->toBe('Orden de servicio JUAN PÉREZ MAMANI');
 });
 
 test('rechaza datos mal formados y archivos que no son PDF o pesan demasiado', function () {
     $cf3j_casos = [
-        [['tipo' => 'FACTURA'], 'tipo'],
+        [['tipo' => 'MEMORANDUM'], 'tipo'],
         [['tipo' => ['CONTRATO']], 'tipo'],
-        [['titulo' => ''], 'titulo'],
-        [['titulo' => '<b>Hola</b>'], 'titulo'],
-        [['fecha_documento' => '2205-03-10'], 'fecha_documento'],
-        [['fecha_documento' => '10/03/2025'], 'fecha_documento'],
-        [['datos_adicionales' => 'texto'], 'datos_adicionales'],
-        [['datos_adicionales' => ['texto']], 'datos_adicionales.0'],
-        [['datos_adicionales' => [['dato' => '', 'valor' => '2']]], 'datos_adicionales.0.dato'],
-        [['datos_adicionales' => [['dato' => 'Versión', 'valor' => '1'], ['dato' => 'versión', 'valor' => '2']]], 'datos_adicionales.0.dato'],
-        [['datos_adicionales' => array_map(fn ($cf3j_numero) => ['dato' => "Dato {$cf3j_numero}", 'valor' => '1'], range(1, 11))], 'datos_adicionales'],
+        [['codigo' => 'ST-SOL-007/2025X'], 'codigo'], // 16 caracteres
+        [['codigo' => 'ST 07/2025'], 'codigo'],
+        [['codigo' => 'ST_07.2025'], 'codigo'],
+        [['codigo' => '-/-'], 'codigo'],
+        [['codigo' => ['x']], 'codigo'],
+        [['referencia' => '<b>Hola</b>'], 'referencia'],
+        [['referencia' => str_repeat('a', 151)], 'referencia'],
+        [['razon_social' => str_repeat('a', 151)], 'razon_social'],
         [['archivo' => null], 'archivo'],
         [['archivo' => UploadedFile::fake()->create('foto.jpg', 50, 'image/jpeg')], 'archivo'],
         [['archivo' => UploadedFile::fake()->create('grande.pdf', DocumentoGeneral::MAX_KB + 1, 'application/pdf')], 'archivo'],
@@ -120,46 +127,46 @@ test('rechaza datos mal formados y archivos que no son PDF o pesan demasiado', f
     }
 
     expect(DocumentoGeneral::count())->toBe(0)
-        ->and(Storage::disk(DocumentoGeneral::DISCO)->allFiles())->toBe([]);
+        ->and(Storage::disk(DocumentoGeneral::DISCO)->allFiles())->toBe([])
+        ->and(subirDocumento($this, $this->contador, ['codigo' => 'ST-SOL-007/2025'])->codigo)->toBe('ST-SOL-007/2025'); // 15 justos
 });
 
-test('busca por cualquier dato, sin tildes, en cualquier orden y con una parte del número', function () {
+test('busca por cualquier dato, sin tildes, en cualquier orden y con una parte del código', function () {
     subirDocumento($this, $this->contador);
-    subirDocumento($this, $this->contador, ['tipo' => 'ORDEN_SERVICIO', 'titulo' => 'Reparación eléctrica', 'numero' => 'ST-SOL-07/2025', 'fecha_documento' => '2025-07-22',
-        'relacionado' => 'María Quispe', 'datos_adicionales' => [['dato' => 'Área', 'valor' => 'Mantenimiento 100%']]]);
+    subirDocumento($this, $this->contador, ['tipo' => 'ORDEN_SERVICIO', 'codigo' => 'ST-SOL-07/2025', 'referencia' => 'Reparación eléctrica al 100%', 'razon_social' => 'María Quispe']);
 
     foreach ([
         'mamani PEREZ' => 'Alquiler del pabellón Quirquincho',
         'pabellón' => 'Alquiler del pabellón Quirquincho',
-        'sol-07' => 'Reparación eléctrica',
-        'area mantenimiento' => 'Reparación eléctrica',
-        '22/07/2025' => 'Reparación eléctrica',
-        '100%' => 'Reparación eléctrica',
+        'sol-07' => 'Reparación eléctrica al 100%',
+        'orden maria' => 'Reparación eléctrica al 100%',
+        '100%' => 'Reparación eléctrica al 100%',
     ] as $cf3j_buscar => $cf3j_titulo) {
         expect(titulosDocumentos($this, $this->contador, ['buscar' => $cf3j_buscar]))->toBe([$cf3j_titulo]);
     }
 
-    expect(titulosDocumentos($this, $this->contador, ['buscar' => 'perez mantenimiento']))->toBe([])
+    expect(titulosDocumentos($this, $this->contador, ['buscar' => 'perez electrica']))->toBe([])
         ->and(titulosDocumentos($this, $this->contador, ['buscar' => '_']))->toBe([])
         ->and(titulosDocumentos($this, $this->contador, ['buscar' => ['x']]))->toHaveCount(2);
 });
 
-test('filtra por tipo y por la fecha del documento, con los extremos incluidos', function () {
-    subirDocumento($this, $this->contador, ['titulo' => 'Marzo']);
-    subirDocumento($this, $this->contador, ['titulo' => 'Julio', 'tipo' => 'SOLICITUD', 'fecha_documento' => '2025-07-22']);
-    subirDocumento($this, $this->contador, ['titulo' => 'Sin fecha', 'tipo' => 'OTRO', 'fecha_documento' => '']);
+test('filtra por tipo y por la fecha de subida, con los extremos incluidos', function () {
+    $this->travelTo('2026-03-10 00:00:00');
+    subirDocumento($this, $this->contador, ['referencia' => 'Marzo']);
+    $this->travelTo('2026-07-22 23:59:59');
+    subirDocumento($this, $this->contador, ['referencia' => 'Julio', 'tipo' => 'SOLICITUD_GERENCIA']);
 
-    expect(titulosDocumentos($this, $this->contador))->toBe(['Sin fecha', 'Julio', 'Marzo'])
-        ->and(titulosDocumentos($this, $this->contador, ['tipo' => 'SOLICITUD']))->toBe(['Julio'])
-        ->and(titulosDocumentos($this, $this->contador, ['desde' => '2025-03-10', 'hasta' => '2025-07-22']))->toBe(['Julio', 'Marzo'])
-        ->and(titulosDocumentos($this, $this->contador, ['desde' => '2025-03-11']))->toBe(['Julio'])
-        ->and(titulosDocumentos($this, $this->contador, ['hasta' => '2025-07-21']))->toBe(['Marzo'])
-        ->and(titulosDocumentos($this, $this->contador, ['desde' => '2025-02-31']))->toHaveCount(3);
+    expect(titulosDocumentos($this, $this->contador))->toBe(['Julio', 'Marzo'])
+        ->and(titulosDocumentos($this, $this->contador, ['tipo' => 'SOLICITUD_GERENCIA']))->toBe(['Julio'])
+        ->and(titulosDocumentos($this, $this->contador, ['desde' => '2026-03-10', 'hasta' => '2026-07-22']))->toBe(['Julio', 'Marzo'])
+        ->and(titulosDocumentos($this, $this->contador, ['desde' => '2026-03-11']))->toBe(['Julio'])
+        ->and(titulosDocumentos($this, $this->contador, ['hasta' => '2026-07-21']))->toBe(['Marzo'])
+        ->and(titulosDocumentos($this, $this->contador, ['desde' => '2026-02-31']))->toHaveCount(2);
 });
 
 test('sin ver_todos cada usuario ve solo lo que subió', function () {
-    $cf3j_ajeno = subirDocumento($this, $this->admin, ['titulo' => 'Del administrador']);
-    subirDocumento($this, $this->contador, ['titulo' => 'Del contador', 'numero' => 'OTRO-1']);
+    $cf3j_ajeno = subirDocumento($this, $this->admin, ['referencia' => 'Del administrador']);
+    subirDocumento($this, $this->contador, ['referencia' => 'Del contador', 'codigo' => 'OTRO-1']);
 
     expect(titulosDocumentos($this, $this->contador))->toBe(['Del contador'])
         ->and(titulosDocumentos($this, $this->contador, ['buscar' => 'administrador']))->toBe([])
@@ -172,7 +179,7 @@ test('sin ver_todos cada usuario ve solo lo que subió', function () {
     $this->post(route('documentos_generales.update', $cf3j_ajeno), [])->assertNotFound();
     $this->delete(route('documentos_generales.destroy', $cf3j_ajeno))->assertNotFound();
 
-    expect($cf3j_ajeno->fresh()->titulo)->toBe('Del administrador');
+    expect($cf3j_ajeno->fresh()->referencia)->toBe('Del administrador');
 });
 
 test('ver_todos permite ver y descargar los ajenos, pero no cambiarlos', function () {
@@ -204,40 +211,37 @@ test('cada acción exige su permiso', function () {
     $this->actingAs(Usuario::factory()->create())->get(route('documentos_generales.index'))->assertForbidden();
 });
 
-test('avisa si el número ya existe en el mismo tipo y nombra el documento solo a quien puede verlo', function () {
+test('avisa si el código ya existe en el mismo tipo y nombra el documento solo a quien puede verlo', function () {
     subirDocumento($this, $this->admin);
 
     $this->actingAs($this->contador)->post(route('documentos_generales.store'), datosDocumento())->assertSessionHasErrors([
-        'confirmacion' => 'Ya existe un documento del tipo Contrato con el número CF3J-015/2025. ¿Desea guardarlo de todos modos?',
+        'confirmacion' => 'Ya existe un documento del tipo Contrato con el código CF3J-015/2025. ¿Desea guardarlo de todos modos?',
     ]);
     $this->actingAs($this->admin)->post(route('documentos_generales.store'), datosDocumento())->assertSessionHasErrors([
-        'confirmacion' => 'Ya existe un documento del tipo Contrato con el número CF3J-015/2025: «Alquiler del pabellón Quirquincho». ¿Desea guardarlo de todos modos?',
+        'confirmacion' => 'Ya existe un documento del tipo Contrato con el código CF3J-015/2025: «Alquiler del pabellón Quirquincho». ¿Desea guardarlo de todos modos?',
     ]);
 
     // Con la confirmación se guarda; en otro tipo no hay aviso
     $cf3j_repetido = subirDocumento($this, $this->contador, ['confirmado' => true]);
-    subirDocumento($this, $this->contador, ['tipo' => 'SOLICITUD']);
+    subirDocumento($this, $this->contador, ['tipo' => 'SOLICITUD_GERENCIA']);
     expect(DocumentoGeneral::count())->toBe(3);
 
-    // Al editar sin cambiar el número no se vuelve a preguntar
-    $this->post(route('documentos_generales.update', $cf3j_repetido), datosDocumento(['titulo' => 'Otro título', 'archivo' => null]))->assertSessionHasNoErrors();
+    // Al editar sin cambiar el código no se vuelve a preguntar
+    $this->post(route('documentos_generales.update', $cf3j_repetido), datosDocumento(['referencia' => 'Otro título', 'archivo' => null]))->assertSessionHasNoErrors();
 });
 
 test('al editar conserva quién lo subió, actualiza la búsqueda y cambia el PDF solo si se envía otro', function () {
     $cf3j_documento = subirDocumento($this, $this->contador);
     $cf3j_ruta = $cf3j_documento->ruta_archivo;
 
-    // Sin filas de datos adicionales el navegador no envía el campo
-    $cf3j_datos = datosDocumento(['titulo' => 'Alquiler corregido', 'archivo' => null]);
-    unset($cf3j_datos['datos_adicionales']);
+    $cf3j_datos = datosDocumento(['referencia' => 'Alquiler corregido', 'archivo' => null]);
     $this->actingAs($this->admin)->post(route('documentos_generales.update', $cf3j_documento), $cf3j_datos)
         ->assertSessionHasNoErrors()->assertRedirect(route('documentos_generales.show', $cf3j_documento));
 
     $cf3j_documento->refresh();
     expect($cf3j_documento->ruta_archivo)->toBe($cf3j_ruta)
         ->and($cf3j_documento->usuario_id)->toBe($this->contador->id)
-        ->and($cf3j_documento->datos_adicionales)->toBe([])
-        ->and($cf3j_documento->texto_busqueda)->toContain('alquiler corregido')->not->toContain('vigencia');
+        ->and($cf3j_documento->texto_busqueda)->toContain('alquiler corregido')->not->toContain('quirquincho');
 
     $this->post(route('documentos_generales.update', $cf3j_documento), datosDocumento())->assertSessionHasNoErrors();
     Storage::disk(DocumentoGeneral::DISCO)->assertMissing($cf3j_ruta);

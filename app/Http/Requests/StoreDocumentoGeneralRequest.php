@@ -14,22 +14,21 @@ class StoreDocumentoGeneralRequest extends FormRequest
 {
     use NormalizaTextos, PideConfirmacion;
 
-    // Número o código: letras, números, espacios y . - / _ °
-    public const NUMERO = '/^[\pL\pN\s.\-\/_°]+$/u';
-
     // El permiso ya lo valida el middleware del controlador
     public function authorize(): bool
     {
         return true;
     }
 
-    // Limpia los textos, quita lo que el tipo no pide y los datos adicionales sin valor
+    // Limpia los textos, pasa a mayúsculas el código y la razón social, y quita lo que el tipo no pide
     protected function prepareForValidation(): void
     {
-        $this->limpiarCampos(['titulo', 'numero', 'relacionado', 'descripcion']);
+        $this->limpiarCampos(DocumentoGeneral::CAMPOS_POR_TIPO);
 
-        if (is_string($this->input('numero'))) {
-            $this->merge(['numero' => mb_strtoupper($this->input('numero'))]);
+        foreach (['codigo', 'razon_social'] as $cf3j_campo) {
+            if (is_string($this->input($cf3j_campo))) {
+                $this->merge([$cf3j_campo => mb_strtoupper($this->input($cf3j_campo))]);
+            }
         }
 
         if ($cf3j_tipo = $this->tipoElegido()) {
@@ -39,18 +38,6 @@ class StoreDocumentoGeneralRequest extends FormRequest
                 }
             }
         }
-
-        // Sin filas el navegador no envía el campo: cuenta como lista vacía
-        $cf3j_datos = $this->input('datos_adicionales') ?? [];
-        if (is_array($cf3j_datos)) {
-            $this->merge(['datos_adicionales' => collect($cf3j_datos)
-                ->map(fn ($cf3j_fila) => is_array($cf3j_fila) ? [
-                    'dato' => $this->textoLimpio($cf3j_fila['dato'] ?? null),
-                    'valor' => $this->textoLimpio($cf3j_fila['valor'] ?? null),
-                ] : $cf3j_fila)
-                ->reject(fn ($cf3j_fila) => is_array($cf3j_fila) && in_array($cf3j_fila['valor'], [null, ''], true))
-                ->values()->all()]);
-        }
     }
 
     // Reglas de cada campo
@@ -58,20 +45,14 @@ class StoreDocumentoGeneralRequest extends FormRequest
     {
         return [
             'tipo' => ['required', 'string', Rule::in(array_keys(DocumentoGeneral::TIPOS))],
-            'titulo' => ['required', 'string', 'max:150', 'regex:'.self::TEXTO_DESCRIPTIVO],
-            'numero' => [$this->segunTipo('numero'), 'string', 'max:50', 'regex:'.self::NUMERO],
-            'fecha_documento' => [$this->segunTipo('fecha_documento'), 'date_format:Y-m-d', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYear()->toDateString()],
-            'relacionado' => [$this->segunTipo('relacionado'), 'string', 'max:150', 'regex:'.self::TEXTO_DESCRIPTIVO],
-            'descripcion' => ['nullable', 'string', 'max:300', 'regex:'.self::TEXTO_DESCRIPTIVO],
-            'datos_adicionales' => ['present', 'array', 'max:'.DocumentoGeneral::MAX_DATOS],
-            'datos_adicionales.*' => ['array:dato,valor'],
-            'datos_adicionales.*.dato' => ['required', 'string', 'max:40', 'distinct:ignore_case', 'regex:'.self::TEXTO_DESCRIPTIVO],
-            'datos_adicionales.*.valor' => ['required', 'string', 'max:150', 'regex:'.self::TEXTO_DESCRIPTIVO],
+            'codigo' => [$this->segunTipo('codigo'), 'string', 'max:'.DocumentoGeneral::MAX_CODIGO, 'regex:'.DocumentoGeneral::CODIGO],
+            'referencia' => [$this->segunTipo('referencia'), 'string', 'max:'.DocumentoGeneral::MAX_REFERENCIA, 'regex:'.self::TEXTO_DESCRIPTIVO],
+            'razon_social' => [$this->segunTipo('razon_social'), 'string', 'max:'.DocumentoGeneral::MAX_RAZON_SOCIAL, 'regex:'.self::TEXTO_DESCRIPTIVO],
             'archivo' => [$this->reglaArchivo(), 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:'.DocumentoGeneral::MAX_KB],
         ];
     }
 
-    // Avisa si ya hay otro documento del mismo tipo con ese número (puede ser una versión nueva)
+    // Avisa si ya hay otro documento del mismo tipo con ese código (puede ser una versión nueva)
     public function after(): array
     {
         return [
@@ -87,18 +68,9 @@ class StoreDocumentoGeneralRequest extends FormRequest
         return [
             'tipo.required' => 'Elija el tipo de documento.',
             'tipo.in' => 'Elija un tipo de documento de la lista.',
-            'titulo.regex' => $cf3j_signos,
-            'relacionado.regex' => $cf3j_signos,
-            'descripcion.regex' => $cf3j_signos,
-            'numero.regex' => 'Solo se permiten letras, números, espacios y los signos . - / _ °',
-            'fecha_documento.date_format' => 'Escriba una fecha válida.',
-            'fecha_documento.after_or_equal' => 'Revise el año de la fecha: no puede ser anterior a 1950.',
-            'fecha_documento.before_or_equal' => 'Revise el año de la fecha: está a más de un año de hoy.',
-            'datos_adicionales.max' => 'Se pueden agregar hasta '.DocumentoGeneral::MAX_DATOS.' datos adicionales.',
-            'datos_adicionales.*.dato.required' => 'Escriba el nombre del dato.',
-            'datos_adicionales.*.dato.distinct' => 'Este dato está repetido.',
-            'datos_adicionales.*.dato.regex' => $cf3j_signos,
-            'datos_adicionales.*.valor.regex' => $cf3j_signos,
+            'codigo.regex' => 'El código solo admite letras, números, guiones y barras inclinadas (/), sin espacios.',
+            'referencia.regex' => $cf3j_signos,
+            'razon_social.regex' => $cf3j_signos,
             'archivo.required' => 'Elija el PDF del documento.',
             'archivo.file' => 'No se pudo recibir el archivo; vuelva a intentarlo.',
             'archivo.uploaded' => 'No se pudo subir el archivo: puede superar el tamaño que acepta el servidor.',
@@ -114,13 +86,9 @@ class StoreDocumentoGeneralRequest extends FormRequest
         $cf3j_tipo = $this->tipoElegido();
 
         return [
-            'titulo' => 'título',
-            'descripcion' => 'descripción',
-            'numero' => $cf3j_tipo['numero']['etiqueta'] ?? 'número',
-            'fecha_documento' => $cf3j_tipo['fecha_documento']['etiqueta'] ?? 'fecha',
-            'relacionado' => $cf3j_tipo['relacionado']['etiqueta'] ?? 'persona o empresa',
-            'datos_adicionales.*.dato' => 'dato',
-            'datos_adicionales.*.valor' => 'valor',
+            'codigo' => mb_strtolower($cf3j_tipo['codigo']['etiqueta'] ?? 'código'),
+            'referencia' => mb_strtolower($cf3j_tipo['referencia']['etiqueta'] ?? 'referencia'),
+            'razon_social' => mb_strtolower($cf3j_tipo['razon_social']['etiqueta'] ?? 'razón social'),
         ];
     }
 
@@ -130,16 +98,16 @@ class StoreDocumentoGeneralRequest extends FormRequest
         return 'required';
     }
 
-    // Texto del aviso de número repetido; null si no hay otro
+    // Texto del aviso de código repetido; null si no hay otro
     protected function avisoRepetido(): ?string
     {
-        if ($this->input('numero') === null) {
+        if ($this->input('codigo') === null) {
             return null;
         }
 
         $cf3j_otros = DocumentoGeneral::query()
             ->where('tipo', $this->input('tipo'))
-            ->where('numero', $this->input('numero'))
+            ->where('codigo', $this->input('codigo'))
             ->when($this->route('documento'), fn ($cf3j_consulta, $cf3j_actual) => $cf3j_consulta->whereKeyNot($cf3j_actual->id))
             ->orderByDesc('id')->get();
 
@@ -147,11 +115,11 @@ class StoreDocumentoGeneralRequest extends FormRequest
             return null;
         }
 
-        // El título se dice solo si el usuario puede ver ese documento
+        // El otro documento se nombra solo si el usuario puede ver ese documento
         $cf3j_visible = $cf3j_otros->first(fn (DocumentoGeneral $cf3j_otro) => $cf3j_otro->puedeVerlo($this->user()));
 
-        return "Ya existe un documento del tipo {$this->tipoElegido()['nombre']} con el número {$this->input('numero')}"
-            .($cf3j_visible ? ": «{$cf3j_visible->titulo}»" : '').'. ¿Desea guardarlo de todos modos?';
+        return "Ya existe un documento del tipo {$this->tipoElegido()['nombre']} con el código {$this->input('codigo')}"
+            .($cf3j_visible ? ": «{$cf3j_visible->titulo()}»" : '').'. ¿Desea guardarlo de todos modos?';
     }
 
     // Configuración del tipo elegido; null si no es válido
