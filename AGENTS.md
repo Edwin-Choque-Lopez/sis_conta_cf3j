@@ -23,7 +23,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
-| Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General, Estado de Resultados, Evolución del Patrimonio y Flujo de Efectivo (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados`, `reportes.evolucion_patrimonio`, `reportes.flujo_efectivo` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/evolucion_patrimonio/flujo_efectivo/exportar` |
+| Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General, Estado de Resultados, Evolución del Patrimonio, Flujo de Efectivo y Archivo para el SIAT (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados`, `reportes.evolucion_patrimonio`, `reportes.flujo_efectivo`, `reportes.archivo_siat` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/evolucion_patrimonio/flujo_efectivo/archivo_siat/exportar` |
 | Demás reportes, activos fijos, depreciación, documentos generales, auditoría | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático) y `personas:repetidas` (lista los CI que
@@ -250,7 +250,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Al cambiar la fecha del comprobante, Vue pide `?fecha_cotizacion=` (`router.reload` solo de `cotizacion`) y respeta el valor escrito a mano.
 
 ### Reglas de reportes
-- Solo leen comprobantes. La lógica está en `app/Reportes` (`Periodo`, `LibroDiario`, `LibroMayor`, `SumasYSaldos`, `SaldosCuentas`, `BalanceGeneral`, `EstadoResultados`, `EvolucionPatrimonio`, `FlujoEfectivo`, trait `LeeAsientos`) y la usan la pantalla, el Excel y el PDF.
+- Solo leen comprobantes. La lógica está en `app/Reportes` (`Periodo`, `LibroDiario`, `LibroMayor`, `SumasYSaldos`, `SaldosCuentas`, `BalanceGeneral`, `EstadoResultados`, `EvolucionPatrimonio`, `FlujoEfectivo`, `EstadosFinancieros`, trait `LeeAsientos`) y la usan la pantalla, el Excel y el PDF.
   Se agregan de uno en uno, con aprobación del usuario; cada uno suma su permiso y su opción
   en el grupo Reportes de `menu.js`: Libros, Estados financieros (sumas y saldos, resultados y, después, balance de apertura, balance general,
   evolución del patrimonio y flujo de efectivo) y Análisis (notas, razones, gráficos). No hay página índice de reportes y los pendientes no se muestran.
@@ -262,8 +262,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - **Balance de Sumas y Saldos** (formato del SIAT): siempre desde el 1 de enero (`Periodo::desdeInicioDeGestion()`, solo se elige `?hasta=`) y sin los asientos
   `CIERRE`. Solo cuentas analíticas con movimiento (también con saldo cero). `Cuenta::codigoSiat()` divide el código en cinco: 2010301101 → 2, 1, 3, 001, 101 (el
   nivel 6 sale como quinto). El Excel no lleva fórmulas y se llama `SIAT-SUMASYSALDOS-NIT-AAAA-MM`; el PDF lleva firmas.
-- **Estados financieros con la estructura de iContab** (`../Reportes_ICONTAB`, 28/12/2026): los cuatro listos; falta el
-    archivo único del SIAT. **Sumas y Saldos no se cambia.**
+- **Estados financieros con la estructura de iContab** (`../Reportes_ICONTAB`, 28/12/2026): los cuatro y el archivo único
+    del SIAT, listos; falta el análisis gráfico en PDF. **Sumas y Saldos no se cambia.**
   - `SaldosCuentas` es la base: saldos iniciales (asiento `APERTURA` o, si no existe, los finales de la gestión anterior, con aviso), movimientos sin
     `CIERRE`, resultado y saldos finales, todo como debe − haber en centavos. El resultado se suma en `CUENTA_RESULTADO` (3010401001).
   - `SaldosCuentas::arbol()`: niveles 1 a 4 y debajo solo las cuentas de movimiento con saldo; el nivel 6 sale como quinto y los padres de bloque se
@@ -282,6 +282,9 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
     (previsión para incobrables, depreciación). El resultado de la gestión entra completo en Operación; el de gestiones anteriores que siga en 3010401001 se
     suma a Resultados Acumulados (`CUENTA_ACUMULADOS`), así su traspaso no es un flujo y los retiros quedan en Financiación. `cuadra()`: el efectivo final es
     el de las cuentas de efectivo del Balance.
+  - **Archivo para el SIAT** (`EstadosFinancieros`, `ArchivoSiatExportador`): `SIAT-ESTADOSFINANCIEROS-NIT-AAAA-12.xlsx` con las hojas `BG`, `ER`, `EEP` y `EFE`,
+    siempre al 31 de diciembre y con los mismos `SaldosCuentas`. `?gestion=` (por defecto la anterior o, si no tiene comprobantes, la actual). La página muestra
+    un control por hoja y los avisos (gestión sin terminar o abierta); con algo por revisar, pide confirmar pero no impide descargar.
 - **PDF:** letra y encabezado del comprobante (`pdf/partes/estilos-libro` y `encabezado-libro`), todo en negro. DomPDF gasta mucha memoria: una tabla por
   asiento o por hoja (nunca una sola larga), `prepararPdfLargo()` y un tope `MAX_FILAS_PDF` con aviso.
 
@@ -385,7 +388,7 @@ app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + r
 app/Models/                    Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
 app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
 app/Support/                   Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV) y EtiquetasPermisos
-app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos, SaldosCuentas, BalanceGeneral, EstadoResultados, EvolucionPatrimonio, FlujoEfectivo)
+app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos, SaldosCuentas, BalanceGeneral, EstadoResultados, EvolucionPatrimonio, FlujoEfectivo, EstadosFinancieros)
 app/Exports/                   Exportadores (CSV, Excel, PDF); Concerns/FormatoReporte tiene el formato común, Concerns/ExportaEstado el de los estados y Hojas/ sus hojas de Excel
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo; limitador del login
 bootstrap/app.php              Registro de middleware (cabeceras, Inertia), alias de Spatie y `activo`, errores 413 y 419
@@ -543,7 +546,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
   (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` (`Storage::fake()` y `UploadedFile::fake()`),
-  `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `BalanceGeneralTest` (y la base `SaldosCuentas`), `EstadoResultadosTest`, `EvolucionPatrimonioTest`, `FlujoEfectivoTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
+  `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `BalanceGeneralTest` (y la base `SaldosCuentas`), `EstadoResultadosTest`, `EvolucionPatrimonioTest`, `FlujoEfectivoTest`, `ArchivoSiatTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
   (nombres, cheques y personas repetidas); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
@@ -597,8 +600,8 @@ composer audit && npm audit                       # fallos de seguridad conocido
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 61 permisos, `Gate::before` y el módulo Roles).
-- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (48 permisos: todo menos usuarios,
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 62 permisos, `Gate::before` y el módulo Roles).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (49 permisos: todo menos usuarios,
   personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
 - Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).

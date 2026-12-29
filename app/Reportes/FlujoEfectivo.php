@@ -26,9 +26,10 @@ class FlujoEfectivo
 
     private int $efectivoFinal = 0;
 
-    public function __construct(public readonly Periodo $periodo)
+    // Los saldos se pueden compartir entre estados del mismo período
+    public function __construct(public readonly Periodo $periodo, ?SaldosCuentas $cf3j_saldos = null)
     {
-        $this->saldos = new SaldosCuentas($periodo);
+        $this->saldos = $cf3j_saldos ?? new SaldosCuentas($periodo);
     }
 
     // Cuentas que variaron, primero el resultado de la gestión y después por código: saldos en su sentido y efecto en el efectivo, en centavos
@@ -61,7 +62,15 @@ class FlujoEfectivo
     // ¿El efectivo final es el saldo de las cuentas de efectivo en el balance general?
     public function cuadra(): bool
     {
-        return $this->totales()['final'] === $this->efectivoFinal;
+        return $this->totales()['final'] === $this->efectivoEnBalance();
+    }
+
+    // Saldo al corte de las cuentas de efectivo
+    public function efectivoEnBalance(): int
+    {
+        $this->calcular();
+
+        return $this->efectivoFinal;
     }
 
     // Lo que se debe revisar antes de presentarlo

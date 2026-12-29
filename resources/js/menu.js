@@ -45,6 +45,7 @@ export const menu = [
                     { label: 'Estado de Resultados', ruta: 'reportes.estado_resultados', permiso: 'reportes.estado_resultados' },
                     { label: 'Evolución del Patrimonio', ruta: 'reportes.evolucion_patrimonio', permiso: 'reportes.evolucion_patrimonio' },
                     { label: 'Flujo de Efectivo', ruta: 'reportes.flujo_efectivo', permiso: 'reportes.flujo_efectivo' },
+                    { label: 'Archivo para el SIAT', ruta: 'reportes.archivo_siat', permiso: 'reportes.archivo_siat' },
                 ],
             },
         ],

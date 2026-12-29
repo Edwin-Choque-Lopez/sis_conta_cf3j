@@ -23,9 +23,10 @@ class EvolucionPatrimonio
 
     private ?array $filas = null;
 
-    public function __construct(public readonly Periodo $periodo)
+    // Los saldos se pueden compartir entre estados del mismo período
+    public function __construct(public readonly Periodo $periodo, ?SaldosCuentas $cf3j_saldos = null)
     {
-        $this->saldos = new SaldosCuentas($periodo);
+        $this->saldos = $cf3j_saldos ?? new SaldosCuentas($periodo);
     }
 
     // Cuentas de patrimonio con saldo o movimiento, en orden de código: [id, codigo, nombre]

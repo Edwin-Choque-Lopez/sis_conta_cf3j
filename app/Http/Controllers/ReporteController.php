@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\ArchivoSiatExportador;
 use App\Exports\BalanceGeneralExportador;
 use App\Exports\EstadoResultadosExportador;
 use App\Exports\EvolucionPatrimonioExportador;
@@ -16,6 +17,7 @@ use App\Models\Cuenta;
 use App\Models\Gestion;
 use App\Reportes\BalanceGeneral;
 use App\Reportes\EstadoResultados;
+use App\Reportes\EstadosFinancieros;
 use App\Reportes\EvolucionPatrimonio;
 use App\Reportes\FlujoEfectivo;
 use App\Reportes\LibroDiario;
@@ -47,7 +49,8 @@ class ReporteController extends Controller implements HasMiddleware
             new Middleware('permission:reportes.estado_resultados', only: ['estadoResultados', 'exportarEstadoResultados']),
             new Middleware('permission:reportes.evolucion_patrimonio', only: ['evolucionPatrimonio', 'exportarEvolucionPatrimonio']),
             new Middleware('permission:reportes.flujo_efectivo', only: ['flujoEfectivo', 'exportarFlujoEfectivo']),
-            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados', 'exportarEvolucionPatrimonio', 'exportarFlujoEfectivo']),
+            new Middleware('permission:reportes.archivo_siat', only: ['archivoSiat', 'exportarArchivoSiat']),
+            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados', 'exportarEvolucionPatrimonio', 'exportarFlujoEfectivo', 'exportarArchivoSiat']),
         ];
     }
 
@@ -293,6 +296,36 @@ class ReporteController extends Controller implements HasMiddleware
         return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
     }
 
+    // Archivo para el SIAT: controles de los cuatro estados de una gestión antes de descargarlo
+    public function archivoSiat(Request $cf3j_peticion): Response
+    {
+        $cf3j_estados = $this->estadosFinancieros($cf3j_peticion);
+
+        return Inertia::render('reportes/ArchivoSiat', [
+            'gestion' => $cf3j_estados->gestion,
+            'gestiones' => $this->gestionesVisibles(),
+            'archivo' => (new ArchivoSiatExportador($cf3j_estados))->nombreArchivo(),
+            'controles' => array_map(fn (array $cf3j_control) => [
+                ...$cf3j_control,
+                'importe' => Montos::mostrar($cf3j_control['importe']),
+                'comparado' => Montos::mostrar($cf3j_control['comparado']),
+            ], $cf3j_estados->controles()),
+            'avisos' => $cf3j_estados->avisos(),
+        ]);
+    }
+
+    // Descarga el Excel con las cuatro hojas de la gestión elegida
+    public function exportarArchivoSiat(Request $cf3j_peticion): RespuestaHttp
+    {
+        return (new ArchivoSiatExportador($this->estadosFinancieros($cf3j_peticion)))->excel();
+    }
+
+    // Los cuatro estados de la gestión de la dirección (?gestion=)
+    private function estadosFinancieros(Request $cf3j_peticion): EstadosFinancieros
+    {
+        return new EstadosFinancieros(EstadosFinancieros::gestionElegida($this->textoFiltro($cf3j_peticion, 'gestion')));
+    }
+
     // Fecha de corte de un estado financiero según la dirección (?hasta= o ?gestion=)
     private function corte(Request $cf3j_peticion): Periodo
     {
@@ -309,9 +342,15 @@ class ReporteController extends Controller implements HasMiddleware
                 'desde' => $cf3j_periodo->desde->toDateString(),
                 'hasta' => $cf3j_periodo->hasta->toDateString(),
                 'anual' => $cf3j_periodo->esAnual(),
-                'gestiones' => array_map(fn (int $cf3j_anio) => ['anio' => $cf3j_anio, 'cerrada' => Gestion::estaCerrada($cf3j_anio)], Gestion::aniosVisibles()),
+                'gestiones' => $this->gestionesVisibles(),
             ],
         ];
+    }
+
+    // Gestiones que se pueden elegir y si están cerradas
+    private function gestionesVisibles(): array
+    {
+        return array_map(fn (int $cf3j_anio) => ['anio' => $cf3j_anio, 'cerrada' => Gestion::estaCerrada($cf3j_anio)], Gestion::aniosVisibles());
     }
 
     // Balance de sumas y saldos hasta la fecha de la dirección (por defecto, hoy)

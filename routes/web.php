@@ -101,6 +101,8 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/reportes/flujo-de-efectivo/exportar/{formato}', [ReporteController::class, 'exportarFlujoEfectivo'])
         ->whereIn('formato', ['xlsx', 'pdf'])
         ->name('reportes.flujo_efectivo.exportar');
+    Route::get('/reportes/archivo-siat', [ReporteController::class, 'archivoSiat'])->name('reportes.archivo_siat');
+    Route::get('/reportes/archivo-siat/exportar', [ReporteController::class, 'exportarArchivoSiat'])->name('reportes.archivo_siat.exportar');
 
     // Entidades: personas o empresas (no se eliminan, se desactivan)
     Route::resource('entidades', EntidadController::class)

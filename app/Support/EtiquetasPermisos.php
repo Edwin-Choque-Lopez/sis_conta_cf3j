@@ -41,6 +41,7 @@ class EtiquetasPermisos
         'reportes.estado_resultados' => 'Estado de resultados',
         'reportes.evolucion_patrimonio' => 'Evolución del patrimonio',
         'reportes.flujo_efectivo' => 'Flujo de efectivo',
+        'reportes.archivo_siat' => 'Archivo de los estados financieros para el SIAT',
         'usuarios.asignar_roles' => 'Asignar roles',
         'usuarios.restablecer_password' => 'Restablecer contraseña',
     ];

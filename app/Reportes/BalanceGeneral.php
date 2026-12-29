@@ -19,9 +19,10 @@ class BalanceGeneral
     // Filas del balance, una vez calculadas
     private ?array $filas = null;
 
-    public function __construct(public readonly Periodo $periodo)
+    // Los saldos se pueden compartir entre estados del mismo período
+    public function __construct(public readonly Periodo $periodo, ?SaldosCuentas $cf3j_saldos = null)
     {
-        $this->saldos = new SaldosCuentas($periodo);
+        $this->saldos = $cf3j_saldos ?? new SaldosCuentas($periodo);
     }
 
     // Cuentas con saldo en orden de código, con su nivel (1 a 5), su nota y su importe en centavos
