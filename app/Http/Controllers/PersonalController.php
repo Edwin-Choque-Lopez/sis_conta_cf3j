@@ -9,7 +9,6 @@ use App\Http\Requests\UpdatePersonalRequest;
 use App\Models\Entidad;
 use App\Models\Personal;
 use App\Models\Usuario;
-use App\Support\Auditoria;
 use App\Support\Busqueda;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,7 +72,7 @@ class PersonalController extends Controller implements HasMiddleware
 
     public function store(StorePersonalRequest $cf3j_peticion): RedirectResponse
     {
-        $cf3j_personalNuevo = Auditoria::crear(fn () => Personal::create($cf3j_peticion->validated()));
+        $cf3j_personalNuevo = Personal::create($cf3j_peticion->validated());
 
         Inertia::flash('success', "Personal {$cf3j_personalNuevo->nombre_completo} registrado correctamente.");
 
@@ -120,7 +119,7 @@ class PersonalController extends Controller implements HasMiddleware
             return $this->sinPermisoSobre();
         }
 
-        Auditoria::editar($personal, fn () => $personal->update($cf3j_peticion->validated()));
+        $personal->update($cf3j_peticion->validated());
 
         Inertia::flash('success', "Personal {$personal->nombre_completo} actualizado correctamente.");
 
@@ -162,7 +161,7 @@ class PersonalController extends Controller implements HasMiddleware
             return back();
         }
 
-        Auditoria::editar($personal, fn () => $personal->update(['estado' => ! $personal->estado]), $personal->estado ? 'DESACTIVAR' : 'ACTIVAR');
+        $personal->update(['estado' => ! $personal->estado]);
 
         Inertia::flash('success', $personal->estado
             ? "Personal {$personal->nombre_completo} activado."

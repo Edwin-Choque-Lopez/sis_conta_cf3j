@@ -8,7 +8,7 @@ class EtiquetasPermisos
     // Título y descripción de cada módulo
     public const MODULOS = [
         'activos_fijos' => ['Activos fijos', 'Bienes de la empresa'],
-        'auditoria' => ['Auditoría', 'Historial de cambios del sistema'],
+        'auditoria' => ['Auditoría', 'Cambios en comprobantes y gestiones'],
         'comprobantes' => ['Comprobantes', 'Ingresos, egresos y traspasos'],
         'comprobantes_escaneados' => ['Comprobantes escaneados', 'PDF firmado de cada comprobante'],
         'cotizaciones' => ['Cotizaciones', 'Dólar y UFV de cada día'],
@@ -25,7 +25,7 @@ class EtiquetasPermisos
 
     // Descripción de acciones que necesitan más contexto que su nombre
     public const ACCIONES = [
-        'auditoria.ver' => 'Ver los cambios de todos los usuarios',
+        'auditoria.ver' => 'Ver quién cambió comprobantes y gestiones',
         'auditoria.exportar' => 'Exportar (también necesita Ver)',
         'comprobantes.copiar' => 'Copiar (también necesita Ver y Crear)',
         'comprobantes_escaneados.ver' => 'Ver el PDF escaneado',

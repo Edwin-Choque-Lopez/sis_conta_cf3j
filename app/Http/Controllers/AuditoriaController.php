@@ -29,7 +29,7 @@ class AuditoriaController extends Controller implements HasMiddleware
         ];
     }
 
-    // Listado del más reciente al más antiguo; abre en los comprobantes
+    // Listado del más reciente al más antiguo; abre con los comprobantes y las gestiones
     public function index(Request $cf3j_peticion): Response
     {
         $cf3j_filtros = $this->filtros($cf3j_peticion);
@@ -43,7 +43,7 @@ class AuditoriaController extends Controller implements HasMiddleware
                 ->withQueryString()
                 ->through(fn (AuditoriaRegistro $cf3j_registro) => [...$cf3j_registro->resumen(), 'gestion' => $cf3j_registro->comprobante?->gestion]),
             'filtros' => [...$cf3j_filtros, 'por_pagina' => $this->porPaginaElegido($cf3j_peticion)],
-            'modulos' => [...array_map(fn (array $cf3j_modulo) => $cf3j_modulo['etiqueta'], Auditoria::MODULOS), Auditoria::TODOS => 'Todos los módulos'],
+            'modulos' => array_map(fn (array $cf3j_modulo) => $cf3j_modulo['etiqueta'], Auditoria::MODULOS),
             'moduloDefecto' => Auditoria::MODULO_DEFECTO,
             'acciones' => Auditoria::ACCIONES,
             'usuarios' => [
@@ -69,8 +69,8 @@ class AuditoriaController extends Controller implements HasMiddleware
                 'cambios' => $registro->detalles->map(fn (AuditoriaDetalle $cf3j_detalle) => [
                     'campo' => $cf3j_detalle->campo,
                     'etiqueta' => $cf3j_detalle->etiqueta(),
-                    'anterior' => $this->valorVisible($cf3j_detalle, 'valor_anterior'),
-                    'nuevo' => $this->valorVisible($cf3j_detalle, 'valor_nuevo'),
+                    'anterior' => $cf3j_detalle->valor('valor_anterior'),
+                    'nuevo' => $cf3j_detalle->valor('valor_nuevo'),
                 ]),
             ],
             'comprobante' => $cf3j_comprobante ? [
@@ -105,20 +105,12 @@ class AuditoriaController extends Controller implements HasMiddleware
         $cf3j_accion = $this->textoFiltro($cf3j_peticion, 'accion');
 
         return [
-            'modulo' => isset(Auditoria::MODULOS[$cf3j_modulo]) || $cf3j_modulo === Auditoria::TODOS ? $cf3j_modulo : Auditoria::MODULO_DEFECTO,
+            'modulo' => isset(Auditoria::MODULOS[$cf3j_modulo]) ? $cf3j_modulo : Auditoria::MODULO_DEFECTO,
             'usuario' => ctype_digit($cf3j_usuario) || $cf3j_usuario === AuditoriaRegistro::FILTRO_SISTEMA ? $cf3j_usuario : '',
             'accion' => isset(Auditoria::ACCIONES[$cf3j_accion]) ? $cf3j_accion : '',
             'desde' => $this->fechaFiltro($cf3j_peticion, 'desde'),
             'hasta' => $this->fechaFiltro($cf3j_peticion, 'hasta'),
             'buscar' => $this->textoFiltro($cf3j_peticion, 'buscar'),
         ];
-    }
-
-    // Los permisos se muestran con su nombre legible
-    private function valorVisible(AuditoriaDetalle $cf3j_detalle, string $cf3j_columna): array|string|null
-    {
-        $cf3j_valor = $cf3j_detalle->valor($cf3j_columna);
-
-        return $cf3j_detalle->campo === 'permisos' && is_array($cf3j_valor) ? array_map(AuditoriaDetalle::nombrePermiso(...), $cf3j_valor) : $cf3j_valor;
     }
 }

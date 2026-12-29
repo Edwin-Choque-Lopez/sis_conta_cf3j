@@ -178,7 +178,7 @@ class AuditoriaExportador
         [$cf3j_desde, $cf3j_hasta] = [$cf3j_fecha('desde'), $cf3j_fecha('hasta')];
 
         return implode(' · ', array_filter([
-            Auditoria::MODULOS[$this->filtros['modulo']]['etiqueta'] ?? 'Todos los módulos',
+            Auditoria::MODULOS[$this->filtros['modulo']]['etiqueta'],
             trim(($cf3j_desde ? "Desde el {$cf3j_desde}" : '').($cf3j_hasta ? ($cf3j_desde ? ' hasta el ' : 'Hasta el ').$cf3j_hasta : '')),
             $this->filtros['usuario'] === '' ? null : 'Usuario: '.$this->nombreUsuario($this->filtros['usuario']),
             $this->filtros['accion'] === '' ? null : 'Acción: '.Auditoria::ACCIONES[$this->filtros['accion']],

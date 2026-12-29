@@ -15,9 +15,7 @@ use Illuminate\Support\Str;
 #[Fillable(['usuario_id', 'tipo', 'titulo', 'numero', 'fecha_documento', 'relacionado', 'descripcion', 'datos_adicionales', 'ruta_archivo', 'subido_en'])]
 class DocumentoGeneral extends Model
 {
-    // Lista única de tipos: para agregar uno basta con añadir aquí su bloque (la clave se guarda en la tabla: no la cambie si ya se usó)
-    // numero, fecha_documento y relacionado: su etiqueta en pantalla y si es obligatorio; null = ese tipo no lo pide
-    // sugeridos: datos adicionales que se ofrecen al elegir el tipo, siempre opcionales
+    // Lista única de tipos de documentos, con los campos que cada tipo requiere y su etiqueta para mostrar en el formulario
     public const TIPOS = [
         'CONTRATO' => [
             'nombre' => 'Contrato',

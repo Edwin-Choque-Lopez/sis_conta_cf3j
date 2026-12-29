@@ -9,7 +9,6 @@ use App\Http\Requests\UpdateEntidadRequest;
 use App\Models\DocumentoIdentidad;
 use App\Models\Entidad;
 use App\Models\Personal;
-use App\Support\Auditoria;
 use App\Support\Busqueda;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -89,7 +88,7 @@ class EntidadController extends Controller implements HasMiddleware
 
     public function store(StoreEntidadRequest $cf3j_peticion): RedirectResponse
     {
-        $cf3j_entidadNueva = Auditoria::crear(fn () => Entidad::create($cf3j_peticion->validated()));
+        $cf3j_entidadNueva = Entidad::create($cf3j_peticion->validated());
 
         Inertia::flash('success', "Entidad {$cf3j_entidadNueva->razon_social} registrada correctamente.");
 
@@ -106,7 +105,7 @@ class EntidadController extends Controller implements HasMiddleware
 
     public function update(UpdateEntidadRequest $cf3j_peticion, Entidad $entidad): RedirectResponse
     {
-        Auditoria::editar($entidad, fn () => $entidad->update($cf3j_peticion->validated()));
+        $entidad->update($cf3j_peticion->validated());
 
         Inertia::flash('success', "Entidad {$entidad->razon_social} actualizada correctamente.");
 
@@ -127,7 +126,7 @@ class EntidadController extends Controller implements HasMiddleware
             return back();
         }
 
-        Auditoria::editar($entidad, fn () => $entidad->update(['estado' => ! $entidad->estado]), $entidad->estado ? 'DESACTIVAR' : 'ACTIVAR');
+        $entidad->update(['estado' => ! $entidad->estado]);
 
         Inertia::flash('success', $entidad->estado
             ? "Entidad {$entidad->razon_social} activada."

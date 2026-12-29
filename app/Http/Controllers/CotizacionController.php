@@ -7,12 +7,10 @@ use App\Http\Requests\StoreCotizacionRequest;
 use App\Http\Requests\UpdateCotizacionRequest;
 use App\Models\Comprobante;
 use App\Models\Cotizacion;
-use App\Support\Auditoria;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -63,18 +61,10 @@ class CotizacionController extends Controller implements HasMiddleware
     // Registra a mano la cotización de un día
     public function store(StoreCotizacionRequest $cf3j_peticion): RedirectResponse
     {
-        $cf3j_cotizacion = DB::transaction(function () use ($cf3j_peticion) {
-            $cf3j_cotizacion = Cotizacion::createOrFirst(
-                ['fecha' => $cf3j_peticion->validated('fecha')],
-                [...$cf3j_peticion->safe(['valor_usd', 'valor_ufv']), 'origen' => Cotizacion::ORIGEN_MANUAL],
-            );
-
-            if ($cf3j_cotizacion->wasRecentlyCreated) {
-                Auditoria::registrar('CREAR', $cf3j_cotizacion, [], Auditoria::foto($cf3j_cotizacion));
-            }
-
-            return $cf3j_cotizacion;
-        });
+        $cf3j_cotizacion = Cotizacion::createOrFirst(
+            ['fecha' => $cf3j_peticion->validated('fecha')],
+            [...$cf3j_peticion->safe(['valor_usd', 'valor_ufv']), 'origen' => Cotizacion::ORIGEN_MANUAL],
+        );
 
         // Otra persona (o la API) la guardó en ese mismo momento
         if (! $cf3j_cotizacion->wasRecentlyCreated) {
@@ -91,7 +81,7 @@ class CotizacionController extends Controller implements HasMiddleware
     // Corrige los valores de un día (los comprobantes ya registrados conservan su tipo de cambio)
     public function update(UpdateCotizacionRequest $cf3j_peticion, Cotizacion $cotizacion): RedirectResponse
     {
-        Auditoria::editar($cotizacion, fn () => $cotizacion->update([...$cf3j_peticion->validated(), 'origen' => Cotizacion::ORIGEN_MANUAL]));
+        $cotizacion->update([...$cf3j_peticion->validated(), 'origen' => Cotizacion::ORIGEN_MANUAL]);
         Inertia::flash('success', 'Cotización del '.$cotizacion->fecha->format('d/m/Y').' actualizada.');
 
         return back();

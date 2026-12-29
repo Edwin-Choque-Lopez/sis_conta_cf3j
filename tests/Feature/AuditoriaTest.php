@@ -19,7 +19,6 @@ use Database\Seeders\UsuariosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -123,7 +122,6 @@ test('guardar sin cambiar nada no deja registro', function () {
     $cf3j_comprobante = crearEgresoAuditado($this);
 
     $this->put(route('comprobantes.update', $cf3j_comprobante), egresoAuditado($this))->assertSessionHasNoErrors();
-    $this->put(route('entidades.update', $this->entidad), $this->entidad->only(['tipo_entidad', 'tipo_documento', 'nit_ci', 'razon_social']))->assertSessionHasNoErrors();
 
     expect(AuditoriaRegistro::count())->toBe(1);
 });
@@ -170,11 +168,11 @@ test('si el cambio falla no queda auditoría, y si falla la auditoría no queda 
     AuditoriaDetalle::creating(fn () => throw new RuntimeException('Sin espacio en el disco'));
 
     $this->put(route('comprobantes.update', $cf3j_comprobante), egresoAuditado($this, '500.00', ['glosa_general' => 'Pago de energía eléctrica de junio']))->assertServerError();
-    $this->patch(route('entidades.estado', $this->entidad))->assertServerError();
+    $this->actingAs($this->admin)->patch(route('gestiones.cerrar', 2025))->assertServerError();
 
     expect($cf3j_comprobante->refresh()->glosa_general)->toBe('Pago de energía eléctrica')
         ->and($cf3j_comprobante->detalles()->first()->debe)->toBe('450.00')
-        ->and($this->entidad->refresh()->estado)->toBeTrue()
+        ->and(Gestion::estaCerrada(2025))->toBeFalse()
         ->and(AuditoriaRegistro::count())->toBe(1);
 });
 
@@ -201,112 +199,46 @@ test('el cierre automático es del sistema y no de quien inició sesión', funct
     expect(AuditoriaRegistro::count())->toBe(1) // entrar al sistema no se anota
         ->and(ultimaAuditoria()->only(['usuario_id', 'accion', 'ip_address']))->toBe(['usuario_id' => null, 'accion' => 'CERRAR', 'ip_address' => null])
         ->and(ultimaAuditoria()->nombreUsuario())->toBe('Sistema')
+        ->and(ultimaAuditoria()->resumen()['tipo_cierre'])->toBe('Automático')
         ->and(cambiosAuditoria(ultimaAuditoria()))->toBe(['estado' => ['ABIERTA', 'CERRADA'], 'tipo_cierre' => [null, 'AUTOMATICO']]);
 });
 
-test('el plan de cuentas anota crear, editar, desactivar en cascada y eliminar', function () {
+test('los demás módulos guardan sus cambios sin dejar registro', function () {
     $this->actingAs($this->admin);
+    $cf3j_documento = ['tipo' => 'OTRO', 'titulo' => 'Acta de reunión', 'numero' => '', 'fecha_documento' => '', 'relacionado' => '', 'descripcion' => '', 'datos_adicionales' => []];
+    $cf3j_claves = ['password' => 'secreta123', 'password_confirmation' => 'secreta123'];
 
     $this->post(route('plan_cuentas.store'), ['cuenta_padre_id' => $this->caja->id, 'nombre_cuenta' => 'CAJA CHICA', 'flujo_efectivo' => 'EFECTIVO'])->assertSessionHasNoErrors();
     $cf3j_hija = Cuenta::query()->latest('id')->first();
-    expect(ultimaAuditoria()->accion)->toBe('CREAR')->and(cambiosAuditoria(ultimaAuditoria())['cuenta_padre'])->toBe([null, '101 CAJA']);
-
     $this->put(route('plan_cuentas.update', $cf3j_hija), ['nombre_cuenta' => 'CAJA MENOR', 'flujo_efectivo' => 'EFECTIVO'])->assertSessionHasNoErrors();
-    expect(cambiosAuditoria(ultimaAuditoria()))->toBe(['nombre_cuenta' => ['CAJA CHICA', 'CAJA MENOR']]);
-
-    $this->patch(route('plan_cuentas.estado', $this->caja));
-    expect(ultimaAuditoria()->accion)->toBe('DESACTIVAR')
-        ->and(cambiosAuditoria(ultimaAuditoria()))->toBe(['estado' => ['ACTIVO', 'INACTIVO'], 'subcuentas' => [null, $cf3j_hija->codigo_cuenta]])
-        ->and($cf3j_hija->refresh()->estado)->toBeFalse();
-
+    $this->patch(route('plan_cuentas.estado', $this->caja), ['estado' => false]);
+    expect($cf3j_hija->refresh()->only(['nombre_cuenta', 'estado']))->toBe(['nombre_cuenta' => 'CAJA MENOR', 'estado' => false]);
     $this->delete(route('plan_cuentas.destroy', $cf3j_hija));
-    expect(ultimaAuditoria()->accion)->toBe('ELIMINAR')
-        ->and(ultimaAuditoria()->referencia)->toBe("{$cf3j_hija->codigo_cuenta} CAJA MENOR")
-        ->and(cambiosAuditoria(ultimaAuditoria())['nombre_cuenta'])->toBe(['CAJA MENOR', null]);
-});
+    expect(Cuenta::find($cf3j_hija->id))->toBeNull();
 
-test('entidades, sus documentos y personal quedan anotados', function () {
-    $this->actingAs($this->admin);
-
-    $this->post(route('entidades.store'), ['tipo_entidad' => 'PERSONA', 'nit_ci' => '7654321', 'razon_social' => 'ANA FLORES'])->assertSessionHasNoErrors();
-    expect(cambiosAuditoria(ultimaAuditoria())['estado'])->toBe([null, 'ACTIVO']);
-
-    $cf3j_entidad = Entidad::where('nit_ci', '7654321')->first();
-    $this->patch(route('entidades.estado', $cf3j_entidad));
-    expect(ultimaAuditoria()->accion)->toBe('DESACTIVAR');
-
-    $this->post(route('entidades.documentos.subir', $cf3j_entidad), ['tipo' => 'CI', 'archivo' => pdfAuditado()])->assertSessionHasNoErrors();
-    expect(ultimaAuditoria()->only(['accion', 'referencia', 'comprobante_id']))->toBe(['accion' => 'SUBIR', 'referencia' => 'CI de ANA FLORES', 'comprobante_id' => null]);
-
-    $this->post(route('entidades.documentos.reemplazar', [$cf3j_entidad, $cf3j_entidad->documentosIdentidad()->first()]), ['tipo' => 'CI', 'archivo' => pdfAuditado()])->assertSessionHasNoErrors();
-    expect(ultimaAuditoria()->accion)->toBe('REEMPLAZAR');
+    $this->patch(route('entidades.estado', $this->entidad), ['estado' => false]);
+    $this->post(route('entidades.documentos.subir', $this->entidad), ['tipo' => 'NIT', 'archivo' => pdfAuditado()])->assertSessionHasNoErrors();
+    $this->post(route('entidades.documentos.reemplazar', [$this->entidad, $this->entidad->documentosIdentidad()->first()]), ['tipo' => 'NIT', 'archivo' => pdfAuditado()])->assertSessionHasNoErrors();
+    expect($this->entidad->refresh()->estado)->toBeFalse();
 
     $this->post(route('personal.store'), ['ci' => '1234567', 'nombres' => 'LUIS', 'apellidos' => 'ROJAS', 'cargo' => 'CAJERO'])->assertSessionHasNoErrors();
-    $cf3j_personal = Personal::where('ci', '1234567')->first();
-    $this->put(route('personal.update', $cf3j_personal), ['ci' => '1234567', 'nombres' => 'LUIS', 'apellidos' => 'ROJAS', 'cargo' => 'AUXILIAR'])->assertSessionHasNoErrors();
-    expect(ultimaAuditoria()->referencia)->toBe('LUIS ROJAS')->and(cambiosAuditoria(ultimaAuditoria()))->toBe(['cargo' => ['CAJERO', 'AUXILIAR']]);
-});
-
-test('usuarios y roles quedan anotados y ninguna contraseña se guarda', function () {
-    $this->actingAs($this->admin);
-    $cf3j_personal = Personal::factory()->create();
-
-    $this->post(route('roles.store'), ['name' => 'AUXILIAR', 'permisos' => ['comprobantes.ver', 'entidades.ver']])->assertSessionHasNoErrors();
-    $cf3j_rol = Role::findByName('AUXILIAR');
-    $this->put(route('roles.update', $cf3j_rol), ['name' => 'AUXILIAR', 'permisos' => ['comprobantes.anular', 'comprobantes.ver']])->assertSessionHasNoErrors();
-    expect(cambiosAuditoria(ultimaAuditoria()))->toBe(['permisos' => [['comprobantes.ver', 'entidades.ver'], ['comprobantes.anular', 'comprobantes.ver']]])
-        ->and(ultimaAuditoria()->detalles->first()->filas())->toBe([['Permisos', 'Entidades: Ver', 'Comprobantes: Anular']]);
-
-    $this->post(route('usuarios.store'), ['personal_id' => $cf3j_personal->id, 'email' => 'nuevo@campoferial.com', 'rol' => 'AUXILIAR', 'password' => 'secreta123', 'password_confirmation' => 'secreta123'])->assertSessionHasNoErrors();
+    $this->post(route('roles.store'), ['name' => 'AUXILIAR', 'permisos' => ['comprobantes.ver']])->assertSessionHasNoErrors();
+    $this->put(route('roles.update', Role::findByName('AUXILIAR')), ['name' => 'AUXILIAR', 'permisos' => ['entidades.ver']])->assertSessionHasNoErrors();
+    $this->post(route('usuarios.store'), ['personal_id' => Personal::where('ci', '1234567')->value('id'), 'email' => 'nuevo@campoferial.com', 'rol' => 'AUXILIAR', ...$cf3j_claves])->assertSessionHasNoErrors();
     $cf3j_usuario = Usuario::where('email', 'nuevo@campoferial.com')->first();
-    expect(cambiosAuditoria(ultimaAuditoria())['rol'])->toBe([null, 'AUXILIAR']);
-
     $this->put(route('usuarios.update', $cf3j_usuario), ['email' => 'nuevo@campoferial.com', 'rol' => 'CONTADOR'])->assertSessionHasNoErrors();
-    expect(cambiosAuditoria(ultimaAuditoria()))->toBe(['rol' => ['AUXILIAR', 'CONTADOR']]);
+    $this->patch(route('usuarios.password', $cf3j_usuario), $cf3j_claves)->assertSessionHasNoErrors();
+    $this->delete(route('roles.destroy', Role::findByName('AUXILIAR')));
+    expect($cf3j_usuario->refresh()->getRoleNames()->all())->toBe(['CONTADOR'])->and(Role::where('name', 'AUXILIAR')->exists())->toBeFalse();
 
-    $this->patch(route('usuarios.password', $cf3j_usuario), ['password' => 'otraClave456', 'password_confirmation' => 'otraClave456'])->assertSessionHasNoErrors();
-    expect(ultimaAuditoria()->accion)->toBe('RESTABLECER')->and(cambiosAuditoria(ultimaAuditoria()))->toBe(['password' => [null, 'RESTABLECIDA']]);
-
-    $this->patch(route('usuarios.estado', $cf3j_usuario));
-    expect(ultimaAuditoria()->accion)->toBe('DESACTIVAR');
-
-    $this->delete(route('roles.destroy', $cf3j_rol));
-    expect(ultimaAuditoria()->only(['accion', 'referencia']))->toBe(['accion' => 'ELIMINAR', 'referencia' => 'AUXILIAR']);
-
-    $cf3j_textos = AuditoriaDetalle::query()->get()->toJson();
-    expect($cf3j_textos)->not->toContain('secreta123')->not->toContain('otraClave456')->not->toContain($cf3j_usuario->refresh()->password_hash)->not->toContain('$2y$');
-});
-
-test('documentos generales y cotizaciones de un usuario quedan anotados; la cotización que se pide sola, no', function () {
-    $this->actingAs($this->admin);
-    $cf3j_datos = ['tipo' => 'OTRO', 'titulo' => 'Acta de reunión', 'numero' => '', 'fecha_documento' => '', 'relacionado' => '', 'descripcion' => '', 'datos_adicionales' => [['dato' => 'Lugar', 'valor' => 'Oruro']]];
-
-    $this->post(route('documentos_generales.store'), [...$cf3j_datos, 'archivo' => pdfAuditado()])->assertSessionHasNoErrors();
-    $cf3j_documento = DocumentoGeneral::first();
-    expect(cambiosAuditoria(ultimaAuditoria())['datos_adicionales'])->toBe([null, 'Lugar: Oruro']);
-
-    $this->post(route('documentos_generales.update', $cf3j_documento), [...$cf3j_datos, 'titulo' => 'Acta de directorio'])->assertSessionHasNoErrors();
-    expect(cambiosAuditoria(ultimaAuditoria()))->toBe(['titulo' => ['Acta de reunión', 'Acta de directorio']]);
-
-    $this->delete(route('documentos_generales.destroy', $cf3j_documento));
-    expect(ultimaAuditoria()->only(['accion', 'referencia']))->toBe(['accion' => 'ELIMINAR', 'referencia' => 'Acta de directorio']);
-
-    Http::fake([
-        '*/tc/oficial*' => Http::response(['tc_oficial' => ['regimen' => 'flexible', 'valor' => 11.71, 'fecha' => '2026-07-10', 'desactualizado' => false]]),
-        '*/tc/ufv*' => Http::response(['ufv' => ['valor' => 3.1, 'fecha' => '2026-07-10', 'desactualizado' => false]]),
-    ]);
-    $cf3j_antes = AuditoriaRegistro::count();
-    expect(Cotizacion::delDia('2026-07-10'))->not->toBeNull()->and(AuditoriaRegistro::count())->toBe($cf3j_antes);
-
-    $this->put(route('cotizaciones.update', Cotizacion::first()), ['valor_usd' => '12', 'valor_ufv' => '3.1'])->assertSessionHasNoErrors();
-    expect(cambiosAuditoria(ultimaAuditoria()))->toBe(['valor_usd' => ['11.7100', '12.0000'], 'origen' => ['API', 'MANUAL']]);
-
-    // El botón «Obtener del BCB» cambia el valor porque lo pidió el usuario
-    $this->post(route('cotizaciones.obtener'), ['fecha' => '2026-07-10'])->assertSessionHasNoErrors();
-    expect(ultimaAuditoria()->accion)->toBe('EDITAR')->and(cambiosAuditoria(ultimaAuditoria())['valor_usd'])->toBe(['12.0000', '11.7100']);
-
+    $this->post(route('documentos_generales.store'), [...$cf3j_documento, 'archivo' => pdfAuditado()])->assertSessionHasNoErrors();
+    $this->post(route('documentos_generales.update', DocumentoGeneral::first()), [...$cf3j_documento, 'titulo' => 'Acta de directorio'])->assertSessionHasNoErrors();
+    $this->delete(route('documentos_generales.destroy', DocumentoGeneral::first()));
     $this->post(route('cotizaciones.store'), ['fecha' => '2026-07-09', 'valor_usd' => '11.5', 'valor_ufv' => '3.09'])->assertSessionHasNoErrors();
-    expect(ultimaAuditoria()->only(['accion', 'referencia']))->toBe(['accion' => 'CREAR', 'referencia' => 'Cotización del 09/07/2026']);
+    $this->put(route('cotizaciones.update', Cotizacion::first()), ['valor_usd' => '12', 'valor_ufv' => '3.1'])->assertSessionHasNoErrors();
+    expect(DocumentoGeneral::count())->toBe(0)->and(Cotizacion::first()->valor_usd)->toBe('12.0000');
+
+    expect(AuditoriaRegistro::count())->toBe(0);
 });
 
 test('los registros no se modifican ni se eliminan', function () {
@@ -339,30 +271,34 @@ test('el contador no ve la auditoría ni el historial del comprobante; el súper
     $this->get(route('auditoria.exportar', 'xlsx'))->assertForbidden();
 });
 
-test('la pantalla abre en comprobantes y filtra por módulo, usuario, acción, fechas y número', function () {
+test('la pantalla abre con comprobantes y gestiones y filtra por módulo, usuario, acción, fechas y número', function () {
     $cf3j_comprobante = crearEgresoAuditado($this);
     $this->travelTo(Carbon::parse('2026-07-12 09:00:00'));
     // El número se corrige: cualquiera de los dos muestra todo el historial
     $this->put(route('comprobantes.update', $cf3j_comprobante), egresoAuditado($this, '450.00', ['numero_correlativo' => '7']))->assertSessionHasNoErrors();
-    $this->actingAs($this->admin)->patch(route('entidades.estado', $this->entidad));
-    $this->post(route('entidades.store'), ['tipo_entidad' => 'EMPRESA', 'nit_ci' => '123456789', 'razon_social' => 'CIEN S.R.L.'])->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)->patch(route('gestiones.cerrar', 2025));
 
     $cf3j_total = fn (array $cf3j_filtros, int $cf3j_esperados) => $this->get(route('auditoria.index', $cf3j_filtros))
         ->assertInertia(fn (Assert $page) => $page->component('auditoria/Index')->where('registros.total', $cf3j_esperados));
 
-    $cf3j_total([], 2);
-    $cf3j_total(['modulo' => 'inventado'], 2);
-    $cf3j_total(['modulo' => 'entidades'], 2);
-    $cf3j_total(['modulo' => 'todos'], 4);
-    $cf3j_total(['modulo' => 'todos', 'usuario' => $this->contador->id], 2);
-    $cf3j_total(['modulo' => 'todos', 'usuario' => 'sistema'], 0);
-    $cf3j_total(['modulo' => 'todos', 'accion' => 'DESACTIVAR'], 1);
-    $cf3j_total(['desde' => '2026-07-11'], 1);
+    $cf3j_total([], 3);
+    $cf3j_total(['modulo' => 'usuarios'], 3); // un módulo que no se audita se ignora
+    $cf3j_total(['modulo' => 'comprobantes'], 2);
+    $cf3j_total(['modulo' => 'gestiones'], 1);
+    $cf3j_total(['usuario' => $this->contador->id], 2);
+    $cf3j_total(['usuario' => 'sistema'], 0);
+    $cf3j_total(['accion' => 'CERRAR'], 1);
+    $cf3j_total(['desde' => '2026-07-11'], 2);
     $cf3j_total(['hasta' => '2026-07-10'], 1);
     $cf3j_total(['buscar' => '2-070001'], 2);
     $cf3j_total(['buscar' => '2-070007'], 2);
-    $cf3j_total(['modulo' => 'todos', 'buscar' => '%'], 0);
-    $cf3j_total(['buscar' => ['x'], 'usuario' => ['x'], 'desde' => 'ayer', 'modulo' => ['x']], 2);
+    $cf3j_total(['buscar' => 'gestión 2025'], 1);
+    $cf3j_total(['buscar' => '%'], 0);
+    $cf3j_total(['buscar' => ['x'], 'usuario' => ['x'], 'desde' => 'ayer', 'modulo' => ['x']], 3);
+
+    $this->get(route('auditoria.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('registros.data.0.tipo_cierre', 'Manual')
+        ->where('registros.data.1.tipo_cierre', null));
 });
 
 test('exporta a Excel y PDF lo filtrado, sin fórmulas y con aviso si es demasiado', function () {

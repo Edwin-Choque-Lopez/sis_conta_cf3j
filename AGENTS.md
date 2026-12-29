@@ -25,7 +25,7 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
 | Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General, Estado de Resultados, Evolución del Patrimonio, Flujo de Efectivo y Archivo para el SIAT (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados`, `reportes.evolucion_patrimonio`, `reportes.flujo_efectivo`, `reportes.archivo_siat` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/evolucion_patrimonio/flujo_efectivo/archivo_siat/exportar` |
-| Auditoría (tablas `auditoria_registros` y `auditoria_detalles`: quién hizo qué y qué cambió) | Listo | `auditoria.index/show/exportar` | `AuditoriaController` | `auditoria.ver/exportar` (al sembrar, solo el SUPER ADMINISTRADOR) |
+| Auditoría (tablas `auditoria_registros` y `auditoria_detalles`: quién cambió los comprobantes y las gestiones) | Listo | `auditoria.index/show/exportar` | `AuditoriaController` | `auditoria.ver/exportar` (al sembrar, solo el SUPER ADMINISTRADOR) |
 | Demás reportes, activos fijos, depreciación | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático), `personas:repetidas` (lista los CI que
@@ -343,17 +343,18 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   y eliminar borra el registro y el archivo, sin recuperación. Una versión nueva se sube como otro documento.
 
 ### Reglas de auditoría
-- `App\Support\Auditoria` anota desde los controladores, sin triggers (MariaDB no conoce al usuario ni su IP) ni eventos de Eloquent (no ven los `update()` masivos).
-  Compara dos «fotos» (`foto()`: los datos con los nombres que lo relacionado tiene ese día) y guarda solo los campos distintos: **una fila por acción**, y ninguna si nada cambió.
-- **Todo guardado nuevo debe anotarse y en la misma transacción:** `Auditoria::crear(fn () => ...)`, `Auditoria::editar($modelo, fn () => ..., 'ACCION')` o, si ya hay
-  transacción, `foto()` antes, `foto()` después y `registrar()`. Un modelo nuevo se agrega a `foto()`, `referencia()`, `TABLAS`, `MODULOS` y `CAMPOS`.
+- **Solo se auditan los comprobantes (con su escaneado) y las gestiones** (decisión del usuario, 29/12/2026): registrar, editar, anular, subir y reemplazar el escaneado,
+  cerrar (manual o automático) y reabrir. Los demás módulos **no** se anotan: no agregues `Auditoria` en ellos sin que el usuario lo pida.
+- `App\Support\Auditoria` anota desde los controladores y `Gestion::cerrar()`, sin triggers (MariaDB no conoce al usuario ni su IP). Compara dos «fotos» (`foto()`: los
+  datos con los nombres que lo relacionado tiene ese día) y guarda solo los campos distintos: **una fila por acción**, y ninguna si nada cambió.
+- **En la misma transacción que el cambio:** `foto()` antes, `foto()` después y `registrar()`, o `Auditoria::crear(fn () => ..., 'ACCION')` para algo nuevo.
 - `registrar()` toma el usuario y la IP de la petición; `cf3j_porSistema: true` los deja nulos («Sistema»: el cierre automático, aunque corra al entrar un usuario).
+  Un `CERRAR` sin usuario es automático (`tipo_cierre` en `resumen()`).
 - Solo inserción: el trait `SoloInsercion` impide cambiar o borrar y no hay rutas para hacerlo. Lo que se cambie directo en MariaDB no se detecta.
-- **No se anota:** entrar y salir (sigue en `logs/seguridad-*.log`), ver, imprimir ni exportar, los reportes, la cotización que se pide sola a la API, ni los seeders.
-  De una contraseña solo se anota que se restableció.
-- `detalles` (líneas) y `permisos` se guardan en JSON (`CAMPOS_LISTA`) en `mediumText`: 100 líneas con glosa no caben en `text`.
-- La pantalla abre en Comprobantes. Buscar por cualquiera de los números que tuvo un comprobante muestra todo su historial. Los de gestiones antiguas ya no se abren,
-  pero su auditoría sí. Topes de exportación en `AuditoriaExportador` (`MAX_REGISTROS`, `MAX_FILAS`).
+- Tampoco se anota ver, imprimir ni exportar, ni entrar y salir (sigue en `logs/seguridad-*.log`).
+- `detalles` (líneas) se guarda en JSON en `mediumText`: 100 líneas con glosa no caben en `text`.
+- La pantalla abre con «Comprobantes y gestiones» (`MODULO_DEFECTO`). Buscar por cualquiera de los números que tuvo un comprobante muestra todo su historial. Los de
+  gestiones antiguas ya no se abren, pero su auditoría sí. Topes de exportación en `AuditoriaExportador` (`MAX_REGISTROS`, `MAX_FILAS`).
 
 ### Avisos que se confirman
 - Cuando un cambio es válido pero conviene avisar, el Form Request usa el trait `Concerns\PideConfirmacion`: agrega el error
@@ -433,7 +434,7 @@ app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesió
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
 app/Models/                    AuditoriaDetalle, AuditoriaRegistro, Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoGeneral, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
 app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
-app/Support/                   Auditoria (anota los cambios), Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV), Busqueda («contiene» sin comodines) y EtiquetasPermisos
+app/Support/                   Auditoria (anota los cambios de comprobantes y gestiones), Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV), Busqueda («contiene» sin comodines) y EtiquetasPermisos
 app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos, SaldosCuentas, BalanceGeneral, EstadoResultados, EvolucionPatrimonio, FlujoEfectivo, EstadosFinancieros)
 app/Exports/                   Exportadores (CSV, Excel, PDF); Concerns/FormatoReporte tiene el formato común, Concerns/ExportaEstado el de los estados y Hojas/ sus hojas de Excel
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo; limitador del login
@@ -586,7 +587,7 @@ tests/Feature/                 Pruebas Pest (una por módulo)
 7. Las páginas en `resources/js/pages/nombres/` y los componentes en `resources/js/components/nombres/`
 8. El ítem en `resources/js/menu.js`
 9. Las pruebas en `tests/Feature/NombresTest.php`
-10. La auditoría de cada guardado (ver «Reglas de auditoría») y el diccionario de datos (`../DiccionarioDeDatos.md`) y avisar de los manuales
+10. El diccionario de datos (`../DiccionarioDeDatos.md`) y avisar de los manuales
 
 Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, filtros y ficha) y
 `CuentaController` + `pages/cuentas/*` (árbol, transacciones, exportación).
@@ -663,7 +664,7 @@ Después de `php artisan migrate:fresh --seed`:
 - Comprobantes: el formato final del PDF según el cliente.
 - No hay «Cambiar mi contraseña»: la restablece el administrador (decisión de la Auditoría 4).
 - `UsuariosSeeder` reinicia contraseñas si se vuelve a ejecutar (Auditoría 2, hallazgo 4: diferido por el usuario).
-- Manuales `.odt` (versión 1.3): falta describir comprobantes, gestiones, cotizaciones, documentos y reportes, y cambiar «Empleados» por «Personal». La Auditoría ya está
+- Manuales `.odt` (versión 1.4): falta describir comprobantes, gestiones, cotizaciones, documentos y reportes, y cambiar «Empleados» por «Personal». La Auditoría ya está
   (sus capturas: `../CF3J/fuentes/capturar_auditoria.sh`).
 - `../CF3J/fuentes/tomar_capturas.sh`: `demo_datos.php` todavía usa el modelo `Empleado`, que ya no existe.
 - Documentos generales: la lista definitiva de tipos (la actual es provisional).

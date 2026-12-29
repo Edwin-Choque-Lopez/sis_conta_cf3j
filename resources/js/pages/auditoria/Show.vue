@@ -15,11 +15,8 @@ defineProps({
 const cf3j_fondoAntes = 'bg-error/10';
 const cf3j_fondoDespues = 'bg-success/10';
 
-// Con los dos valores hubo un cambio: se resalta. Al registrar o eliminar solo hay uno
+// Con los dos valores hubo un cambio: se resalta. Al registrar solo hay uno
 const esCambio = (cf3j_cambio) => cf3j_cambio.anterior !== null && cf3j_cambio.nuevo !== null;
-
-// Permisos que están en una lista y no en la otra
-const soloEn = (cf3j_lista, cf3j_otra) => (cf3j_lista ?? []).filter((cf3j_permiso) => !(cf3j_otra ?? []).includes(cf3j_permiso));
 
 // Volver a la página anterior conserva los filtros del listado
 const volver = () => window.history.back();
@@ -84,22 +81,6 @@ const volver = () => window.history.back();
                                 <template v-if="cf3j_cambio.campo === 'detalles'">
                                     <td><LineasAuditadas :lineas="cf3j_cambio.anterior ?? []" :comparar="cf3j_cambio.nuevo ?? []" :color="cf3j_fondoAntes" /></td>
                                     <td><LineasAuditadas :lineas="cf3j_cambio.nuevo ?? []" :comparar="cf3j_cambio.anterior ?? []" :color="cf3j_fondoDespues" /></td>
-                                </template>
-
-                                <!-- De los permisos se muestra solo lo que se quitó y lo que se agregó -->
-                                <template v-else-if="cf3j_cambio.campo === 'permisos'">
-                                    <td :class="esCambio(cf3j_cambio) ? cf3j_fondoAntes : ''">
-                                        <span v-if="!soloEn(cf3j_cambio.anterior, cf3j_cambio.nuevo).length" class="text-base-content/60">Ninguno quitado</span>
-                                        <ul v-else>
-                                            <li v-for="cf3j_permiso in soloEn(cf3j_cambio.anterior, cf3j_cambio.nuevo)" :key="cf3j_permiso">− {{ cf3j_permiso }}</li>
-                                        </ul>
-                                    </td>
-                                    <td :class="esCambio(cf3j_cambio) ? cf3j_fondoDespues : ''">
-                                        <span v-if="!soloEn(cf3j_cambio.nuevo, cf3j_cambio.anterior).length" class="text-base-content/60">Ninguno agregado</span>
-                                        <ul v-else>
-                                            <li v-for="cf3j_permiso in soloEn(cf3j_cambio.nuevo, cf3j_cambio.anterior)" :key="cf3j_permiso">+ {{ cf3j_permiso }}</li>
-                                        </ul>
-                                    </td>
                                 </template>
 
                                 <template v-else>

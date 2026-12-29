@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Models\Concerns\SoloInsercion;
 use App\Support\Auditoria;
-use App\Support\EtiquetasPermisos;
 use App\Support\Montos;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -29,29 +28,23 @@ class AuditoriaDetalle extends Model
         return Auditoria::CAMPOS[$this->campo] ?? $this->campo;
     }
 
-    // Valor de antes o nuevo: lista en las líneas y los permisos (se guardan en JSON), texto en lo demás
+    // Valor de antes o nuevo: lista en las líneas del comprobante (se guardan en JSON), texto en lo demás
     public function valor(string $cf3j_columna): array|string|null
     {
         $cf3j_valor = $this->{$cf3j_columna};
 
-        if ($cf3j_valor === null || ! in_array($this->campo, Auditoria::CAMPOS_LISTA, true)) {
+        if ($cf3j_valor === null || $this->campo !== 'detalles') {
             return $cf3j_valor;
         }
 
         return json_decode($cf3j_valor, true);
     }
 
-    // Filas [campo, antes, después] para Excel y PDF: una por línea del comprobante que cambió; en los permisos, solo la diferencia
+    // Filas [campo, antes, después] para Excel y PDF: una por línea del comprobante que cambió
     public function filas(): array
     {
         $cf3j_antes = $this->valor('valor_anterior');
         $cf3j_despues = $this->valor('valor_nuevo');
-
-        if ($this->campo === 'permisos') {
-            $cf3j_nombres = fn (array $cf3j_lista) => implode(', ', array_map(self::nombrePermiso(...), $cf3j_lista));
-
-            return [[$this->etiqueta(), $cf3j_nombres(array_values(array_diff($cf3j_antes ?? [], $cf3j_despues ?? []))), $cf3j_nombres(array_values(array_diff($cf3j_despues ?? [], $cf3j_antes ?? [])))]];
-        }
 
         if ($this->campo !== 'detalles') {
             return [[$this->etiqueta(), (string) $cf3j_antes, (string) $cf3j_despues]];
@@ -68,12 +61,6 @@ class AuditoriaDetalle extends Model
         }
 
         return $cf3j_filas;
-    }
-
-    // "Comprobantes: Anular"
-    public static function nombrePermiso(string $cf3j_permiso): string
-    {
-        return EtiquetasPermisos::titulo(strtok($cf3j_permiso, '.')).': '.EtiquetasPermisos::accion($cf3j_permiso);
     }
 
     // "1010101001 CAJA — Pago recibido — Debe 450.00"

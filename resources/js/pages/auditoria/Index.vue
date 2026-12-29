@@ -1,5 +1,5 @@
 <script setup>
-// Auditoría (AuditoriaController@index): qué hizo cada usuario; abre en los comprobantes. Solo consulta
+// Auditoría (AuditoriaController@index): quién cambió los comprobantes y las gestiones. Solo consulta
 import { computed, reactive } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Eye } from 'lucide-vue-next';
@@ -43,12 +43,16 @@ const filtrar = () => {
 // Se exporta lo que se ve: los filtros ya aplicados, sin la paginación
 const cf3j_parametrosExportar = computed(() => parametros({ ...cf3j_props.filtros, por_pagina: '' }));
 
-// Los campos que cambiaron se nombran solo al editar; al registrar o eliminar serían todos
-const resumenCampos = (cf3j_registro) => (cf3j_registro.accion === 'EDITAR' ? cf3j_registro.campos.join(', ') : cf3j_registro.motivo);
+// Al editar, los campos que cambiaron; al cerrar, si fue manual o automático; en lo demás, el motivo
+const resumenCampos = (cf3j_registro) => {
+    if (cf3j_registro.accion === 'EDITAR') return cf3j_registro.campos.join(', ');
+
+    return cf3j_registro.tipo_cierre ? `Cierre ${cf3j_registro.tipo_cierre.toLowerCase()}` : cf3j_registro.motivo;
+};
 </script>
 
 <template>
-    <AppLayout titulo="Auditoría" subtitulo="Qué hizo cada usuario, cuándo y qué cambió">
+    <AppLayout titulo="Auditoría" subtitulo="Quién cambió los comprobantes y las gestiones">
         <template #acciones>
             <BotonExportar v-if="can('auditoria.exportar')" ruta="auditoria.exportar" :parametros="cf3j_parametrosExportar" :formatos="['xlsx', 'pdf']" />
         </template>
@@ -56,7 +60,7 @@ const resumenCampos = (cf3j_registro) => (cf3j_registro.accion === 'EDITAR' ? cf
         <div class="card bg-base-100 border border-base-300">
             <div class="card-body">
                 <div class="flex flex-wrap gap-2 *:min-w-60 *:flex-1">
-                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Nro. Doc. o nombre" @buscar="filtrar" />
+                    <CampoBusqueda v-model="cf3j_filtros.buscar" placeholder="Nro. Doc. o gestión" @buscar="filtrar" />
                     <select v-model="cf3j_filtros.modulo" class="select" aria-label="Módulo" @change="filtrar">
                         <option v-for="(cf3j_etiqueta, cf3j_clave) in modulos" :key="cf3j_clave" :value="cf3j_clave">{{ cf3j_etiqueta }}</option>
                     </select>

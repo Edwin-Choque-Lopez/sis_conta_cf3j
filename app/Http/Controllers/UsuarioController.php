@@ -9,7 +9,6 @@ use App\Http\Requests\StoreUsuarioRequest;
 use App\Http\Requests\UpdateUsuarioRequest;
 use App\Models\Personal;
 use App\Models\Usuario;
-use App\Support\Auditoria;
 use App\Support\Busqueda;
 use App\Support\EtiquetasPermisos;
 use Illuminate\Http\RedirectResponse;
@@ -117,7 +116,7 @@ class UsuarioController extends Controller implements HasMiddleware
             return back()->withErrors(['rol' => self::ROL_NO_PERMITIDO]);
         }
 
-        $cf3j_usuarioNuevo = Auditoria::crear(function () use ($cf3j_peticion) {
+        $cf3j_usuarioNuevo = DB::transaction(function () use ($cf3j_peticion) {
             $cf3j_usuarioNuevo = Usuario::create([
                 'personal_id' => $cf3j_peticion->validated('personal_id'),
                 'email' => $cf3j_peticion->validated('email'),
@@ -217,7 +216,7 @@ class UsuarioController extends Controller implements HasMiddleware
             return back()->withErrors(['rol' => self::ROL_NO_PERMITIDO]);
         }
 
-        Auditoria::editar($usuario, function () use ($cf3j_peticion, $usuario, $cf3j_cambiaRol, $cf3j_rolNuevo) {
+        DB::transaction(function () use ($cf3j_peticion, $usuario, $cf3j_cambiaRol, $cf3j_rolNuevo) {
             $usuario->update(['email' => $cf3j_peticion->validated('email')]);
 
             if ($cf3j_cambiaRol) {
@@ -254,7 +253,7 @@ class UsuarioController extends Controller implements HasMiddleware
             return $this->sinPermisoSobre();
         }
 
-        Auditoria::editar($usuario, fn () => $usuario->update(['estado' => ! $usuario->estado]), $usuario->estado ? 'DESACTIVAR' : 'ACTIVAR');
+        $usuario->update(['estado' => ! $usuario->estado]);
 
         // Aviso si se activa la cuenta pero el personal sigue inactivo
         $cf3j_aviso = $usuario->estado && ! $usuario->personal->estado
@@ -273,11 +272,7 @@ class UsuarioController extends Controller implements HasMiddleware
             return $this->sinPermisoSobre();
         }
 
-        DB::transaction(function () use ($cf3j_peticion, $usuario) {
-            $usuario->update(['password_hash' => $cf3j_peticion->validated('password')]);
-            // Solo se anota que se cambió, nunca su valor
-            Auditoria::registrar('RESTABLECER', $usuario, [], ['password' => 'RESTABLECIDA']);
-        });
+        $usuario->update(['password_hash' => $cf3j_peticion->validated('password')]);
 
         // Cierra las sesiones abiertas de ese usuario: quien conocía la contraseña anterior queda fuera
         if (config('session.driver') === 'database') {

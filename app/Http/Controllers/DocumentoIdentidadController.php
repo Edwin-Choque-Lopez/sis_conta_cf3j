@@ -6,7 +6,6 @@ use App\Http\Controllers\Concerns\GuardaArchivos;
 use App\Http\Requests\SubirDocumentoIdentidadRequest;
 use App\Models\DocumentoIdentidad;
 use App\Models\Entidad;
-use App\Support\Auditoria;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -43,9 +42,9 @@ class DocumentoIdentidadController extends Controller implements HasMiddleware
         $cf3j_ruta = $this->guardarArchivo($cf3j_peticion->file('archivo'), $entidad, $cf3j_tipo);
 
         try {
-            Auditoria::crear(fn () => $entidad->documentosIdentidad()->create([
+            $entidad->documentosIdentidad()->create([
                 'usuario_id' => $cf3j_peticion->user()->id, 'tipo' => $cf3j_tipo, 'ruta_archivo' => $cf3j_ruta,
-            ]), 'SUBIR');
+            ]);
         } catch (\Throwable $cf3j_error) {
             Storage::disk(DocumentoIdentidad::DISCO)->delete($cf3j_ruta);
 
@@ -68,9 +67,7 @@ class DocumentoIdentidadController extends Controller implements HasMiddleware
             $cf3j_anterior = DB::transaction(function () use ($documento, $cf3j_ruta, $cf3j_peticion) {
                 $cf3j_documento = DocumentoIdentidad::query()->lockForUpdate()->findOrFail($documento->id);
                 $cf3j_rutaAnterior = $cf3j_documento->ruta_archivo;
-                $cf3j_fotoAntes = Auditoria::foto($cf3j_documento);
                 $cf3j_documento->update(['ruta_archivo' => $cf3j_ruta, 'usuario_id' => $cf3j_peticion->user()->id]);
-                Auditoria::registrar('REEMPLAZAR', $cf3j_documento, $cf3j_fotoAntes, Auditoria::foto($cf3j_documento));
 
                 return $cf3j_rutaAnterior;
             });

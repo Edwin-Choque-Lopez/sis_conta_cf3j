@@ -75,6 +75,8 @@ class AuditoriaRegistro extends Model
             'accion' => $this->accion,
             'accion_texto' => Auditoria::ACCIONES[$this->accion] ?? $this->accion,
             'motivo' => $this->motivo,
+            // Un cierre sin usuario lo hizo el sistema
+            'tipo_cierre' => $this->accion === 'CERRAR' ? Gestion::TIPOS_CIERRE[$this->usuario_id === null ? 'AUTOMATICO' : 'MANUAL'] : null,
             'campos' => $this->detalles->map->etiqueta()->all(),
         ];
     }
@@ -82,10 +84,10 @@ class AuditoriaRegistro extends Model
     // Aplica los filtros de la pantalla: modulo, usuario, accion, desde, hasta y buscar (los vacíos no filtran)
     public function scopeFiltrar(Builder $cf3j_consulta, array $cf3j_filtros): void
     {
-        $cf3j_tablas = Auditoria::MODULOS[$cf3j_filtros['modulo']]['tablas'] ?? null;
+        $cf3j_tablas = Auditoria::MODULOS[$cf3j_filtros['modulo']]['tablas'];
 
         $cf3j_consulta
-            ->when($cf3j_tablas, fn ($cf3j_sub) => $cf3j_sub->whereIn('tabla_afectada', $cf3j_tablas))
+            ->whereIn('tabla_afectada', $cf3j_tablas)
             ->when($cf3j_filtros['usuario'] === self::FILTRO_SISTEMA, fn ($cf3j_sub) => $cf3j_sub->whereNull('usuario_id'))
             ->when(ctype_digit($cf3j_filtros['usuario']), fn ($cf3j_sub) => $cf3j_sub->where('usuario_id', $cf3j_filtros['usuario']))
             ->when($cf3j_filtros['accion'] !== '', fn ($cf3j_sub) => $cf3j_sub->where('accion', $cf3j_filtros['accion']))

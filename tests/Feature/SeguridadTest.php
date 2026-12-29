@@ -5,7 +5,6 @@
 
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\EscaneadoController;
-use App\Models\AuditoriaRegistro;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
 use App\Models\Cuenta;
@@ -263,8 +262,7 @@ test('desactivar desde una pantalla antigua no vuelve a activar', function (stri
     // Dos personas con la lista abierta pulsan «Desactivar»: la segunda solo recibe un aviso
     $this->patch(route("{$cf3j_ruta}.estado", $cf3j_modelo), ['estado' => false])->assertInertiaFlash('success');
     $this->patch(route("{$cf3j_ruta}.estado", $cf3j_modelo), ['estado' => false])->assertInertiaFlash('error');
-    expect($cf3j_modelo->fresh()->estado)->toBeFalse()
-        ->and(AuditoriaRegistro::where('accion', 'DESACTIVAR')->count())->toBe(1);
+    expect($cf3j_modelo->fresh()->estado)->toBeFalse();
 
     $this->patch(route("{$cf3j_ruta}.estado", $cf3j_modelo), ['estado' => true])->assertInertiaFlash('success');
     $this->patch(route("{$cf3j_ruta}.estado", $cf3j_modelo), ['estado' => true])->assertInertiaFlash('error');
