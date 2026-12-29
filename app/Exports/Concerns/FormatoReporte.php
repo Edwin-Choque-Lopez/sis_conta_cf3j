@@ -21,6 +21,9 @@ trait FormatoReporte
     // Color principal de los encabezados
     public const COLOR_PRINCIPAL = '1D4ED8';
 
+    // Líneas de comprobantes que admite el Excel de un libro: medido, unos 60 s y 500 MB (los límites son 180 s y 1 GB)
+    public const MAX_LINEAS_EXCEL = 50000;
+
     // Medidas de la letra de DomPDF
     private ?FontMetrics $medidas = null;
 
@@ -85,8 +88,8 @@ trait FormatoReporte
         $cf3j_pdf->getDomPDF()->getCanvas()->page_text($cf3j_horizontal, $cf3j_vertical, 'Página {PAGE_NUM} de {PAGE_COUNT}', null, 7, [0.4, 0.4, 0.4]);
     }
 
-    // DomPDF arma todo el documento en memoria: un libro largo necesita unos 800 MB y más de los 30 s por defecto
-    protected function prepararPdfLargo(): void
+    // DomPDF y PhpSpreadsheet arman todo el documento en memoria: un libro largo no cabe en los 128 MB ni en los 30 s que PHP da por defecto
+    protected function prepararReporteLargo(): void
     {
         ini_set('memory_limit', '1G');
         set_time_limit(180);

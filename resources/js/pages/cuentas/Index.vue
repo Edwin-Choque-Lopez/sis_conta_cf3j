@@ -130,7 +130,7 @@ const cambiarEstado = async (cf3j_cuenta) => {
         });
 
         if (cf3j_confirmado) {
-            router.patch(route('plan_cuentas.estado', cf3j_cuenta.id), {}, cf3j_opcionesVisita);
+            router.patch(route('plan_cuentas.estado', cf3j_cuenta.id), { estado: !cf3j_cuenta.estado }, cf3j_opcionesVisita);
         }
         return;
     }
@@ -146,7 +146,7 @@ const cambiarEstado = async (cf3j_cuenta) => {
     });
 
     if (cf3j_respuesta) {
-        router.patch(route('plan_cuentas.estado', cf3j_cuenta.id), { subcuentas: cf3j_respuesta === 'rama' }, cf3j_opcionesVisita);
+        router.patch(route('plan_cuentas.estado', cf3j_cuenta.id), { estado: true, subcuentas: cf3j_respuesta === 'rama' }, cf3j_opcionesVisita);
     }
 };
 

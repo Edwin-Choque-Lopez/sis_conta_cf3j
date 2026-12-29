@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\CambiaEstado;
 use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\StoreEntidadRequest;
 use App\Http\Requests\UpdateEntidadRequest;
@@ -9,6 +10,7 @@ use App\Models\DocumentoIdentidad;
 use App\Models\Entidad;
 use App\Models\Personal;
 use App\Support\Auditoria;
+use App\Support\Busqueda;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -19,7 +21,7 @@ use Inertia\Response;
 // Registro de entidades (personas o empresas); no se eliminan, se desactivan y siguen en la lista
 class EntidadController extends Controller implements HasMiddleware
 {
-    use PaginaListados;
+    use CambiaEstado, PaginaListados;
 
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
@@ -43,9 +45,7 @@ class EntidadController extends Controller implements HasMiddleware
         ];
 
         $cf3j_entidades = Entidad::query()
-            ->when($cf3j_filtros['buscar'], fn ($cf3j_consulta, $cf3j_buscar) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
-                ->where('nit_ci', 'like', "%{$cf3j_buscar}%")
-                ->orWhere('razon_social', 'like', "%{$cf3j_buscar}%")))
+            ->when($cf3j_filtros['buscar'], fn ($cf3j_consulta, $cf3j_buscar) => Busqueda::enColumnas($cf3j_consulta, ['nit_ci', 'razon_social'], $cf3j_buscar))
             ->when(array_key_exists($cf3j_filtros['tipo_entidad'], Entidad::TIPOS_ENTIDAD), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_entidad', $cf3j_filtros['tipo_entidad']))
             ->when($cf3j_filtros['estado'] === 'activas', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
             ->when($cf3j_filtros['estado'] === 'inactivas', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
@@ -114,8 +114,12 @@ class EntidadController extends Controller implements HasMiddleware
     }
 
     // Activa o desactiva la entidad (nunca se elimina)
-    public function cambiarEstado(Entidad $entidad): RedirectResponse
+    public function cambiarEstado(Request $cf3j_peticion, Entidad $entidad): RedirectResponse
     {
+        if ($this->yaTieneEstado($cf3j_peticion, $entidad)) {
+            return back();
+        }
+
         // Al activar tampoco se repite una persona que ya está activa en Personal
         if (! $entidad->estado && $entidad->tipo_documento === 'CI' && Personal::activoConCi($entidad->nit_ci)) {
             Inertia::flash('error', 'No se puede activar: esa persona ya está activa en Personal con el mismo CI.');

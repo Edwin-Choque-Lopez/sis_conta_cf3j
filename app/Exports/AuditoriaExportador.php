@@ -68,7 +68,7 @@ class AuditoriaExportador
     // Libro de Excel: los textos van como texto explícito, así ninguno se vuelve fórmula
     public function excel(): StreamedResponse
     {
-        $this->prepararPdfLargo();
+        $this->prepararReporteLargo();
 
         $cf3j_libro = new Spreadsheet;
         $cf3j_hoja = $cf3j_libro->getActiveSheet()->setTitle('Auditoría');
@@ -109,7 +109,7 @@ class AuditoriaExportador
     // PDF horizontal tamaño carta: cada acción con sus cambios en su propia tabla
     public function pdf(): Response
     {
-        $this->prepararPdfLargo();
+        $this->prepararReporteLargo();
 
         $cf3j_acciones = [];
         foreach ($this->acciones() as $cf3j_accion) {
@@ -193,9 +193,7 @@ class AuditoriaExportador
             return 'Sistema';
         }
 
-        $cf3j_usuario = Usuario::query()->with('personal')->find($cf3j_valor);
-
-        return $cf3j_usuario?->personal?->nombre_completo ?? $cf3j_usuario?->email ?? 'desconocido';
+        return Usuario::query()->with('personal')->find($cf3j_valor)?->nombreVisible() ?? 'desconocido';
     }
 
     // auditoria-comprobantes-20261229.pdf

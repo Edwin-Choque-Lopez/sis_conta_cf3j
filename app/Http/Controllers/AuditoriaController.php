@@ -48,7 +48,7 @@ class AuditoriaController extends Controller implements HasMiddleware
             'acciones' => Auditoria::ACCIONES,
             'usuarios' => [
                 ...Usuario::query()->with('personal')->get()
-                    ->map(fn (Usuario $cf3j_usuario) => ['valor' => (string) $cf3j_usuario->id, 'nombre' => $cf3j_usuario->personal?->nombre_completo ?? $cf3j_usuario->email])
+                    ->map(fn (Usuario $cf3j_usuario) => ['valor' => (string) $cf3j_usuario->id, 'nombre' => $cf3j_usuario->nombreVisible()])
                     ->sortBy('nombre')->values(),
                 ['valor' => AuditoriaRegistro::FILTRO_SISTEMA, 'nombre' => 'Sistema (automático)'],
             ],

@@ -56,6 +56,7 @@ class LibroMayorExportador
     // Libro de Excel: importes como números y totales como fórmulas
     public function excel(): StreamedResponse
     {
+        $this->prepararReporteLargo();
         $cf3j_libro = new Spreadsheet;
         $cf3j_hoja = $cf3j_libro->getActiveSheet()->setTitle('Libro mayor');
 
@@ -138,6 +139,13 @@ class LibroMayorExportador
         return $this->descargarExcel($cf3j_libro, $this->nombreArchivo('xlsx'));
     }
 
+    // Aviso si hay demasiadas líneas para un solo Excel; null si caben
+    public function errorExcel(): ?string
+    {
+        return $this->mayor->cuentas()->sum('movimientos') <= self::MAX_LINEAS_EXCEL ? null
+            : 'Hay demasiados movimientos para un solo Excel: elija una cuenta o fechas más cercanas.';
+    }
+
     // Aviso si hay demasiados movimientos para un solo PDF; null si cabe
     public function errorPdf(): ?string
     {
@@ -148,7 +156,7 @@ class LibroMayorExportador
     // PDF horizontal tamaño carta: cada cuenta empieza en una hoja nueva
     public function pdf(): Response
     {
-        $this->prepararPdfLargo();
+        $this->prepararReporteLargo();
 
         $cf3j_aviso = $this->mayor->avisoExcluidos();
         $cf3j_pdf = Pdf::loadView('pdf.libro-mayor', [

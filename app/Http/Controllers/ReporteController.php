@@ -107,7 +107,7 @@ class ReporteController extends Controller implements HasMiddleware
     {
         $cf3j_exportador = new LibroDiarioExportador($this->diario($cf3j_peticion));
 
-        if ($formato === 'pdf' && $cf3j_error = $cf3j_exportador->errorPdf()) {
+        if ($cf3j_error = $formato === 'pdf' ? $cf3j_exportador->errorPdf() : $cf3j_exportador->errorExcel()) {
             Inertia::flash('error', $cf3j_error);
 
             return to_route('reportes.libro_diario', $cf3j_peticion->query());
@@ -156,7 +156,7 @@ class ReporteController extends Controller implements HasMiddleware
     {
         $cf3j_exportador = new LibroMayorExportador($this->mayor($cf3j_peticion));
 
-        if ($formato === 'pdf' && $cf3j_error = $cf3j_exportador->errorPdf()) {
+        if ($cf3j_error = $formato === 'pdf' ? $cf3j_exportador->errorPdf() : $cf3j_exportador->errorExcel()) {
             Inertia::flash('error', $cf3j_error);
 
             return to_route('reportes.libro_mayor', $cf3j_peticion->query());

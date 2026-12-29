@@ -18,9 +18,6 @@ class LibroMayor
 {
     use LeeAsientos;
 
-    // Cuentas de nivel 1 cuyo saldo crece con el debe (1 activo y 5 egresos); en las demás crece con el haber
-    private const RAICES_DEUDORAS = ['1', '5'];
-
     // Abreviatura del documento de respaldo cuando no es un cheque
     private const PREFIJOS_DOCUMENTO = ['RECIBO' => 'Rec. ', 'BANCO' => 'Bco. '];
 
@@ -51,30 +48,19 @@ class LibroMayor
 
     private function calcularCuentas(): Collection
     {
-        $cf3j_desde = $this->periodo->desde->toDateString();
-        $cf3j_sumas = [];
+        // Lo anterior al período, dentro de la misma gestión, y lo del período
+        $cf3j_anteriores = $this->sumarPorCuenta($this->lineas()->whereDate('comprobantes.fecha', '<', $this->periodo->desde));
+        $cf3j_sumas = $this->sumarPorCuenta($this->lineas()->whereDate('comprobantes.fecha', '>=', $this->periodo->desde));
+        $cf3j_ceros = ['debe' => 0, 'haber' => 0, 'movimientos' => 0];
 
-        // Se suma en PHP con centavos enteros y el cast del modelo (texto exacto)
-        $cf3j_lineas = $this->lineas()->select(['detalle_comprobantes.cuenta_id', 'debe', 'haber', 'comprobantes.fecha as fecha'])->cursor();
-
-        foreach ($cf3j_lineas as $cf3j_linea) {
-            $cf3j_suma = &$cf3j_sumas[$cf3j_linea->cuenta_id];
-            $cf3j_suma ??= ['debe_anterior' => 0, 'haber_anterior' => 0, 'debe' => 0, 'haber' => 0, 'movimientos' => 0];
-            $cf3j_antes = substr((string) $cf3j_linea->fecha, 0, 10) < $cf3j_desde ? '_anterior' : '';
-
-            $cf3j_suma["debe{$cf3j_antes}"] += Montos::aCentavos($cf3j_linea->debe);
-            $cf3j_suma["haber{$cf3j_antes}"] += Montos::aCentavos($cf3j_linea->haber);
-            $cf3j_suma['movimientos'] += $cf3j_antes ? 0 : 1;
-            unset($cf3j_suma);
-        }
-
-        $cf3j_ids = $this->esDeUnaCuenta() ? $this->idsCuentas : array_keys($cf3j_sumas);
+        $cf3j_ids = $this->esDeUnaCuenta() ? $this->idsCuentas : array_keys($cf3j_anteriores + $cf3j_sumas);
 
         return Cuenta::query()->whereIn('id', $cf3j_ids)->orderBy('codigo_cuenta')->get()
-            ->map(function (Cuenta $cf3j_cuenta) use ($cf3j_sumas) {
-                $cf3j_suma = $cf3j_sumas[$cf3j_cuenta->id] ?? ['debe_anterior' => 0, 'haber_anterior' => 0, 'debe' => 0, 'haber' => 0, 'movimientos' => 0];
-                $cf3j_deudora = in_array($cf3j_cuenta->codigo_cuenta[0], self::RAICES_DEUDORAS, true);
-                $cf3j_anterior = $this->saldo($cf3j_deudora, $cf3j_suma['debe_anterior'], $cf3j_suma['haber_anterior']);
+            ->map(function (Cuenta $cf3j_cuenta) use ($cf3j_anteriores, $cf3j_sumas, $cf3j_ceros) {
+                $cf3j_previa = $cf3j_anteriores[$cf3j_cuenta->id] ?? $cf3j_ceros;
+                $cf3j_suma = $cf3j_sumas[$cf3j_cuenta->id] ?? $cf3j_ceros;
+                $cf3j_deudora = in_array($cf3j_cuenta->codigo_cuenta[0], SaldosCuentas::RAICES_DEUDORAS, true);
+                $cf3j_anterior = $this->saldo($cf3j_deudora, $cf3j_previa['debe'], $cf3j_previa['haber']);
 
                 return [
                     'id' => $cf3j_cuenta->id,

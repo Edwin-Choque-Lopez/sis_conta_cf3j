@@ -8,7 +8,11 @@ use App\Models\Cuenta;
 use App\Models\DetalleComprobante;
 use App\Models\Entidad;
 use App\Models\Usuario;
+use App\Reportes\LibroDiario;
+use App\Reportes\LibroMayor;
 use App\Reportes\Periodo;
+use App\Reportes\SaldosCuentas;
+use App\Reportes\SumasYSaldos;
 use Database\Seeders\RolesPermisosSeeder;
 use Database\Seeders\UsuariosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -227,4 +231,53 @@ test('un período demasiado largo para un PDF vuelve a la pantalla con un aviso'
     $this->actingAs($this->contador)->get(route('reportes.libro_diario.exportar', ['formato' => 'pdf', ...ANIO_2026]))
         ->assertRedirect(route('reportes.libro_diario', ANIO_2026))
         ->assertInertiaFlash('error');
+});
+
+test('demasiadas líneas para un Excel vuelven a la pantalla con un aviso', function () {
+    $cf3j_comprobante = asientoDiario($this, '2026-07-01', '100');
+    $cf3j_linea = ['comprobante_id' => $cf3j_comprobante->id, 'cuenta_id' => $this->caja->id, 'orden' => 3, 'debe' => 0, 'haber' => 0];
+    foreach (array_chunk(array_fill(0, LibroDiarioExportador::MAX_LINEAS_EXCEL, $cf3j_linea), 5000) as $cf3j_lote) {
+        DetalleComprobante::insert($cf3j_lote);
+    }
+
+    foreach (['reportes.libro_diario' => ANIO_2026, 'reportes.libro_mayor' => ['cuenta' => $this->caja->id, ...ANIO_2026]] as $cf3j_ruta => $cf3j_filtros) {
+        $this->actingAs($this->contador)->get(route("{$cf3j_ruta}.exportar", ['formato' => 'xlsx', ...$cf3j_filtros]))
+            ->assertRedirect(route($cf3j_ruta, $cf3j_filtros))
+            ->assertInertiaFlash('error');
+    }
+});
+
+test('el Excel guarda el resultado del total, sin los anulados, y el borde de cada asiento', function () {
+    asientoDiario($this, '2026-02-01', '0.10');
+    asientoDiario($this, '2026-02-02', '1234567.89');
+    asientoDiario($this, '2026-02-03', '50', ['estado' => 'ANULADO']);
+
+    $cf3j_hoja = hojaDiario($this, [...ANIO_2026, 'anulados' => 1]);
+    $cf3j_total = $cf3j_hoja->getCell('J12');
+
+    expect($cf3j_total->getValue())->toStartWith('=SUMIFS(')
+        ->and($cf3j_total->getOldCalculatedValue())->toEqual(1234567.99)
+        ->and($cf3j_total->getCalculatedValue())->toEqual(1234567.99) // la fórmula da lo mismo
+        ->and($cf3j_hoja->getStyle('A6')->getBorders()->getTop()->getBorderStyle())->toBe('thin')
+        ->and($cf3j_hoja->getStyle('L8')->getBorders()->getTop()->getBorderStyle())->toBe('thin')
+        ->and($cf3j_hoja->getStyle('A7')->getBorders()->getTop()->getBorderStyle())->toBe('none');
+});
+
+test('las sumas son exactas al centavo, también con importes muy grandes', function () {
+    foreach (range(1, 30) as $cf3j_dia) {
+        asientoDiario($this, sprintf('2026-06-%02d', $cf3j_dia), '0.10');
+        asientoDiario($this, sprintf('2026-06-%02d', $cf3j_dia), '1.15');
+    }
+    asientoDiario($this, '2026-06-30', '9999999999999.99');
+
+    $cf3j_esperado = 999999999999999 + 30 * 10 + 30 * 115;
+    $cf3j_periodo = Periodo::desdeFiltros('2026-06-15', '2026-06-30');
+    $cf3j_mayor = (new LibroMayor($cf3j_periodo, $this->caja))->cuentas()->first();
+
+    expect((new LibroDiario(Periodo::desdeFiltros('2026-06-01', '2026-06-30')))->totales()['debe'])->toBe($cf3j_esperado)
+        ->and((new SumasYSaldos(Periodo::desdeInicioDeGestion('2026-06-30')))->totales()['haber'])->toBe($cf3j_esperado)
+        ->and((new SaldosCuentas(Periodo::alCorte('2026-06-30')))->movimientos()[$this->banco->id])->toBe(-$cf3j_esperado)
+        ->and($cf3j_mayor['anterior'])->toBe(14 * 125)
+        ->and($cf3j_mayor['movimientos'])->toBe(33)
+        ->and($cf3j_mayor['saldo'])->toBe($cf3j_esperado);
 });

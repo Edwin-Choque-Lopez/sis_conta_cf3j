@@ -5,7 +5,6 @@ namespace App\Reportes;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
 use App\Reportes\Concerns\LeeAsientos;
-use App\Support\Montos;
 use Illuminate\Support\Collection;
 
 // Base de los estados financieros: saldo de cada cuenta a una fecha de corte, desde el 1 de enero y sin los asientos de cierre.
@@ -221,18 +220,13 @@ class SaldosCuentas
         $cf3j_filas['c'.$cf3j_cuenta->codigo_cuenta]['importe'] += $cf3j_importe;
     }
 
-    // Debe menos haber de cada cuenta en las líneas elegidas, sumado en PHP con centavos enteros
+    // Debe menos haber de cada cuenta en las líneas elegidas, en centavos enteros
     private function sumar(callable $cf3j_filtro): array
     {
-        $cf3j_sumas = [];
-        $cf3j_lineas = $cf3j_filtro($this->lineasVigentes($this->periodo))->select(['detalle_comprobantes.cuenta_id', 'debe', 'haber'])->cursor();
-
-        foreach ($cf3j_lineas as $cf3j_linea) {
-            $cf3j_sumas[$cf3j_linea->cuenta_id] = ($cf3j_sumas[$cf3j_linea->cuenta_id] ?? 0)
-                + Montos::aCentavos($cf3j_linea->debe) - Montos::aCentavos($cf3j_linea->haber);
-        }
-
-        return $cf3j_sumas;
+        return array_map(
+            fn (array $cf3j_suma) => $cf3j_suma['debe'] - $cf3j_suma['haber'],
+            $this->sumarPorCuenta($cf3j_filtro($this->lineasVigentes($this->periodo))),
+        );
     }
 
     // ¿Hay comprobantes vigentes en bolivianos de gestiones anteriores?

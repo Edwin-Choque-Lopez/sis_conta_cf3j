@@ -46,7 +46,7 @@ trait ExportaEstado
     // PDF del árbol de cuentas con sus totales (nombre => centavos) y las firmas
     protected function pdfArbol(string $cf3j_titulo, string $cf3j_subtitulo, array $cf3j_filas, array $cf3j_totales, string $cf3j_nombreArchivo): Response
     {
-        $this->prepararPdfLargo();
+        $this->prepararReporteLargo();
 
         $cf3j_pdf = Pdf::loadView('pdf.estado-arbol', [
             'cf3j_titulo' => $cf3j_titulo,

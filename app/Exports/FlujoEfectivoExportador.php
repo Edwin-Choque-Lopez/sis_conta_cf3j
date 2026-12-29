@@ -31,7 +31,7 @@ class FlujoEfectivoExportador
     // PDF vertical tamaño carta, con los totales y las firmas al final
     public function pdf(): Response
     {
-        $this->prepararPdfLargo();
+        $this->prepararReporteLargo();
 
         $cf3j_ancho = self::ANCHO_HOJA * self::ANCHOS[2] / 100 - self::RELLENO;
         $cf3j_pdf = Pdf::loadView('pdf.flujo-efectivo', [

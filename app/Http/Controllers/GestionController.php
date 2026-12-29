@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ReabrirGestionRequest;
 use App\Models\Comprobante;
 use App\Models\Gestion;
-use App\Models\Usuario;
 use App\Support\Auditoria;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -120,9 +119,9 @@ class GestionController extends Controller implements HasMiddleware
             'es_anterior' => $cf3j_esAnterior,
             'cerrada' => $cf3j_gestion->esCerrada(),
             'tipo_cierre' => Gestion::TIPOS_CIERRE[$cf3j_gestion->tipo_cierre] ?? null,
-            'cerrada_por' => $this->nombreUsuario($cf3j_gestion->cerradaPor),
+            'cerrada_por' => $cf3j_gestion->cerradaPor?->nombreVisible(),
             'cerrada_en' => $cf3j_gestion->cerrada_en?->format('d/m/Y H:i'),
-            'reabierta_por' => $this->nombreUsuario($cf3j_gestion->reabiertaPor),
+            'reabierta_por' => $cf3j_gestion->reabiertaPor?->nombreVisible(),
             'reabierta_en' => $cf3j_gestion->reabierta_en?->format('d/m/Y H:i'),
             'motivo_reapertura' => $cf3j_gestion->motivo_reapertura,
             // Solo la anterior abierta tiene fecha de cierre automático
@@ -133,11 +132,5 @@ class GestionController extends Controller implements HasMiddleware
             'puede_cerrar' => $cf3j_esAnterior && ! $cf3j_gestion->esCerrada() && $cf3j_sinEscaneado === 0,
             'puede_reabrir' => $cf3j_esAnterior && $cf3j_gestion->esCerrada(),
         ];
-    }
-
-    // Nombre del personal del usuario (o null)
-    private function nombreUsuario(?Usuario $cf3j_usuario): ?string
-    {
-        return $cf3j_usuario?->personal?->nombre_completo;
     }
 }

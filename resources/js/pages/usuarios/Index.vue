@@ -46,7 +46,7 @@ const cambiarEstado = async (cf3j_usuario) => {
     });
 
     if (cf3j_confirmado) {
-        router.patch(route('usuarios.estado', cf3j_usuario.id), {}, { preserveScroll: true });
+        router.patch(route('usuarios.estado', cf3j_usuario.id), { estado: !cf3j_desactivar }, { preserveScroll: true });
     }
 };
 </script>

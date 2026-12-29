@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\CambiaEstado;
 use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\RestablecerPasswordRequest;
 use App\Http\Requests\StoreUsuarioRequest;
@@ -9,6 +10,7 @@ use App\Http\Requests\UpdateUsuarioRequest;
 use App\Models\Personal;
 use App\Models\Usuario;
 use App\Support\Auditoria;
+use App\Support\Busqueda;
 use App\Support\EtiquetasPermisos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +25,7 @@ use Spatie\Permission\Models\Role;
 // Cuentas de acceso de los personal registrados (no se eliminan: se desactivan)
 class UsuarioController extends Controller implements HasMiddleware
 {
-    use PaginaListados;
+    use CambiaEstado, PaginaListados;
 
     // Error al elegir un rol que da más permisos de los que tiene quien lo asigna
     private const ROL_NO_PERMITIDO = 'No puede asignar un rol con permisos que usted no tiene.';
@@ -50,11 +52,8 @@ class UsuarioController extends Controller implements HasMiddleware
         $cf3j_usuarios = Usuario::query()
             ->with(['personal', 'roles.permissions', 'permissions'])
             ->when($cf3j_buscar, fn ($cf3j_consulta) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
-                ->where('email', 'like', "%{$cf3j_buscar}%")
-                ->orWhereHas('personal', fn ($cf3j_consultaPersonal) => $cf3j_consultaPersonal
-                    ->where('ci', 'like', "%{$cf3j_buscar}%")
-                    ->orWhere('nombres', 'like', "%{$cf3j_buscar}%")
-                    ->orWhere('apellidos', 'like', "%{$cf3j_buscar}%"))))
+                ->whereRaw(Busqueda::condicion('email'), [Busqueda::patron($cf3j_buscar)])
+                ->orWhereHas('personal', fn ($cf3j_consultaPersonal) => Busqueda::enColumnas($cf3j_consultaPersonal, ['ci', 'nombres', 'apellidos'], $cf3j_buscar))))
             ->when($cf3j_estado === 'activos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
             ->when($cf3j_estado === 'inactivos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('email')
@@ -234,6 +233,10 @@ class UsuarioController extends Controller implements HasMiddleware
     // Activa o desactiva la cuenta (un usuario inactivo no puede iniciar sesión)
     public function cambiarEstado(Request $cf3j_peticion, Usuario $usuario): RedirectResponse
     {
+        if ($this->yaTieneEstado($cf3j_peticion, $usuario)) {
+            return back();
+        }
+
         // La cuenta del súper administrador nunca se desactiva
         if ($usuario->estado && $usuario->esSuperAdministrador()) {
             Inertia::flash('error', Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\PlanCuentasExportador;
+use App\Http\Controllers\Concerns\CambiaEstado;
 use App\Http\Requests\StoreCuentaRequest;
 use App\Http\Requests\UpdateCuentaRequest;
 use App\Models\Cuenta;
@@ -19,6 +20,8 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 // Plan de cuentas: árbol de hasta 6 niveles (el 6 en bloques del nivel 5); el nivel 1 es fijo y solo las hojas aceptan movimientos
 class CuentaController extends Controller implements HasMiddleware
 {
+    use CambiaEstado;
+
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
     {
@@ -243,6 +246,10 @@ class CuentaController extends Controller implements HasMiddleware
     {
         if ($cuenta->esBloqueada()) {
             return $this->cuentaBloqueada();
+        }
+
+        if ($this->yaTieneEstado($cf3j_peticion, $cuenta)) {
+            return back();
         }
 
         $cf3j_activar = ! $cuenta->estado;

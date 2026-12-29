@@ -1,9 +1,11 @@
 <?php
 
-// Seguridad (Auditoría 3): cabeceras, registro de accesos, peticiones mal formadas, archivos que no se guardan y cambios simultáneos
+// Seguridad (Auditorías 3 y 4): cabeceras, registro de accesos, peticiones mal formadas, archivos que no se guardan, cambios simultáneos,
+// pantallas antiguas, comodines en las búsquedas y consultas repetidas
 
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\EscaneadoController;
+use App\Models\AuditoriaRegistro;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
 use App\Models\Cuenta;
@@ -11,6 +13,7 @@ use App\Models\DetalleComprobante;
 use App\Models\DocumentoIdentidad;
 use App\Models\Entidad;
 use App\Models\Gestion;
+use App\Models\Personal;
 use App\Models\Usuario;
 use Database\Seeders\RolesPermisosSeeder;
 use Database\Seeders\UsuariosSeeder;
@@ -61,9 +64,9 @@ function datosSeguridad($cf3j_prueba, array $cf3j_cambios = []): array
 }
 
 // Registra ese comprobante como administrador
-function comprobanteSeguridad($cf3j_prueba): Comprobante
+function comprobanteSeguridad($cf3j_prueba, array $cf3j_cambios = []): Comprobante
 {
-    $cf3j_prueba->actingAs($cf3j_prueba->admin)->post(route('comprobantes.store'), datosSeguridad($cf3j_prueba))->assertSessionHasNoErrors();
+    $cf3j_prueba->actingAs($cf3j_prueba->admin)->post(route('comprobantes.store'), datosSeguridad($cf3j_prueba, $cf3j_cambios))->assertSessionHasNoErrors();
 
     return Comprobante::latest('id')->first();
 }
@@ -246,4 +249,67 @@ test('volver a sembrar los permisos respeta lo que se cambió en el rol CONTADOR
     expect($cf3j_contador->hasPermissionTo('comprobantes.anular'))->toBeFalse()
         ->and($cf3j_contador->hasPermissionTo('reportes.exportar'))->toBeTrue()
         ->and($cf3j_contador->permissions()->count())->toBe(49);
+});
+
+test('desactivar desde una pantalla antigua no vuelve a activar', function (string $cf3j_ruta) {
+    $cf3j_modelo = match ($cf3j_ruta) {
+        'usuarios' => Usuario::factory()->create(),
+        'personal' => Personal::factory()->create(),
+        'entidades' => $this->entidad,
+        'plan_cuentas' => $this->caja,
+    };
+    $this->actingAs($this->admin);
+
+    // Dos personas con la lista abierta pulsan «Desactivar»: la segunda solo recibe un aviso
+    $this->patch(route("{$cf3j_ruta}.estado", $cf3j_modelo), ['estado' => false])->assertInertiaFlash('success');
+    $this->patch(route("{$cf3j_ruta}.estado", $cf3j_modelo), ['estado' => false])->assertInertiaFlash('error');
+    expect($cf3j_modelo->fresh()->estado)->toBeFalse()
+        ->and(AuditoriaRegistro::where('accion', 'DESACTIVAR')->count())->toBe(1);
+
+    $this->patch(route("{$cf3j_ruta}.estado", $cf3j_modelo), ['estado' => true])->assertInertiaFlash('success');
+    $this->patch(route("{$cf3j_ruta}.estado", $cf3j_modelo), ['estado' => true])->assertInertiaFlash('error');
+    expect($cf3j_modelo->fresh()->estado)->toBeTrue();
+})->with(['usuarios', 'personal', 'entidades', 'plan_cuentas']);
+
+test('los comodines % y _ se buscan como texto en los listados', function () {
+    Entidad::factory()->create(['razon_social' => 'FERIA SUR']);
+    comprobanteSeguridad($this, ['glosa_general' => 'Descuento del 50% en stands']);
+    $this->actingAs($this->admin);
+    $cf3j_total = fn (string $cf3j_ruta, string $cf3j_prop, string $cf3j_texto) => $this->get(route($cf3j_ruta, ['buscar' => $cf3j_texto, 'gestion' => 2026]))->inertiaProps("{$cf3j_prop}.total");
+
+    foreach (['entidades.index' => 'entidades', 'personal.index' => 'personal', 'usuarios.index' => 'usuarios'] as $cf3j_ruta => $cf3j_prop) {
+        expect($cf3j_total($cf3j_ruta, $cf3j_prop, '%'))->toBe(0)->and($cf3j_total($cf3j_ruta, $cf3j_prop, '_'))->toBe(0);
+    }
+
+    expect($cf3j_total('entidades.index', 'entidades', 'ria su'))->toBe(1)
+        ->and($cf3j_total('entidades.index', 'entidades', 'FERIA_SUR'))->toBe(0)
+        ->and($cf3j_total('usuarios.index', 'usuarios', 'contador@'))->toBe(1)
+        ->and($cf3j_total('comprobantes.index', 'comprobantes', '50%'))->toBe(1)
+        ->and($cf3j_total('comprobantes.index', 'comprobantes', '5%0'))->toBe(0);
+});
+
+test('no se elimina un rol que alguien asignó mientras se eliminaba', function () {
+    $cf3j_rol = Role::create(['name' => 'TEMPORAL']);
+    $cf3j_usuario = Usuario::factory()->create();
+    $this->actingAs($this->admin);
+    alGuardar(fn () => $cf3j_usuario->assignRole($cf3j_rol));
+
+    $this->delete(route('roles.destroy', $cf3j_rol))->assertInertiaFlash('error');
+
+    expect($cf3j_usuario->fresh()->hasRole('TEMPORAL'))->toBeTrue();
+});
+
+test('abrir el registro de comprobantes no repite consultas por cada tipo y mes', function () {
+    $this->travelTo(Carbon::parse('2027-12-20 10:00:00'));
+    comprobanteSeguridad($this, ['fecha' => '2027-12-01']);
+    $this->actingAs($this->admin);
+    DB::enableQueryLog();
+
+    $this->get(route('comprobantes.create'))->assertOk()->assertInertia(fn ($cf3j_pagina) => $cf3j_pagina
+        ->where('siguientesCorrelativos.EGRESO.2027-12', 2)
+        ->where('siguientesCorrelativos.EGRESO.2026-12', 1)
+        ->has('siguientesCorrelativos.INGRESO', 13));
+
+    // Antes eran más de 50: una por cada tipo y mes
+    expect(count(DB::getQueryLog()))->toBeLessThan(20);
 });

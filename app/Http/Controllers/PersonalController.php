@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\CambiaEstado;
 use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\StorePersonalRequest;
 use App\Http\Requests\UpdatePersonalRequest;
@@ -9,6 +10,7 @@ use App\Models\Entidad;
 use App\Models\Personal;
 use App\Models\Usuario;
 use App\Support\Auditoria;
+use App\Support\Busqueda;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -19,7 +21,7 @@ use Inertia\Response;
 // Registro del personal del Campo Ferial (no se eliminan: se desactivan)
 class PersonalController extends Controller implements HasMiddleware
 {
-    use PaginaListados;
+    use CambiaEstado, PaginaListados;
 
     // Permisos de Spatie requeridos por cada acción
     public static function middleware(): array
@@ -42,11 +44,7 @@ class PersonalController extends Controller implements HasMiddleware
 
         $cf3j_listaPersonal = Personal::query()
             ->with(['usuario.roles.permissions', 'usuario.permissions'])
-            ->when($cf3j_buscar, fn ($cf3j_consulta) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
-                ->where('ci', 'like', "%{$cf3j_buscar}%")
-                ->orWhere('nombres', 'like', "%{$cf3j_buscar}%")
-                ->orWhere('apellidos', 'like', "%{$cf3j_buscar}%")
-                ->orWhere('cargo', 'like', "%{$cf3j_buscar}%")))
+            ->when($cf3j_buscar, fn ($cf3j_consulta) => Busqueda::enColumnas($cf3j_consulta, ['ci', 'nombres', 'apellidos', 'cargo'], $cf3j_buscar))
             ->when($cf3j_estado === 'activos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', true))
             ->when($cf3j_estado === 'inactivos', fn ($cf3j_consulta) => $cf3j_consulta->where('estado', false))
             ->orderBy('apellidos')
@@ -132,6 +130,10 @@ class PersonalController extends Controller implements HasMiddleware
     // Activa o desactiva al personal; si está inactivo, su usuario no puede iniciar sesión
     public function cambiarEstado(Request $cf3j_peticion, Personal $personal): RedirectResponse
     {
+        if ($this->yaTieneEstado($cf3j_peticion, $personal)) {
+            return back();
+        }
+
         // El personal del súper administrador nunca se desactiva
         if ($personal->estado && $personal->usuario?->esSuperAdministrador()) {
             Inertia::flash('error', Usuario::ERROR_SUPER_ADMINISTRADOR_PROTEGIDO);

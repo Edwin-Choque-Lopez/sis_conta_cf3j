@@ -8,6 +8,7 @@ use App\Reportes\LibroDiario;
 use App\Support\Montos;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
+use PhpOffice\PhpSpreadsheet\Calculation\Calculation;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -44,6 +45,7 @@ class LibroDiarioExportador
     // Libro de Excel: importes como números y el total como fórmula que solo suma los vigentes
     public function excel(): StreamedResponse
     {
+        $this->prepararReporteLargo();
         $cf3j_libro = new Spreadsheet;
         $cf3j_hoja = $cf3j_libro->getActiveSheet()->setTitle('Libro diario');
 
@@ -56,10 +58,16 @@ class LibroDiarioExportador
         $cf3j_primeraFila = self::FILA_TITULOS + 1;
         $cf3j_fila = $cf3j_primeraFila;
 
+        // Línea más oscura donde empieza cada asiento: el estilo se crea una vez y se repite por su número (crearlo en cada asiento era lo más lento)
+        $cf3j_hoja->getStyle("A{$cf3j_fila}:L{$cf3j_fila}")->getBorders()->getTop()
+            ->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('6B7280');
+        $cf3j_estiloInicio = $cf3j_hoja->getCell("A{$cf3j_fila}")->getXfIndex();
+
         foreach ($this->diario->asientos() as $cf3j_asiento) {
-            // Línea más oscura donde empieza cada asiento
-            $cf3j_hoja->getStyle("A{$cf3j_fila}:L{$cf3j_fila}")->getBorders()->getTop()
-                ->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('6B7280');
+            foreach (range('A', 'L') as $cf3j_columna) {
+                $cf3j_hoja->getCell("{$cf3j_columna}{$cf3j_fila}")->setXfIndex($cf3j_estiloInicio);
+            }
+
             $cf3j_inicioAsiento = $cf3j_fila;
 
             foreach ($cf3j_asiento['lineas'] as $cf3j_linea) {
@@ -101,6 +109,13 @@ class LibroDiarioExportador
             $cf3j_hoja->setCellValue("{$cf3j_columna}{$cf3j_filaTotal}",
                 "=SUMIFS({$cf3j_columna}{$cf3j_primeraFila}:{$cf3j_columna}{$cf3j_ultimaFila},L{$cf3j_primeraFila}:L{$cf3j_ultimaFila},\"Vigente\")");
         }
+        // El resultado de las fórmulas ya se conoce: sin esto la librería las calcula fila por fila y un año tarda el doble
+        $cf3j_totales = $this->diario->totales();
+        $cf3j_calculo = Calculation::getInstance($cf3j_libro);
+        foreach (['J' => 'debe', 'K' => 'haber'] as $cf3j_columna => $cf3j_clave) {
+            $cf3j_calculo->saveValueToCache($cf3j_hoja->getTitle()."!{$cf3j_columna}{$cf3j_filaTotal}", (float) Montos::desdeCentavos($cf3j_totales[$cf3j_clave]));
+        }
+
         $cf3j_hoja->getStyle("A{$cf3j_filaTotal}:L{$cf3j_filaTotal}")->applyFromArray([
             'font' => ['bold' => true],
             'borders' => ['top' => ['borderStyle' => Border::BORDER_MEDIUM], 'bottom' => ['borderStyle' => Border::BORDER_DOUBLE]],
@@ -125,6 +140,13 @@ class LibroDiarioExportador
         return $this->descargarExcel($cf3j_libro, $this->nombreArchivo('xlsx'));
     }
 
+    // Aviso si hay demasiadas líneas para un solo Excel; null si caben
+    public function errorExcel(): ?string
+    {
+        return $this->diario->cantidadLineas() <= self::MAX_LINEAS_EXCEL ? null
+            : 'El período tiene demasiadas líneas para un solo Excel: elija fechas más cercanas.';
+    }
+
     // Aviso si el período es demasiado largo para un solo PDF; null si cabe
     public function errorPdf(): ?string
     {
@@ -135,7 +157,7 @@ class LibroDiarioExportador
     // PDF vertical tamaño carta: cada comprobante con su cabecera, sus líneas y su total
     public function pdf(): Response
     {
-        $this->prepararPdfLargo();
+        $this->prepararReporteLargo();
 
         $cf3j_pdf = Pdf::loadView('pdf.libro-diario', [
             'cf3j_asientos' => $this->diario->asientos(),

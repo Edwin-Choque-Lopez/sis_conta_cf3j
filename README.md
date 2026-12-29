@@ -110,8 +110,9 @@ npm run dev          # terminal 2
    cifrar las páginas guardadas en su historial.
 3. Conecta con un usuario propio de MariaDB (paso 4), nunca con `root`.
 4. El servidor web debe publicar solo la carpeta `public/`. Los PDF están en `storage/app/private` y salen por el sistema.
-5. `upload_max_filesize` y `post_max_size` de PHP: al menos `11M`, para aceptar escaneados de 10 MB.
-6. Cambia las contraseñas iniciales antes de cargar datos reales y no vuelvas a ejecutar `UsuariosSeeder`: las reinicia.
+5. `upload_max_filesize` y `post_max_size` de PHP: al menos `11M`, para aceptar escaneados de 10 MB. El archivo se ve con `php --ini`;
+   en desarrollo suelen venir en `2M` y `8M`. Los reportes largos piden solos hasta 1 GB de memoria y 180 s.
+6. El administrador cambia las contraseñas iniciales, una distinta por persona, antes de cargar datos reales, y no vuelvas a ejecutar `UsuariosSeeder`: las reinicia.
 7. Ejecuta `composer install --no-dev --optimize-autoloader`, `npm run build` y `php artisan optimize`.
 8. Respalda cada día la base de datos **y** `storage/app/private`: uno sin el otro no sirve.
 9. Cada mes ejecuta `composer audit` y `npm audit`. Los accesos quedan en `storage/logs/seguridad-AAAA-MM-DD.log`.

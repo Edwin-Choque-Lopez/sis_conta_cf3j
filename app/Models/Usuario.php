@@ -54,6 +54,12 @@ class Usuario extends Authenticatable
         return $this->belongsTo(Personal::class);
     }
 
+    // Nombre para mostrar: el de su personal o, si no lo tiene, su correo
+    public function nombreVisible(): string
+    {
+        return $this->personal?->nombre_completo ?? $this->email;
+    }
+
     // Solo entra si la cuenta y el personal están activos
     public function puedeIniciarSesion(): bool
     {

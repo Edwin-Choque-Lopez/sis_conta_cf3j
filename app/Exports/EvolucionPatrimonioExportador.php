@@ -31,7 +31,7 @@ class EvolucionPatrimonioExportador
     // PDF horizontal tamaño carta, con las firmas después de la tabla
     public function pdf(): Response
     {
-        $this->prepararPdfLargo();
+        $this->prepararReporteLargo();
 
         $cf3j_cantidad = count($this->evolucion->columnas()) + 1;
         $cf3j_pdf = Pdf::loadView('pdf.evolucion-patrimonio', [

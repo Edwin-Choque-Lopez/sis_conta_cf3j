@@ -51,7 +51,7 @@ class ComprobantePdf
             // Tipo de cambio sin ceros de sobra: 6.9600 → 6.96
             'cf3j_tipoCambio' => Cotizacion::sinCeros($cf3j_comprobante->tipo_cambio),
             'cf3j_simbolo' => Comprobante::SIMBOLOS_MONEDA[$cf3j_comprobante->moneda],
-            'cf3j_anuladoPor' => $cf3j_comprobante->anuladoPor?->personal?->nombre_completo ?? $cf3j_comprobante->anuladoPor?->email,
+            'cf3j_anuladoPor' => $cf3j_comprobante->anuladoPor?->nombreVisible(),
             'cf3j_empresa' => config('empresa'),
             'cf3j_logo' => $this->logoBase64(),
         ])->setPaper(self::PAPEL, 'portrait');

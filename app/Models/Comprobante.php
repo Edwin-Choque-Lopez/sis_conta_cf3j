@@ -391,12 +391,6 @@ class Comprobante extends Model
         };
     }
 
-    // Tipo de destinatario: 'entidad' o 'personal'
-    public function tipoDestinatario(): string
-    {
-        return $this->personal_id ? 'personal' : 'entidad';
-    }
-
     // Nombre y documento del destinatario (entidad o personal)
     public function destinatario(): array
     {

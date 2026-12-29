@@ -17,8 +17,8 @@ use App\Models\DetalleComprobante;
 use App\Models\Entidad;
 use App\Models\Gestion;
 use App\Models\Personal;
-use App\Models\Usuario;
 use App\Support\Auditoria;
+use App\Support\Busqueda;
 use App\Support\Montos;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -61,7 +61,8 @@ class ComprobanteController extends Controller implements HasMiddleware
     {
         $cf3j_gestion = $cf3j_peticion->integer('gestion', Gestion::anioActual());
         $cf3j_gestion = Gestion::esVisible($cf3j_gestion) ? $cf3j_gestion : Gestion::anioActual();
-        $cf3j_cerrada = Gestion::estaCerrada($cf3j_gestion);
+        $cf3j_abiertas = Gestion::aniosAbiertos();
+        $cf3j_cerrada = ! in_array($cf3j_gestion, $cf3j_abiertas, true);
 
         $cf3j_filtros = [
             'buscar' => $this->textoFiltro($cf3j_peticion, 'buscar'),
@@ -77,16 +78,11 @@ class ComprobanteController extends Controller implements HasMiddleware
             ->withExists('escaneado')
             ->where('gestion', $cf3j_gestion)
             ->when($cf3j_filtros['buscar'], fn ($cf3j_consulta, $cf3j_buscar) => $cf3j_consulta->where(fn ($cf3j_subconsulta) => $cf3j_subconsulta
-                ->where('glosa_general', 'like', "%{$cf3j_buscar}%")
+                ->whereRaw(Busqueda::condicion('glosa_general'), [Busqueda::patron($cf3j_buscar)])
                 ->when(ctype_digit($cf3j_buscar), fn ($cf3j_porNumero) => $cf3j_porNumero->orWhere('numero_correlativo', (int) $cf3j_buscar))
                 ->when(Comprobante::leerNumero($cf3j_buscar), fn ($cf3j_porDocumento, array $cf3j_documento) => $cf3j_porDocumento->orWhere(fn ($cf3j_grupo) => $cf3j_grupo->where($cf3j_documento)))
-                ->orWhereHas('entidad', fn ($cf3j_entidad) => $cf3j_entidad
-                    ->where('razon_social', 'like', "%{$cf3j_buscar}%")
-                    ->orWhere('nit_ci', 'like', "%{$cf3j_buscar}%"))
-                ->orWhereHas('personal', fn ($cf3j_personal) => $cf3j_personal
-                    ->where('nombres', 'like', "%{$cf3j_buscar}%")
-                    ->orWhere('apellidos', 'like', "%{$cf3j_buscar}%")
-                    ->orWhere('ci', 'like', "%{$cf3j_buscar}%"))))
+                ->orWhereHas('entidad', fn ($cf3j_entidad) => Busqueda::enColumnas($cf3j_entidad, ['razon_social', 'nit_ci'], $cf3j_buscar))
+                ->orWhereHas('personal', fn ($cf3j_personal) => Busqueda::enColumnas($cf3j_personal, ['nombres', 'apellidos', 'ci'], $cf3j_buscar))))
             ->when(array_key_exists($cf3j_filtros['tipo'], Comprobante::TIPOS), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo_comprobante', $cf3j_filtros['tipo']))
             ->when(in_array($cf3j_filtros['estado'], [Comprobante::ESTADO_VIGENTE, Comprobante::ESTADO_ANULADO], true), fn ($cf3j_consulta) => $cf3j_consulta->where('estado', $cf3j_filtros['estado']))
             ->when(array_key_exists((int) $cf3j_filtros['mes'], Comprobante::MESES), fn ($cf3j_consulta) => $cf3j_consulta->where('mes', (int) $cf3j_filtros['mes']))
@@ -120,7 +116,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             'gestion' => $cf3j_gestion,
             'gestionCerrada' => $cf3j_cerrada,
             // Gestiones que se pueden elegir: la en curso y la anterior, con su estado
-            'gestiones' => array_map(fn (int $cf3j_anio) => ['anio' => $cf3j_anio, 'cerrada' => Gestion::estaCerrada($cf3j_anio)], Gestion::aniosVisibles()),
+            'gestiones' => array_map(fn (int $cf3j_anio) => ['anio' => $cf3j_anio, 'cerrada' => ! in_array($cf3j_anio, $cf3j_abiertas, true)], Gestion::aniosVisibles()),
             'tipos' => Comprobante::TIPOS,
             // En la gestión en curso, los meses transcurridos; en la anterior, los doce
             'meses' => $cf3j_gestion === Gestion::anioActual()
@@ -205,10 +201,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                     'cargo' => $cf3j_personal->cargo,
                 ]),
             // Siguiente correlativo de cada tipo en cada mes que admite la fecha, por "AAAA-MM" (el definitivo se asigna al guardar)
-            'siguientesCorrelativos' => collect(Comprobante::TIPOS)->map(fn ($cf3j_etiqueta, string $cf3j_tipo) => collect($this->mesesRegistrables())
-                ->mapWithKeys(fn (Carbon $cf3j_mes) => [
-                    $cf3j_mes->format('Y-m') => Comprobante::siguienteNumero($cf3j_tipo, $cf3j_mes->year, $cf3j_mes->month),
-                ])),
+            'siguientesCorrelativos' => $this->siguientesCorrelativos(),
             // Fecha del vigente más reciente de cada tipo por "AAAA-MM": desde ella se registra con el siguiente correlativo
             'ultimasFechas' => $this->ultimasFechas(),
             // De la gestión anterior abierta solo se registra diciembre (asientos de cierre)
@@ -287,6 +280,7 @@ class ComprobanteController extends Controller implements HasMiddleware
 
         $comprobante->load(['entidad', 'personal', 'usuario.personal', 'anuladoPor.personal', 'detalles.cuenta', 'escaneado.usuario.personal', 'escaneadosAnteriores.usuario.personal', 'escaneadosAnteriores.desvinculadoPor.personal']);
         $cf3j_totalDebe = $comprobante->totalCentavos();
+        $cf3j_motivo = $comprobante->motivoNoModificable();
         $cf3j_totalHaber = $comprobante->detalles->sum(fn (DetalleComprobante $cf3j_detalle) => Montos::aCentavos($cf3j_detalle->haber));
 
         return Inertia::render('comprobantes/Show', [
@@ -304,10 +298,10 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'etiqueta_documento' => Comprobante::etiquetaDocumento($comprobante->tipo_documento),
                 'estado' => $comprobante->estado,
                 'destinatario' => $comprobante->destinatario(),
-                'registrado_por' => $this->nombreUsuario($comprobante->usuario),
+                'registrado_por' => $comprobante->usuario?->nombreVisible(),
                 'anulacion' => $comprobante->esAnulado() ? [
                     'motivo' => $comprobante->motivo_anulacion,
-                    'por' => $this->nombreUsuario($comprobante->anuladoPor),
+                    'por' => $comprobante->anuladoPor?->nombreVisible(),
                     'en' => $comprobante->anulado_en?->format('d/m/Y H:i'),
                 ] : null,
                 'detalles' => $comprobante->detalles->map(fn (DetalleComprobante $cf3j_detalle) => [
@@ -321,19 +315,19 @@ class ComprobanteController extends Controller implements HasMiddleware
                 'total_debe' => Montos::mostrar($cf3j_totalDebe),
                 'total_haber' => Montos::mostrar($cf3j_totalHaber),
                 'literal' => Montos::literal($cf3j_totalDebe, $comprobante->moneda),
-                'modificable' => $comprobante->esModificable(),
-                'motivo_no_modificable' => $comprobante->motivoNoModificable(),
+                'modificable' => $cf3j_motivo === null,
+                'motivo_no_modificable' => $cf3j_motivo,
                 // En una gestión cerrada tampoco se sube ni se reemplaza el escaneado
                 'gestion_cerrada' => $comprobante->esDeGestionCerrada(),
                 // Escaneado firmado (null si aún no se subió)
-                'escaneado' => $comprobante->escaneado ? ['subido_por' => $this->nombreUsuario($comprobante->escaneado->usuario)] : null,
+                'escaneado' => $comprobante->escaneado ? ['subido_por' => $comprobante->escaneado->usuario?->nombreVisible()] : null,
                 // Sin el permiso ver_historial no se envían los escaneados anteriores
                 'escaneados_anteriores' => ! $cf3j_peticion->user()->can('comprobantes_escaneados.ver_historial') ? [] : $comprobante->escaneadosAnteriores->map(fn (ComprobanteEscaneadoHistorial $cf3j_anterior) => [
                     'id' => $cf3j_anterior->id,
                     'motivo' => ComprobanteEscaneadoHistorial::MOTIVOS[$cf3j_anterior->motivo] ?? $cf3j_anterior->motivo,
                     'fecha' => $cf3j_anterior->desvinculado_en->format('d/m/Y H:i'),
-                    'subido_por' => $this->nombreUsuario($cf3j_anterior->usuario),
-                    'desvinculado_por' => $this->nombreUsuario($cf3j_anterior->desvinculadoPor),
+                    'subido_por' => $cf3j_anterior->usuario?->nombreVisible(),
+                    'desvinculado_por' => $cf3j_anterior->desvinculadoPor?->nombreVisible(),
                 ])->all(),
             ],
             'tipos' => Comprobante::TIPOS,
@@ -593,6 +587,23 @@ class ComprobanteController extends Controller implements HasMiddleware
         return $cf3j_meses;
     }
 
+    // Siguiente correlativo por tipo y mes, contando anulados: { INGRESO: { '2026-07': 16 } }; una sola consulta para todos
+    private function siguientesCorrelativos(): array
+    {
+        $cf3j_mayores = Comprobante::query()->toBase()
+            ->whereIn('gestion', Gestion::aniosVisibles())
+            ->groupBy('tipo_comprobante', 'gestion', 'mes')
+            ->selectRaw('tipo_comprobante, gestion, mes, max(numero_correlativo) as mayor')
+            ->get()
+            ->mapWithKeys(fn (object $cf3j_fila) => [
+                sprintf('%s %d-%02d', $cf3j_fila->tipo_comprobante, $cf3j_fila->gestion, $cf3j_fila->mes) => (int) $cf3j_fila->mayor,
+            ]);
+        $cf3j_meses = array_map(fn (Carbon $cf3j_mes) => $cf3j_mes->format('Y-m'), $this->mesesRegistrables());
+
+        return collect(Comprobante::TIPOS)->map(fn (string $cf3j_etiqueta, string $cf3j_tipo) => collect($cf3j_meses)
+            ->mapWithKeys(fn (string $cf3j_mes) => [$cf3j_mes => ($cf3j_mayores["{$cf3j_tipo} {$cf3j_mes}"] ?? 0) + 1])->all())->all();
+    }
+
     // Fecha del comprobante vigente más reciente por tipo y mes: { INGRESO: { '2026-07': '2026-07-10' } }
     private function ultimasFechas(): array
     {
@@ -669,11 +680,5 @@ class ComprobanteController extends Controller implements HasMiddleware
             })
             ->values()
             ->all();
-    }
-
-    // Nombre del personal de un usuario, o su correo si no lo tiene
-    private function nombreUsuario(?Usuario $cf3j_usuario): ?string
-    {
-        return $cf3j_usuario?->personal?->nombre_completo ?? $cf3j_usuario?->email;
     }
 }

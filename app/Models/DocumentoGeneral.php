@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Busqueda;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -145,8 +146,7 @@ class DocumentoGeneral extends Model
         $cf3j_palabras = array_slice(array_unique(array_filter(explode(' ', self::normalizar($cf3j_texto)), fn ($cf3j_palabra) => $cf3j_palabra !== '')), 0, 10);
 
         foreach ($cf3j_palabras as $cf3j_palabra) {
-            // % y _ se buscan como texto; "!" sirve de escape en MariaDB y en SQLite
-            $cf3j_consulta->whereRaw("texto_busqueda like ? escape '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cf3j_palabra).'%']);
+            $cf3j_consulta->whereRaw(Busqueda::condicion('texto_busqueda'), [Busqueda::patron($cf3j_palabra)]);
         }
     }
 

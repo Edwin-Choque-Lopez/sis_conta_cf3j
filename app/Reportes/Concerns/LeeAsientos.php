@@ -24,6 +24,27 @@ trait LeeAsientos
             ->whereDate('comprobantes.fecha', '<=', $cf3j_periodo->hasta);
     }
 
+    // Suma exacta de una columna de montos en centavos enteros: la hace la base y no depende de si guarda decimales (MariaDB) o flotantes (SQLite)
+    protected function sumaCentavos(string $cf3j_columna): string
+    {
+        return "sum(cast(round(detalle_comprobantes.{$cf3j_columna} * 100) as integer)) as {$cf3j_columna}";
+    }
+
+    // Debe y haber de cada cuenta en centavos y su cantidad de líneas: [cuenta_id => ['debe', 'haber', 'movimientos']]
+    protected function sumarPorCuenta(Builder $cf3j_lineas): array
+    {
+        return $cf3j_lineas->toBase()
+            ->groupBy('detalle_comprobantes.cuenta_id')
+            ->selectRaw("detalle_comprobantes.cuenta_id, {$this->sumaCentavos('debe')}, {$this->sumaCentavos('haber')}, count(*) as movimientos")
+            ->get()
+            ->mapWithKeys(fn (object $cf3j_suma) => [(int) $cf3j_suma->cuenta_id => [
+                'debe' => (int) $cf3j_suma->debe,
+                'haber' => (int) $cf3j_suma->haber,
+                'movimientos' => (int) $cf3j_suma->movimientos,
+            ]])
+            ->all();
+    }
+
     // Orden de los asientos: por fecha; en la misma, la apertura primero y el cierre al final, y después como en el Nro. Doc.
     protected function ordenar(Builder $cf3j_consulta): Builder
     {

@@ -98,7 +98,7 @@ class Gestion extends Model
     // Gestiones visibles y abiertas (donde se registra, edita, anula y sube escaneados)
     public static function aniosAbiertos(): array
     {
-        return array_values(array_filter(self::aniosVisibles(), fn (int $cf3j_anio) => ! self::estaCerrada($cf3j_anio)));
+        return array_values(array_diff(self::aniosVisibles(), static::query()->where('estado', self::ESTADO_CERRADA)->pluck('anio')->all()));
     }
 
     // Fila de la gestión del año (se crea abierta si no existe)

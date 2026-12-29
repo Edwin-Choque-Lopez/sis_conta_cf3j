@@ -71,36 +71,32 @@ class LibroDiario
     public function totales(): array
     {
         $cf3j_vigentes = $this->filtrados()->where('moneda', self::MONEDA)->where('estado', Comprobante::ESTADO_VIGENTE);
-        $cf3j_debe = 0;
-        $cf3j_haber = 0;
-
-        // Se suma en PHP con centavos enteros y el cast del modelo (texto exacto): SUM() puede devolver decimales inexactos
-        $cf3j_montos = DetalleComprobante::query()
+        $cf3j_sumas = DetalleComprobante::query()
             ->whereIn('comprobante_id', $cf3j_vigentes->clone()->select('id'))
-            ->select(['debe', 'haber'])
-            ->cursor();
-
-        foreach ($cf3j_montos as $cf3j_monto) {
-            $cf3j_debe += Montos::aCentavos($cf3j_monto->debe);
-            $cf3j_haber += Montos::aCentavos($cf3j_monto->haber);
-        }
+            ->toBase()
+            ->selectRaw("{$this->sumaCentavos('debe')}, {$this->sumaCentavos('haber')}")
+            ->first();
 
         return [
             'asientos' => $cf3j_vigentes->count(),
             'anulados' => $this->conAnulados
                 ? $this->filtrados()->where('moneda', self::MONEDA)->where('estado', Comprobante::ESTADO_ANULADO)->count()
                 : 0,
-            'debe' => $cf3j_debe,
-            'haber' => $cf3j_haber,
+            'debe' => (int) $cf3j_sumas->debe,
+            'haber' => (int) $cf3j_sumas->haber,
         ];
+    }
+
+    // Líneas de todos los asientos del período (una fila del Excel cada una)
+    public function cantidadLineas(): int
+    {
+        return DetalleComprobante::query()->whereIn('comprobante_id', $this->consulta()->reorder()->select('id'))->count();
     }
 
     // Filas que ocupa el reporte impreso: cabecera (4), títulos y total de cada asiento, más sus líneas
     public function cantidadFilas(): int
     {
-        $cf3j_ids = $this->consulta()->reorder()->select('id');
-
-        return $cf3j_ids->count() * 6 + DetalleComprobante::query()->whereIn('comprobante_id', $cf3j_ids)->count();
+        return $this->consulta()->reorder()->count() * 6 + $this->cantidadLineas();
     }
 
     // Aviso con los comprobantes vigentes en dólares que el reporte no incluye; null si no hay

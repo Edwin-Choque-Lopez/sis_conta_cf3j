@@ -40,8 +40,8 @@ están a la vez en Personal y en Entidades; solo consulta) y `comprobantes:desor
 | `../ModeloBD.dbml` | Modelo actual de la base de datos para dbdiagram.io; se actualiza junto con el diccionario |
 | `../CF3J/Manual de Usuario.odt` | Manual para el usuario final (contador, auxiliar, administrador), con capturas |
 | `../CF3J/Manual Tecnico.odt` | Manual de mantenimiento para desarrolladores (arquitectura, flujo, dónde corregir errores) |
-| `../CF3J/Informe de Auditoria.odt`, `Informe de Auditoria 2.odt` e `Informe de Auditoria 3.odt` | Hallazgos, evidencia, correcciones y decisiones de cada auditoría (la 3, del 21/12/2026: seguridad y base de datos) |
-| `../CF3J/fuentes/` | Scripts que generan los manuales y los informes: `generar_manuales.sh` (todo), `generar_auditoria_3.sh` (solo ese informe), `tomar_capturas.sh` (SQLite aparte) y `LEEME.md` |
+| `../CF3J/Informe de Auditoria.odt`, `Informe de Auditoria 2.odt`, `Informe de Auditoria 3.odt` e `Informe de Auditoria 4.odt` | Hallazgos, evidencia, correcciones y decisiones de cada auditoría (la 3, del 21/12/2026: seguridad y base de datos; la 4, del 29/12/2026: rendimiento, seguridad y limpieza) |
+| `../CF3J/fuentes/` | Scripts que generan los manuales y los informes: `generar_manuales.sh` (todo), `generar_auditoria_3.sh` y `generar_auditoria_4.sh` (solo ese informe), `tomar_capturas.sh` (SQLite aparte) y `LEEME.md` |
 | `../Comprovante.md` | Diseño del PDF del comprobante que pidió la empresa |
 | `../HerramientasExportacion.md` | Herramientas para exportar a CSV, Excel y PDF |
 | `../Aspectos.md` | Requisitos que escribe el usuario (a la fecha, vacío en disco) |
@@ -299,7 +299,11 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
     siempre al 31 de diciembre y con los mismos `SaldosCuentas`. `?gestion=` (por defecto la anterior o, si no tiene comprobantes, la actual). La página muestra
     un control por hoja y los avisos (gestión sin terminar o abierta); con algo por revisar, pide confirmar pero no impide descargar.
 - **PDF:** letra y encabezado del comprobante (`pdf/partes/estilos-libro` y `encabezado-libro`), todo en negro. DomPDF gasta mucha memoria: una tabla por
-  asiento o por hoja (nunca una sola larga), `prepararPdfLargo()` y un tope `MAX_FILAS_PDF` con aviso.
+  asiento o por hoja (nunca una sola larga), `prepararReporteLargo()` y un tope `MAX_FILAS_PDF` con aviso.
+- **Sumas:** las hace la base en centavos enteros con `LeeAsientos::sumarPorCuenta()` y `sumaCentavos()`; no se recorren las líneas en PHP para sumar (tardaba
+  diez veces más) ni se usa `SUM()` directo sobre `debe` o `haber` (en SQLite son flotantes).
+- **Excel de los libros:** también llama a `prepararReporteLargo()` (un año no cabe en 128 MB) y tiene el tope `MAX_LINEAS_EXCEL` (`errorExcel()`). Un estilo que se
+  repite en muchas filas se crea una vez y se copia con `setXfIndex()`.
 
 ### Reglas de entidades
 - `entidades`: `tipo_entidad` (`PERSONA`, `EMPRESA`, `OTRO`: solo distingue qué se registra y es el filtro del listado),
@@ -421,7 +425,7 @@ Inertia, nunca Vue Router. `HandleInertiaRequests` comparte en todas las página
 
 ```
 app/Http/Controllers/          Controladores (uno por módulo; Auth/ para login)
-app/Http/Controllers/Concerns/ PaginaListados (filtros y paginación) y GuardaArchivos (archivos subidos)
+app/Http/Controllers/Concerns/ PaginaListados (filtros y paginación), CambiaEstado (activar y desactivar) y GuardaArchivos (archivos subidos)
 app/Http/Requests/             Form Requests de validación (Store*/Update*; Update* suele heredar de Store*)
 app/Http/Requests/Concerns/    NormalizaTextos (limpieza y regex: SOLO_LETRAS, CI, NOMBRE_GENERAL), ValidaCorrelativo y PideConfirmacion
 app/Http/Middleware/CabecerasSeguridad.php      Cabeceras de seguridad en todas las respuestas
@@ -429,7 +433,7 @@ app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesió
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
 app/Models/                    AuditoriaDetalle, AuditoriaRegistro, Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoGeneral, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
 app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
-app/Support/                   Auditoria (anota los cambios), Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV) y EtiquetasPermisos
+app/Support/                   Auditoria (anota los cambios), Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV), Busqueda («contiene» sin comodines) y EtiquetasPermisos
 app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos, SaldosCuentas, BalanceGeneral, EstadoResultados, EvolucionPatrimonio, FlujoEfectivo, EstadosFinancieros)
 app/Exports/                   Exportadores (CSV, Excel, PDF); Concerns/FormatoReporte tiene el formato común, Concerns/ExportaEstado el de los estados y Hojas/ sus hojas de Excel
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo; limitador del login
@@ -482,6 +486,10 @@ tests/Feature/                 Pruebas Pest (una por módulo)
 - **Desactivar en lugar de eliminar** (personal, usuarios, entidades, cuentas con historia): método
   `cambiarEstado`, ruta `PATCH /{modulo}/{param}/estado` con nombre `{modulo}.estado`, permiso
   `{modulo}.desactivar`, y en Vue confirmación con `useConfirmacion` y fila atenuada (`opacity-60`) con badge.
+- **Estado pedido, no contrario:** Vue envía `{ estado: true|false }` y `cambiarEstado` empieza con `yaTieneEstado()` (trait `Concerns\CambiaEstado`): desde una
+  pantalla antigua, «Desactivar» no vuelve a activar.
+- **Búsquedas:** `App\Support\Busqueda` (`enColumnas()`, o `condicion()` con `patron()`), nunca `'like', "%{$texto}%"`: `%` y `_` se buscan como texto.
+- **Nombre de un usuario:** `Usuario::nombreVisible()`.
 - **Listados:** trait `Concerns\PaginaListados` y `paginate($this->porPagina($cf3j_peticion))->withQueryString()`: 20 por
   defecto, 30 o 50 con `?por_pagina=` (`OPCIONES_POR_PAGINA`; otro valor vuelve a 20). Los filtros devueltos en la prop `filtros`
   incluyen `por_pagina` (`porPaginaElegido()`; las fechas se leen con `fechaFiltro()`) y cada Index lo reenvía al filtrar. En Vue, `CampoBusqueda` + `Paginacion` (con
@@ -588,7 +596,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
   (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` y `DocumentosGeneralesTest` (`Storage::fake()` y `UploadedFile::fake()`),
-  `AuditoriaTest` (también usa `Storage::fake()`), `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `BalanceGeneralTest` (y la base `SaldosCuentas`), `EstadoResultadosTest`, `EvolucionPatrimonioTest`, `FlujoEfectivoTest`, `ArchivoSiatTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla y cambios simultáneos) y `AvisosTest`
+  `AuditoriaTest` (también usa `Storage::fake()`), `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `BalanceGeneralTest` (y la base `SaldosCuentas`), `EstadoResultadosTest`, `EvolucionPatrimonioTest`, `FlujoEfectivoTest`, `ArchivoSiatTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla, cambios simultáneos, pantallas antiguas y consultas repetidas) y `AvisosTest`
   (nombres, cheques y personas repetidas); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
@@ -653,7 +661,10 @@ Después de `php artisan migrate:fresh --seed`:
 ## Pendientes conocidos
 
 - Comprobantes: el formato final del PDF según el cliente.
+- No hay «Cambiar mi contraseña»: la restablece el administrador (decisión de la Auditoría 4).
 - `UsuariosSeeder` reinicia contraseñas si se vuelve a ejecutar (Auditoría 2, hallazgo 4: diferido por el usuario).
+- Manuales `.odt` (versión 1.3): falta describir comprobantes, gestiones, cotizaciones, documentos y reportes, y cambiar «Empleados» por «Personal». La Auditoría ya está
+  (sus capturas: `../CF3J/fuentes/capturar_auditoria.sh`).
 - `../CF3J/fuentes/tomar_capturas.sh`: `demo_datos.php` todavía usa el modelo `Empleado`, que ya no existe.
 - Documentos generales: la lista definitiva de tipos (la actual es provisional).
 - Contenido del dashboard y el resto de módulos.

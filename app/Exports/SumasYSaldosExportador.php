@@ -117,7 +117,7 @@ class SumasYSaldosExportador
     // PDF horizontal tamaño carta, con las firmas después de los totales
     public function pdf(): Response
     {
-        $this->prepararPdfLargo();
+        $this->prepararReporteLargo();
 
         $cf3j_avisos = $this->balance->avisos();
         $cf3j_pdf = Pdf::loadView('pdf.sumas-y-saldos', [

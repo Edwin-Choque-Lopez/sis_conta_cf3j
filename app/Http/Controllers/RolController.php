@@ -115,17 +115,26 @@ class RolController extends Controller implements HasMiddleware
             return $this->rechazarProtegido();
         }
 
-        if ($rol->users()->exists()) {
+        // Con el rol bloqueado nadie lo asigna mientras se revisa: borrarlo dejaría a ese usuario sin rol
+        $cf3j_eliminado = DB::transaction(function () use ($rol) {
+            Role::query()->lockForUpdate()->findOrFail($rol->id);
+
+            if ($rol->users()->exists()) {
+                return false;
+            }
+
+            $cf3j_fotoAntes = Auditoria::foto($rol);
+            $rol->delete();
+            Auditoria::registrar('ELIMINAR', $rol, $cf3j_fotoAntes, []);
+
+            return true;
+        });
+
+        if (! $cf3j_eliminado) {
             Inertia::flash('error', "No se puede eliminar el rol {$rol->name}: tiene usuarios asignados, aunque estén inactivos.");
 
             return back();
         }
-
-        DB::transaction(function () use ($rol) {
-            $cf3j_fotoAntes = Auditoria::foto($rol);
-            $rol->delete();
-            Auditoria::registrar('ELIMINAR', $rol, $cf3j_fotoAntes, []);
-        });
 
         Inertia::flash('success', "Rol {$rol->name} eliminado.");
 

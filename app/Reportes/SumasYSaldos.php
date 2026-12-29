@@ -56,19 +56,7 @@ class SumasYSaldos
 
     private function calcularCuentas(): Collection
     {
-        $cf3j_sumas = [];
-
-        // Se suma en PHP con centavos enteros y el cast del modelo (texto exacto)
-        $cf3j_lineas = $this->lineasVigentes($this->periodo)
-            ->where('comprobantes.clase_asiento', '!=', 'CIERRE')
-            ->select(['detalle_comprobantes.cuenta_id', 'debe', 'haber'])
-            ->cursor();
-
-        foreach ($cf3j_lineas as $cf3j_linea) {
-            $cf3j_sumas[$cf3j_linea->cuenta_id] ??= ['debe' => 0, 'haber' => 0];
-            $cf3j_sumas[$cf3j_linea->cuenta_id]['debe'] += Montos::aCentavos($cf3j_linea->debe);
-            $cf3j_sumas[$cf3j_linea->cuenta_id]['haber'] += Montos::aCentavos($cf3j_linea->haber);
-        }
+        $cf3j_sumas = $this->sumarPorCuenta($this->lineasVigentes($this->periodo)->where('comprobantes.clase_asiento', '!=', 'CIERRE'));
 
         // Nombre de las cuentas principales (nivel 4) por código
         $cf3j_principales = Cuenta::query()->where('nivel', 4)->pluck('nombre_cuenta', 'codigo_cuenta');

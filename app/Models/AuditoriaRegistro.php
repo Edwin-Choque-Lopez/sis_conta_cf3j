@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\SoloInsercion;
 use App\Support\Auditoria;
+use App\Support\Busqueda;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,7 +51,7 @@ class AuditoriaRegistro extends Model
     // Nombre de quien lo hizo, su correo si no tiene personal, o «Sistema»
     public function nombreUsuario(): string
     {
-        return $this->usuario_id === null ? 'Sistema' : ($this->usuario?->personal?->nombre_completo ?? (string) $this->usuario?->email);
+        return $this->usuario_id === null ? 'Sistema' : (string) $this->usuario?->nombreVisible();
     }
 
     // "Comprobante 2-120015"; sin repetir la palabra en "Gestión 2025"
@@ -91,9 +92,8 @@ class AuditoriaRegistro extends Model
             ->when($cf3j_filtros['desde'] !== '', fn ($cf3j_sub) => $cf3j_sub->where('fecha_hora', '>=', Carbon::parse($cf3j_filtros['desde'])->startOfDay()))
             ->when($cf3j_filtros['hasta'] !== '', fn ($cf3j_sub) => $cf3j_sub->where('fecha_hora', '<=', Carbon::parse($cf3j_filtros['hasta'])->endOfDay()))
             ->when($cf3j_filtros['buscar'] !== '', function ($cf3j_sub) use ($cf3j_filtros) {
-                // % y _ se buscan como texto; "!" sirve de escape en MariaDB y en SQLite
-                $cf3j_patron = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cf3j_filtros['buscar']).'%';
-                $cf3j_condicion = "referencia like ? escape '!'";
+                $cf3j_patron = Busqueda::patron($cf3j_filtros['buscar']);
+                $cf3j_condicion = Busqueda::condicion('referencia');
 
                 // Si el número de un comprobante se corrigió, cualquiera de sus números muestra todo su historial
                 $cf3j_sub->where(fn ($cf3j_grupo) => $cf3j_grupo
