@@ -21,7 +21,7 @@ export const menu = [
         items: [
             { label: 'Plan de cuentas', ruta: 'plan_cuentas.index', icono: BookOpen, permiso: 'plan_cuentas.ver' },
             { label: 'Comprobantes', ruta: 'comprobantes.index', icono: FileText, permiso: 'comprobantes.ver' },
-            { label: 'Partidas por cobrar', ruta: 'partidas.index', icono: HandCoins, permiso: 'partidas.ver' },
+            { label: 'Deudas por cobrar', ruta: 'partidas.index', icono: HandCoins, permiso: 'partidas.ver' },
             { label: 'Entidades', ruta: 'entidades.index', icono: Building2, permiso: 'entidades.ver' },
             { label: 'Cotizaciones', ruta: 'cotizaciones.index', icono: Coins, permiso: 'cotizaciones.ver' },
             { label: 'Gestiones', ruta: 'gestiones.index', icono: CalendarCheck, permiso: 'gestiones.ver' },

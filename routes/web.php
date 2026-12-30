@@ -76,7 +76,7 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/partidas/enlazar/{comprobante}', [PartidaController::class, 'enlazar'])->name('partidas.enlazar');
     Route::post('/partidas/cobros', [CobroPartidaController::class, 'store'])->name('partidas.cobros.store');
     Route::delete('/partidas/cobros/{cobro}', [CobroPartidaController::class, 'destroy'])->name('partidas.cobros.destroy');
-    Route::resource('partidas', PartidaController::class);
+    Route::resource('partidas', PartidaController::class)->except('create');
 
     // Cotizaciones del dólar y la UFV: de la API o registradas a mano (no se eliminan)
     Route::resource('cotizaciones', CotizacionController::class)

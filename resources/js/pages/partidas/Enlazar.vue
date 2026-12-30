@@ -12,8 +12,6 @@ import { aCentavos, mostrarMonto } from '@/utils/montos';
 defineProps({
     comprobante: { type: Object, required: true },
     movimientos: { type: Array, required: true }, // una entrada por cuenta del reporte que usa el comprobante
-    entidades: { type: Array, required: true },
-    personal: { type: Array, required: true },
 });
 
 const { can } = usePermission();
@@ -58,7 +56,7 @@ const queda = (cf3j_monto) => aCentavos(cf3j_monto) > 0n;
                 <div v-if="queda(cf3j_movimiento.por_registrar)">
                     <h3 class="font-semibold mt-2">Registrar deuda · Bs. <span class="font-mono">{{ mostrarMonto(aCentavos(cf3j_movimiento.por_registrar)) }}</span> al debe</h3>
                     <!-- La clave cambia al registrar una parte: el formulario vuelve a proponer lo que falta -->
-                    <RegistrarDeuda v-if="can('partidas.crear')" :key="cf3j_movimiento.por_registrar" :comprobante="comprobante" :movimiento="cf3j_movimiento" :entidades="entidades" :personal="personal" />
+                    <RegistrarDeuda v-if="can('partidas.crear')" :key="cf3j_movimiento.por_registrar" :comprobante="comprobante" :movimiento="cf3j_movimiento" />
                     <p v-else class="text-sm text-base-content/60">No tiene permiso para registrar deudas.</p>
                 </div>
 

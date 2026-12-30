@@ -12,17 +12,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
-// Partida por cobrar: una deuda con la empresa. Nace de un comprobante o, si es anterior al sistema, se carga a mano; su saldo se calcula
+// Partida por cobrar: una deuda con la empresa. Siempre nace de un comprobante; su saldo se calcula
 #[Table('partidas_por_cobrar', timestamps: false)]
-#[Fillable(['cuenta_id', 'comprobante_id', 'entidad_id', 'personal_id', 'nombre', 'documento', 'fecha', 'detalle', 'monto', 'observaciones', 'usuario_id', 'registrada_en'])]
+#[Fillable(['cuenta_id', 'comprobante_id', 'monto', 'observaciones', 'usuario_id', 'registrada_en'])]
 class PartidaPorCobrar extends Model
 {
     // Documento con que se nombra en el reporte: abreviatura => tipo de comprobante
     public const DOCUMENTOS = ['CI' => 'INGRESO', 'CE' => 'EGRESO', 'CT' => 'TRASPASO'];
 
-    public const MAX_NOMBRE = 150;
-
-    public const MAX_TEXTO = 250;
+    public const MAX_OBSERVACIONES = 250;
 
     public const ERROR_CON_COBROS = 'La deuda tiene cobros: quítelos antes de eliminarla.';
 
@@ -32,7 +30,6 @@ class PartidaPorCobrar extends Model
     protected function casts(): array
     {
         return [
-            'fecha' => 'date',
             'monto' => 'decimal:2',
             'registrada_en' => 'datetime',
             'fecha_documento' => 'date',
@@ -45,20 +42,10 @@ class PartidaPorCobrar extends Model
         return $this->belongsTo(Cuenta::class);
     }
 
-    // Comprobante donde nació la deuda (null: saldo anterior al sistema)
+    // Comprobante donde nació la deuda
     public function comprobante(): BelongsTo
     {
         return $this->belongsTo(Comprobante::class);
-    }
-
-    public function entidad(): BelongsTo
-    {
-        return $this->belongsTo(Entidad::class);
-    }
-
-    public function personal(): BelongsTo
-    {
-        return $this->belongsTo(Personal::class);
     }
 
     public function usuario(): BelongsTo
@@ -75,24 +62,22 @@ class PartidaPorCobrar extends Model
     public function scopeConSaldo(Builder $cf3j_consulta, ?string $cf3j_hasta = null): void
     {
         $cf3j_consulta
-            ->leftJoin('comprobantes', 'comprobantes.id', '=', 'partidas_por_cobrar.comprobante_id')
+            ->join('comprobantes', 'comprobantes.id', '=', 'partidas_por_cobrar.comprobante_id')
             ->select('partidas_por_cobrar.*')
-            ->selectRaw('coalesce(comprobantes.fecha, partidas_por_cobrar.fecha) as fecha_documento')
+            ->addSelect('comprobantes.fecha as fecha_documento')
             ->selectSub(self::sumaCobros($cf3j_hasta), 'cobrado');
     }
 
-    // Las que cuentan: sin comprobante o con el suyo vigente (después de conSaldo)
+    // Las que cuentan: con su comprobante vigente (después de conSaldo)
     public function scopeVigentes(Builder $cf3j_consulta): void
     {
-        $cf3j_consulta->where(fn ($cf3j_grupo) => $cf3j_grupo
-            ->whereNull('partidas_por_cobrar.comprobante_id')
-            ->orWhere('comprobantes.estado', Comprobante::ESTADO_VIGENTE));
+        $cf3j_consulta->where('comprobantes.estado', Comprobante::ESTADO_VIGENTE);
     }
 
     // Las que nacieron hasta una fecha (después de conSaldo)
     public function scopeNacidasHasta(Builder $cf3j_consulta, string $cf3j_hasta): void
     {
-        $cf3j_consulta->whereRaw('date(coalesce(comprobantes.fecha, partidas_por_cobrar.fecha)) <= ?', [$cf3j_hasta]);
+        $cf3j_consulta->whereDate('comprobantes.fecha', '<=', $cf3j_hasta);
     }
 
     // Con saldo por cobrar o, al revés, ya cobradas (después de conSaldo)
@@ -139,27 +124,27 @@ class PartidaPorCobrar extends Model
     // Fecha en que nació la deuda
     public function fechaDeuda(): Carbon
     {
-        return $this->comprobante?->fecha ?? $this->fecha;
+        return $this->comprobante->fecha;
     }
 
     // Nº de documento como en la hoja de la empresa: CT 31/12/22
     public function textoDocumento(): string
     {
-        $cf3j_sigla = $this->comprobante ? array_search($this->comprobante->tipo_comprobante, self::DOCUMENTOS, true) : $this->documento;
+        $cf3j_sigla = array_search($this->comprobante->tipo_comprobante, self::DOCUMENTOS, true);
 
         return $cf3j_sigla.' '.$this->fechaDeuda()->format('d/m/y');
     }
 
-    // Nombre de quien debe
+    // Nombre de quien debe: siempre la entidad o la persona del comprobante
     public function nombreDeudor(): string
     {
-        return (string) ($this->entidad?->razon_social ?? $this->personal?->nombre_completo ?? $this->nombre);
+        return (string) $this->comprobante->destinatario()['nombre'];
     }
 
-    // Motivo por el que ya no se cambia (null si se puede): los saldos cargados a mano siempre se corrigen
+    // Motivo por el que ya no se cambia (null si se puede)
     public function motivoBloqueada(): ?string
     {
-        return $this->comprobante_id === null ? null : self::motivoGestion($this->comprobante->gestion);
+        return self::motivoGestion($this->comprobante->gestion);
     }
 
     // Motivo por el que los enlaces de una gestión no se tocan; null si está abierta

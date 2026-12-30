@@ -311,8 +311,8 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 ### Reglas de partidas por cobrar y Estado de Cuenta
 - Reproduce la hoja de la empresa (`../CF3J/estado_de_cuentas.jpeg`): por cuenta, lo pendiente de cobro al último día de un mes. Los contadores aceptaron
   relacionar cada cobro con su deuda (30/12/2026). Solo cuentas por cobrar; por pagar se evaluará después.
-- **Partida** = una deuda. Nace de un comprobante con la cuenta al **debe** o, si es anterior al sistema, se carga a mano (`documento` CI/CE/CT y `fecha`). Quien
-  debe es una entidad, alguien del personal (también desactivados) o un `nombre` libre. **Cobro** = un comprobante con la cuenta al **haber**; uno por par partida
+- **Partida** = una deuda. Siempre nace de un comprobante con la cuenta al **debe**: no se cargan saldos anteriores al sistema (se quitó a pedido del usuario, 30/12/2026). Quien
+  debe es siempre la razón social del comprobante (`Comprobante::destinatario()`): no se edita ni se guarda en la partida, igual que el detalle, que es su `glosa_general`. Las observaciones son opcionales: solo letras y puntuación, sin números (`StorePartidaRequest::OBSERVACIONES`), hasta 250. **Cobro** = un comprobante con la cuenta al **haber**; uno por par partida
   y comprobante (si se repite, se suma).
 - **El saldo no se guarda:** `PartidaPorCobrar::conSaldo($hasta)` agrega `fecha_documento` y `cobrado` (centavos) y se combina con `vigentes()`, `nacidasHasta()` y
   `pendientes()`. Así un mes pasado sale igual aunque la deuda se pagara después. Un comprobante anulado deja de contar en los dos lados.
@@ -320,7 +320,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   anulado, dólares, `APERTURA`, `CIERRE`, gestión cerrada) y los `avisos()` si se editó o anuló después de enlazarlo. Se enlaza al comprobante, no a su línea.
 - Topes, revisados dentro de `Gestion::conBloqueo()`: la deuda no supera el debe del comprobante; el cobro no supera el saldo, el haber libre ni es anterior a la deuda.
   Bloquea primero el comprobante y las partidas (por id) y lee después.
-- Una deuda con cobros no se elimina y su monto no baja de lo cobrado. En una gestión cerrada no cambian sus deudas ni sus cobros; los saldos cargados a mano sí se corrigen.
+- Una deuda con cobros no se elimina y su monto no baja de lo cobrado. En una gestión cerrada no cambian sus deudas ni sus cobros.
 - **Cuentas** (`CuentaEstadoCuenta`): sin filas valen `CODIGOS_INICIALES`; se eligen del exigible (`GRUPOS` 10102 y 10201, sin la previsión 1020113). No se crean cuentas
   para «Devoluciones sobre ventas» ni «Cuentas incobrables» (descartado). `Cuenta::tieneMovimientos()` cuenta también las partidas.
 - **Reporte** (`App\Reportes\EstadoCuenta`): `?gestion=&mes=&cuentas=1,2`. En pantalla compara cada total con el Libro Mayor (`SaldosCuentas`) y avisa lo que falta enlazar;

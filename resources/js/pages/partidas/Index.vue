@@ -2,7 +2,7 @@
 // Partidas por cobrar (PartidaController@index): cada deuda con lo cobrado y su saldo de hoy
 import { reactive } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Eye, Link2, Pencil, Plus, Trash2 } from 'lucide-vue-next';
+import { Eye, Link2, Pencil, Trash2 } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import CampoBusqueda from '@/components/ui/CampoBusqueda.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
@@ -29,13 +29,12 @@ const filtrar = () => {
 </script>
 
 <template>
-    <AppLayout titulo="Partidas por cobrar" subtitulo="Deudas con la empresa y sus cobros; de aquí sale el Estado de Cuenta">
+    <AppLayout titulo="Deudas por cobrar" subtitulo="Deudas con la empresa y sus cobros; de aquí sale el Estado de Cuenta">
         <template #acciones>
             <Link :href="route('partidas.pendientes')" class="btn btn-outline">
                 <Link2 class="size-4" /> Pendientes de enlazar
                 <span v-if="sinEnlazar" class="badge badge-warning badge-sm">{{ sinEnlazar }}</span>
             </Link>
-            <Link v-if="can('partidas.crear')" :href="route('partidas.create')" class="btn btn-primary"><Plus class="size-4" /> Saldo anterior</Link>
         </template>
 
         <div class="card bg-base-100 border border-base-300">

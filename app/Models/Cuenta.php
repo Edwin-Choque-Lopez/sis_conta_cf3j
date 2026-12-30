@@ -259,7 +259,7 @@ class Cuenta extends Model
         return $this->hasMany(DetalleComprobante::class);
     }
 
-    // Deudas por cobrar registradas en la cuenta (los saldos anteriores al sistema no tienen comprobante)
+    // Deudas por cobrar registradas en la cuenta (su comprobante pudo editarse y ya no usarla)
     public function partidas(): HasMany
     {
         return $this->hasMany(PartidaPorCobrar::class);

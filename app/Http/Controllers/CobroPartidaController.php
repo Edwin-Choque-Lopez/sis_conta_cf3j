@@ -96,7 +96,7 @@ class CobroPartidaController extends Controller implements HasMiddleware
         $cf3j_saldo = $cf3j_partida->saldoCentavos();
 
         return match (true) {
-            (bool) $cf3j_partida->comprobante?->esAnulado() => "{$cf3j_nombre} ya no cuenta: su comprobante está anulado.",
+            $cf3j_partida->comprobante->esAnulado() => "{$cf3j_nombre} ya no cuenta: su comprobante está anulado.",
             $cf3j_partida->comprobante_id === $cf3j_comprobante->id => "{$cf3j_nombre} nació de este mismo comprobante.",
             $cf3j_comprobante->fecha->lt($cf3j_partida->fechaDeuda()) => "{$cf3j_nombre} es posterior al cobro.",
             $cf3j_monto > $cf3j_saldo => "{$cf3j_nombre} solo tiene ".Montos::mostrar($cf3j_saldo).' Bs. por cobrar.',

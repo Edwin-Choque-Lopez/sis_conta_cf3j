@@ -67,8 +67,8 @@ function cobroDeCliente($cf3j_prueba, string $cf3j_fecha, $cf3j_monto, array $cf
 function datosDeuda($cf3j_prueba, ?Comprobante $cf3j_comprobante, string $cf3j_monto, array $cf3j_cambios = []): array
 {
     return [
-        'comprobante_id' => $cf3j_comprobante?->id, 'cuenta_id' => $cf3j_prueba->clientes, 'deudor_tipo' => 'entidad', 'entidad_id' => $cf3j_prueba->entidad->id,
-        'detalle' => 'Alquiler del stand 14', 'monto' => $cf3j_monto, 'observaciones' => '', ...$cf3j_cambios,
+        'comprobante_id' => $cf3j_comprobante?->id, 'cuenta_id' => $cf3j_prueba->clientes,
+        'monto' => $cf3j_monto, 'observaciones' => '', ...$cf3j_cambios,
     ];
 }
 
@@ -202,18 +202,37 @@ test('una deuda con cobros no se elimina hasta quitarlos', function () {
     expect(PartidaPorCobrar::count())->toBe(0)->and(Comprobante::count())->toBe(2);
 });
 
-test('un saldo anterior al sistema se carga a mano con nombre libre y se cobra después', function () {
-    $this->post(route('partidas.store'), datosDeuda($this, null, '2269.21'))->assertSessionHasErrors(['documento', 'fecha']);
-    $cf3j_deuda = registrarDeuda($this, null, '2269.21', ['deudor_tipo' => 'nombre', 'nombre' => ' gestión  2022 ', 'documento' => 'CT', 'fecha' => '2023-01-01']);
-    expect($cf3j_deuda->nombre)->toBe('GESTIÓN 2022')->and($cf3j_deuda->entidad_id)->toBeNull()->and($cf3j_deuda->textoDocumento())->toBe('CT 01/01/23');
+test('una deuda solo se registra desde su comprobante y siempre es de su razón social', function () {
+    $this->post(route('partidas.store'), datosDeuda($this, null, '10', ['documento' => 'CT', 'fecha' => '2023-01-01']))->assertSessionHasErrors('comprobante_id');
+    $this->get('/partidas/create')->assertNotFound();
+    expect(PartidaPorCobrar::count())->toBe(0);
 
-    expect(saldosDelMes($this, 1, 2025))->toBe([$cf3j_deuda->id => '2,269.21']);
-    cobrar($this, cobroDeCliente($this, '2026-01-15', '69.21'), [$cf3j_deuda->id => '69.21'])->assertSessionHasNoErrors();
-    expect(saldosDelMes($this, 12, 2025))->toBe([$cf3j_deuda->id => '2,269.21'])
-        ->and(saldosDelMes($this, 1))->toBe([$cf3j_deuda->id => '2,200.00']);
+    // Lo que se envíe de más (otro deudor, otro detalle) se ignora
+    $cf3j_personal = Personal::factory()->create(['nombres' => 'Loyda', 'apellidos' => 'Abasto']);
+    $cf3j_deEntidad = ventaACredito($this, '2026-01-01', 10);
+    $this->get(route('partidas.enlazar', $cf3j_deEntidad))->assertInertia(fn (Assert $page) => $page
+        ->where('comprobante.destinatario', ['tipo' => 'entidad', 'nombre' => 'ELMER CHOQUE'])->missing('entidades')->missing('personal'));
+    $cf3j_deuda = registrarDeuda($this, $cf3j_deEntidad, '10', ['personal_id' => $cf3j_personal->id, 'detalle' => 'Otro']);
+    expect($cf3j_deuda->nombreDeudor())->toBe('ELMER CHOQUE')->and($cf3j_deuda->observaciones)->toBeNull()->and($cf3j_deuda->textoDocumento())->toBe('CT 01/01/26');
 
-    // La fecha de la deuda no puede pasar a ser posterior a su cobro
-    $this->put(route('partidas.update', $cf3j_deuda), datosDeuda($this, null, '2269.21', ['documento' => 'CT', 'fecha' => '2026-01-16']))->assertSessionHasErrors('fecha');
+    $cf3j_dePersonal = ventaACredito($this, '2026-01-02', 10, ['entidad_id' => null, 'personal_id' => $cf3j_personal->id]);
+    $this->get(route('partidas.enlazar', $cf3j_dePersonal))->assertInertia(fn (Assert $page) => $page->where('comprobante.destinatario.tipo', 'personal'));
+    expect(registrarDeuda($this, $cf3j_dePersonal, '10')->nombreDeudor())->toBe($cf3j_personal->nombre_completo);
+});
+
+test('el detalle es siempre la glosa del comprobante y las observaciones llevan solo letras y puntuación', function () {
+    $cf3j_venta = ventaACredito($this, '2026-03-05', 100);
+    foreach (['Pagará el 15', 'a@b', str_repeat('a', 251)] as $cf3j_invalida) {
+        $this->post(route('partidas.store'), datosDeuda($this, $cf3j_venta, '100', ['observaciones' => $cf3j_invalida]))->assertSessionHasErrors('observaciones');
+    }
+    $cf3j_deuda = registrarDeuda($this, $cf3j_venta, '100', ['observaciones' => 'Pagará en agosto, según acordó (por teléfono).']);
+    expect($cf3j_deuda->observaciones)->toBe('Pagará en agosto, según acordó (por teléfono).');
+    expect(registrarDeuda($this, ventaACredito($this, '2026-04-05', 5), '5', ['observaciones' => str_repeat('ñ', 250)])->observaciones)->toHaveLength(250);
+
+    // Corregir la glosa del comprobante se ve en el reporte y en la búsqueda
+    $cf3j_venta->update(['glosa_general' => 'Alquiler del pabellón Cóndor']);
+    $this->get(route('reportes.estado_cuenta', ['mes' => 3]))->assertInertia(fn (Assert $page) => $page->where('bloques.0.filas.0.detalle', 'Alquiler del pabellón Cóndor'));
+    $this->get(route('partidas.index', ['buscar' => 'Cóndor']))->assertInertia(fn (Assert $page) => $page->has('partidas.data', 1)->where('partidas.data.0.detalle', 'Alquiler del pabellón Cóndor'));
 });
 
 test('la apertura, el cierre y los dólares no crean deudas', function (array $cf3j_cambios) {
@@ -245,7 +264,7 @@ test('la ficha del comprobante avisa lo que falta relacionar y propone primero l
     $this->get(route('comprobantes.show', $cf3j_venta))->assertInertia(fn (Assert $page) => $page->where('porCobrar', ['deuda' => true, 'cobro' => false]));
 
     $cf3j_otro = Entidad::factory()->create();
-    $cf3j_ajena = registrarDeuda($this, ventaACredito($this, '2026-02-01', 50, ['entidad_id' => $cf3j_otro->id]), '50', ['entidad_id' => $cf3j_otro->id]);
+    $cf3j_ajena = registrarDeuda($this, ventaACredito($this, '2026-02-01', 50, ['entidad_id' => $cf3j_otro->id]), '50');
     $cf3j_propia = registrarDeuda($this, $cf3j_venta, '100');
     $this->get(route('comprobantes.show', $cf3j_venta))->assertInertia(fn (Assert $page) => $page->where('porCobrar', ['deuda' => false, 'cobro' => false]));
 
@@ -262,7 +281,7 @@ test('la ficha del comprobante avisa lo que falta relacionar y propone primero l
 test('el listado filtra por estado, cuenta y nombre', function () {
     $cf3j_personal = Personal::factory()->create(['nombres' => 'Loyda', 'apellidos' => 'Abasto']);
     $cf3j_pagada = registrarDeuda($this, ventaACredito($this, '2026-03-05', 100), '100');
-    $cf3j_pendiente = registrarDeuda($this, ventaACredito($this, '2026-03-06', 100), '100', ['deudor_tipo' => 'personal', 'personal_id' => $cf3j_personal->id]);
+    $cf3j_pendiente = registrarDeuda($this, ventaACredito($this, '2026-03-06', 100, ['entidad_id' => null, 'personal_id' => $cf3j_personal->id]), '100');
     cobrar($this, cobroDeCliente($this, '2026-04-01', 100), [$cf3j_pagada->id => '100']);
     $cf3j_ids = fn (array $cf3j_filtros) => collect($this->get(route('partidas.index', $cf3j_filtros))->assertOk()->inertiaProps('partidas.data'))->pluck('id')->all();
 
@@ -272,7 +291,6 @@ test('el listado filtra por estado, cuenta y nombre', function () {
         ->and($cf3j_ids(['estado' => 'todas', 'buscar' => 'loyda']))->toBe([$cf3j_pendiente->id])
         ->and($cf3j_ids(['estado' => 'todas', 'cuenta' => '1']))->toBe([])
         ->and($cf3j_ids(['buscar' => ['x']]))->toHaveCount(1);
-    $this->get(route('partidas.create'))->assertOk();
     $this->get(route('partidas.edit', $cf3j_pendiente))->assertInertia(fn (Assert $page) => $page->where('partida.deudor_tipo', 'personal'));
 });
 
@@ -308,7 +326,8 @@ test('se emite solo con las cuentas marcadas y los filtros inválidos usan el me
 test('el Excel y el PDF llevan una tabla por cuenta con saldo', function () {
     $this->get(route('reportes.estado_cuenta.exportar', 'pdf'))->assertOk();
     $this->get(route('reportes.estado_cuenta.exportar', 'xlsx'))->assertOk();
-    registrarDeuda($this, ventaACredito($this, '2026-03-05', '2200.50'), '2200.50', ['observaciones' => 'En cobranza']);
+    $cf3j_deuda = registrarDeuda($this, ventaACredito($this, '2026-03-05', '2200.50'), '2200.50');
+    $this->put(route('partidas.update', $cf3j_deuda), datosDeuda($this, null, '2200.50', ['observaciones' => 'En cobranza']))->assertSessionHasNoErrors();
 
     $cf3j_pdf = $this->get(route('reportes.estado_cuenta.exportar', ['formato' => 'pdf', 'mes' => 3]))->assertDownload('estado-de-cuenta-2026-03.pdf');
     expect(substr($cf3j_pdf->getContent(), 0, 4))->toBe('%PDF');
@@ -335,7 +354,7 @@ test('cada acción exige su permiso', function () {
     $this->actingAs(Usuario::factory()->create()->assignRole($cf3j_rol));
 
     foreach ([
-        ['get', route('partidas.index')], ['get', route('partidas.show', $cf3j_deuda)], ['get', route('partidas.pendientes')], ['get', route('partidas.create')],
+        ['get', route('partidas.index')], ['get', route('partidas.show', $cf3j_deuda)], ['get', route('partidas.pendientes')],
         ['post', route('partidas.store')], ['get', route('partidas.edit', $cf3j_deuda)], ['put', route('partidas.update', $cf3j_deuda)], ['delete', route('partidas.destroy', $cf3j_deuda)],
         ['get', route('partidas.enlazar', $cf3j_venta)], ['post', route('partidas.cobros.store')], ['delete', route('partidas.cobros.destroy', CobroPartida::first())],
         ['get', route('reportes.estado_cuenta')], ['put', route('reportes.estado_cuenta.cuentas')], ['get', route('reportes.estado_cuenta.exportar', 'pdf')],
@@ -353,7 +372,7 @@ test('cada acción exige su permiso', function () {
 
 test('una cuenta con deudas no se elimina; una elegida sin usar sí, y sale de la lista', function () {
     $cf3j_administrador = Usuario::where('email', 'admin@campoferial3dejulio.com')->first();
-    $cf3j_deuda = registrarDeuda($this, null, '10', ['documento' => 'CT', 'fecha' => '2023-01-01']);
+    $cf3j_deuda = registrarDeuda($this, ventaACredito($this, '2026-03-05', 10), '10');
     $cf3j_documentos = Cuenta::where('codigo_cuenta', '1010202001')->first();
     $this->put(route('reportes.estado_cuenta.cuentas'), ['cuentas' => [$this->clientes, $cf3j_documentos->id]]);
 

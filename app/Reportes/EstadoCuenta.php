@@ -56,7 +56,7 @@ class EstadoCuenta
         $cf3j_partidas = PartidaPorCobrar::query()
             ->conSaldo($cf3j_hasta)->vigentes()->nacidasHasta($cf3j_hasta)->pendientes(true, $cf3j_hasta)
             ->whereIn('partidas_por_cobrar.cuenta_id', $this->cuentas->pluck('id'))
-            ->with(['comprobante', 'entidad', 'personal'])
+            ->with(['comprobante.entidad', 'comprobante.personal'])
             ->orderBy('fecha_documento')->orderBy('partidas_por_cobrar.id')
             ->get()->groupBy('cuenta_id');
         $cf3j_mayor = (new SaldosCuentas($this->periodo))->acumulados();
@@ -66,7 +66,7 @@ class EstadoCuenta
                 'id' => $cf3j_partida->id,
                 'documento' => $cf3j_partida->textoDocumento(),
                 'nombre' => $cf3j_partida->nombreDeudor(),
-                'detalle' => $cf3j_partida->detalle,
+                'detalle' => $cf3j_partida->comprobante->glosa_general,
                 'saldo' => $cf3j_partida->saldoCentavos(),
                 'observaciones' => $cf3j_partida->observaciones ?? '',
             ])->values();

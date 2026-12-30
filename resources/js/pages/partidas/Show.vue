@@ -63,9 +63,8 @@ const cobrar = () =>
                         <div>
                             <dt class="text-sm text-base-content/60">Documento</dt>
                             <dd>
-                                <Link v-if="partida.comprobante?.visible && can('comprobantes.ver')" :href="route('comprobantes.show', partida.comprobante.id)" class="link link-primary font-mono">{{ partida.comprobante.numero }}</Link>
-                                <span v-else-if="partida.comprobante" class="font-mono">{{ partida.comprobante.numero }}</span>
-                                <span v-else>Saldo anterior al sistema</span>
+                                <Link v-if="partida.comprobante.visible && can('comprobantes.ver')" :href="route('comprobantes.show', partida.comprobante.id)" class="link link-primary font-mono">{{ partida.comprobante.numero }}</Link>
+                                <span v-else class="font-mono">{{ partida.comprobante.numero }}</span>
                                 · {{ partida.fecha_texto }}
                             </dd>
                         </div>

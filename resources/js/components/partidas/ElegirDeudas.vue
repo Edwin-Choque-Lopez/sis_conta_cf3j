@@ -55,7 +55,7 @@ const guardar = () => {
 
 <template>
     <p v-if="!deudas.length" class="text-sm text-base-content/70">
-        No hay deudas pendientes en esta cuenta hasta la fecha del comprobante. Registre primero la deuda (desde su comprobante o como saldo anterior) y vuelva a esta página.
+        No hay deudas pendientes en esta cuenta hasta la fecha del comprobante. Registre primero la deuda desde su comprobante y vuelva a esta página.
     </p>
     <form v-else @submit.prevent="guardar">
         <input v-if="deudas.length > 8" v-model="cf3j_buscar" type="search" class="input input-sm w-full sm:w-80 mb-2" placeholder="Buscar nombre o detalle" aria-label="Buscar deuda" />
