@@ -24,8 +24,10 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Documentos generales (tabla `documentos_generales`: contratos, órdenes de servicio y solicitudes) | Listo | `documentos_generales.*` | `DocumentoGeneralController` | `documentos_generales.ver/subir/editar/eliminar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
+| Partidas por cobrar (tablas `partidas_por_cobrar` y `cobros_partida`: deudas y los comprobantes que las cobran) | Listo | `partidas.*`, `partidas.pendientes`, `partidas.enlazar`, `partidas.cobros.*` | `PartidaController`, `CobroPartidaController` | `partidas.ver/crear/editar/eliminar/cobrar` |
+| Estado de Cuenta (tabla `cuentas_estado_cuenta`: las cuentas elegidas) | Listo | `reportes.estado_cuenta`, `.cuentas` y `.exportar` | `ReporteController` | `reportes.estado_cuenta/estado_cuenta_cuentas` (y `reportes.exportar`) |
 | Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General, Estado de Resultados, Evolución del Patrimonio, Flujo de Efectivo y Archivo para el SIAT (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados`, `reportes.evolucion_patrimonio`, `reportes.flujo_efectivo`, `reportes.archivo_siat` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/evolucion_patrimonio/flujo_efectivo/archivo_siat/exportar` |
-| Auditoría (tablas `auditoria_registros` y `auditoria_detalles`: quién cambió los comprobantes y las gestiones) | Listo | `auditoria.index/show/exportar` | `AuditoriaController` | `auditoria.ver/exportar` (al sembrar, solo el SUPER ADMINISTRADOR) |
+| Seguimiento (tablas `seguimiento_registros` y `seguimiento_detalles`: quién cambió los comprobantes y las gestiones) | Listo | `seguimiento.index/show/exportar` | `SeguimientoController` | `seguimiento.ver/exportar` (al sembrar, solo el SUPER ADMINISTRADOR) |
 | Demás reportes | Pendientes | — | — | El menú los muestra solo cuando exista su ruta. **No habrá módulos de activos fijos ni de depreciación** (decisión del usuario, 30/12/2026) |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático), `personas:repetidas` (lista los CI que
@@ -162,7 +164,7 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
   pasa a una tabla de solo lectura debajo; «Editar» la vuelve a cargar en la línea fija y «Quitar» la elimina. Los totales
   están junto a la línea fija. Guardar se deshabilita si no cuadra o si queda una línea escrita sin agregar (`pendiente`).
 - No se eliminan: se **anulan** (`comprobantes.anular`) con motivo obligatorio de 15 a 250 caracteres; se guarda quién y cuándo. Todo cambio
-  queda en la auditoría y la ficha muestra «Historial de cambios» (prop `historial`, `null` sin `auditoria.ver`).
+  queda en el seguimiento y la ficha muestra «Historial de cambios» (prop `historial`, `null` sin `seguimiento.ver`).
 - El índice ordena del **más reciente al más antiguo** por `fecha` y, en la misma fecha, por tipo y correlativo descendente.
 - Se ven la **gestión en curso y la anterior** (`Gestion::aniosVisibles()`): el índice filtra por `?gestion=` (por defecto el
   año actual; selector con «(cerrada)») y por mes (los doce en la anterior), y la ficha, el PDF, la edición y la anulación de
@@ -306,6 +308,25 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - **Excel de los libros:** también llama a `prepararReporteLargo()` (un año no cabe en 128 MB) y tiene el tope `MAX_LINEAS_EXCEL` (`errorExcel()`). Un estilo que se
   repite en muchas filas se crea una vez y se copia con `setXfIndex()`.
 
+### Reglas de partidas por cobrar y Estado de Cuenta
+- Reproduce la hoja de la empresa (`../CF3J/estado_de_cuentas.jpeg`): por cuenta, lo pendiente de cobro al último día de un mes. Los contadores aceptaron
+  relacionar cada cobro con su deuda (30/12/2026). Solo cuentas por cobrar; por pagar se evaluará después.
+- **Partida** = una deuda. Nace de un comprobante con la cuenta al **debe** o, si es anterior al sistema, se carga a mano (`documento` CI/CE/CT y `fecha`). Quien
+  debe es una entidad, alguien del personal (también desactivados) o un `nombre` libre. **Cobro** = un comprobante con la cuenta al **haber**; uno por par partida
+  y comprobante (si se repite, se suma).
+- **El saldo no se guarda:** `PartidaPorCobrar::conSaldo($hasta)` agrega `fecha_documento` y `cobrado` (centavos) y se combina con `vigentes()`, `nacidasHasta()` y
+  `pendientes()`. Así un mes pasado sale igual aunque la deuda se pagara después. Un comprobante anulado deja de contar en los dos lados.
+- `App\Support\EnlacesPartidas`: lo que falta enlazar por comprobante y cuenta (`pendientes()`, `disponible()`), qué comprobante no se enlaza (`motivoNoEnlazable()`:
+  anulado, dólares, `APERTURA`, `CIERRE`, gestión cerrada) y los `avisos()` si se editó o anuló después de enlazarlo. Se enlaza al comprobante, no a su línea.
+- Topes, revisados dentro de `Gestion::conBloqueo()`: la deuda no supera el debe del comprobante; el cobro no supera el saldo, el haber libre ni es anterior a la deuda.
+  Bloquea primero el comprobante y las partidas (por id) y lee después.
+- Una deuda con cobros no se elimina y su monto no baja de lo cobrado. En una gestión cerrada no cambian sus deudas ni sus cobros; los saldos cargados a mano sí se corrigen.
+- **Cuentas** (`CuentaEstadoCuenta`): sin filas valen `CODIGOS_INICIALES`; se eligen del exigible (`GRUPOS` 10102 y 10201, sin la previsión 1020113). No se crean cuentas
+  para «Devoluciones sobre ventas» ni «Cuentas incobrables» (descartado). `Cuenta::tieneMovimientos()` cuenta también las partidas.
+- **Reporte** (`App\Reportes\EstadoCuenta`): `?gestion=&mes=&cuentas=1,2`. En pantalla compara cada total con el Libro Mayor (`SaldosCuentas`) y avisa lo que falta enlazar;
+  el PDF y el Excel solo llevan las cuentas con saldo. El formulario y el PDF del comprobante no cambian: solo su ficha avisa (prop `porCobrar`).
+- No se anota en el seguimiento.
+
 ### Reglas de entidades
 - `entidades`: `tipo_entidad` (`PERSONA`, `EMPRESA`, `OTRO`: solo distingue qué se registra y es el filtro del listado),
   `tipo_documento` (`CI`/`NIT`), `nit_ci` obligatorio y único, `razon_social` y `estado`. Las listas están en
@@ -343,19 +364,20 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - Solo PDF de hasta 10 MB en `storage/app/private/documentos_generales/{año}/`. Editar puede cambiar el PDF (el anterior se borra; `update` va por POST)
   y eliminar borra el registro y el archivo, sin recuperación. Una versión nueva se sube como otro documento.
 
-### Reglas de auditoría
-- **Solo se auditan los comprobantes (con su escaneado) y las gestiones** (decisión del usuario, 29/12/2026): registrar, editar, anular, subir y reemplazar el escaneado,
-  cerrar (manual o automático) y reabrir. Los demás módulos **no** se anotan: no agregues `Auditoria` en ellos sin que el usuario lo pida.
-- `App\Support\Auditoria` anota desde los controladores y `Gestion::cerrar()`, sin triggers (MariaDB no conoce al usuario ni su IP). Compara dos «fotos» (`foto()`: los
+### Reglas de seguimiento
+- El módulo se llamaba «Auditoría» (renombrado a pedido del usuario, 30/12/2026). «Auditoría 2, 3 y 4» son los informes de revisión, y «SERVICIOS DE AUDITORIA», una cuenta contable.
+- **Solo tienen seguimiento los comprobantes (con su escaneado) y las gestiones** (decisión del usuario, 29/12/2026): registrar, editar, anular, subir y reemplazar el escaneado,
+  cerrar (manual o automático) y reabrir. Los demás módulos **no** se anotan: no agregues `Seguimiento` en ellos sin que el usuario lo pida.
+- `App\Support\Seguimiento` anota desde los controladores y `Gestion::cerrar()`, sin triggers (MariaDB no conoce al usuario ni su IP). Compara dos «fotos» (`foto()`: los
   datos con los nombres que lo relacionado tiene ese día) y guarda solo los campos distintos: **una fila por acción**, y ninguna si nada cambió.
-- **En la misma transacción que el cambio:** `foto()` antes, `foto()` después y `registrar()`, o `Auditoria::crear(fn () => ..., 'ACCION')` para algo nuevo.
+- **En la misma transacción que el cambio:** `foto()` antes, `foto()` después y `registrar()`, o `Seguimiento::crear(fn () => ..., 'ACCION')` para algo nuevo.
 - `registrar()` toma el usuario y la IP de la petición; `cf3j_porSistema: true` los deja nulos («Sistema»: el cierre automático, aunque corra al entrar un usuario).
   Un `CERRAR` sin usuario es automático (`tipo_cierre` en `resumen()`).
 - Solo inserción: el trait `SoloInsercion` impide cambiar o borrar y no hay rutas para hacerlo. Lo que se cambie directo en MariaDB no se detecta.
 - Tampoco se anota ver, imprimir ni exportar, ni entrar y salir (sigue en `logs/seguridad-*.log`).
 - `detalles` (líneas) se guarda en JSON en `mediumText`: 100 líneas con glosa no caben en `text`.
 - La pantalla abre con «Comprobantes y gestiones» (`MODULO_DEFECTO`). Buscar por cualquiera de los números que tuvo un comprobante muestra todo su historial. Los de
-  gestiones antiguas ya no se abren, pero su auditoría sí. Topes de exportación en `AuditoriaExportador` (`MAX_REGISTROS`, `MAX_FILAS`).
+  gestiones antiguas ya no se abren, pero su seguimiento sí. Topes de exportación en `SeguimientoExportador` (`MAX_REGISTROS`, `MAX_FILAS`).
 
 ### Avisos que se confirman
 - Cuando un cambio es válido pero conviene avisar, el Form Request usa el trait `Concerns\PideConfirmacion`: agrega el error
@@ -433,10 +455,10 @@ app/Http/Requests/Concerns/    NormalizaTextos (limpieza y regex: SOLO_LETRAS, C
 app/Http/Middleware/CabecerasSeguridad.php      Cabeceras de seguridad en todas las respuestas
 app/Http/Middleware/VerificarUsuarioActivo.php  Alias `activo`: cierra la sesión de cuentas desactivadas
 app/Http/Middleware/HandleInertiaRequests.php   Props compartidas (auth.user + roles + permissions)
-app/Models/                    AuditoriaDetalle, AuditoriaRegistro, Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, DocumentoGeneral, DocumentoIdentidad, Entidad, Gestion, Personal, Usuario (Spatie aporta Role y Permission)
+app/Models/                    SeguimientoDetalle, SeguimientoRegistro, CobroPartida, Comprobante, ComprobanteEscaneado, Cotizacion, DetalleComprobante, Cuenta, CuentaEstadoCuenta, DocumentoGeneral, DocumentoIdentidad, Entidad, Gestion, PartidaPorCobrar, Personal, Usuario (Spatie aporta Role y Permission)
 app/Listeners/RegistrarAccesos.php              Registro de entradas, fallos, bloqueos y salidas
-app/Support/                   Auditoria (anota los cambios de comprobantes y gestiones), Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV), Busqueda («contiene» sin comodines) y EtiquetasPermisos
-app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos, SaldosCuentas, BalanceGeneral, EstadoResultados, EvolucionPatrimonio, FlujoEfectivo, EstadosFinancieros)
+app/Support/                   Seguimiento (anota los cambios de comprobantes y gestiones), Montos (centavos enteros y total en letras), CotizacionesApi (dólar y UFV), Busqueda («contiene» sin comodines), EnlacesPartidas (comprobantes con sus deudas y cobros) y EtiquetasPermisos
+app/Reportes/                  Cálculo de los reportes contables (Periodo, LibroDiario, LibroMayor, SumasYSaldos, SaldosCuentas, BalanceGeneral, EstadoResultados, EvolucionPatrimonio, FlujoEfectivo, EstadosFinancieros, EstadoCuenta)
 app/Exports/                   Exportadores (CSV, Excel, PDF); Concerns/FormatoReporte tiene el formato común, Concerns/ExportaEstado el de los estados y Hojas/ sus hojas de Excel
 app/Providers/AppServiceProvider.php            Gate::before → el rol SUPER ADMINISTRADOR puede todo; limitador del login
 bootstrap/app.php              Registro de middleware (cabeceras, Inertia), alias de Spatie y `activo`, errores 413 y 419
@@ -445,7 +467,7 @@ config/auth.php                Proveedor de usuarios → App\Models\Usuario
 config/inertia.php             Historial cifrado (el resto, valores del paquete)
 routes/web.php                 Todas las rutas (no hay routes/api.php)
 routes/console.php             Comandos propios
-database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial, gestiones, cotizaciones, documentos_generales y auditoria); una por tabla o módulo
+database/migrations/           Migraciones (personal+usuarios+sessions, cache, jobs, permisos, plan_cuentas, entidades, comprobantes+detalle, comprobantes_escaneados, documentos_identidad_entidad, comprobantes_escaneados_historial, gestiones, cotizaciones, documentos_generales, seguimiento y partidas_por_cobrar+cobros+cuentas del reporte); una por tabla o módulo
 database/seeders/              RolesPermisosSeeder, UsuariosSeeder, PlanCuentasSeeder, PersonalEntidadesSeeder (datos de ejemplo de personal sin usuario y entidades; los llama DatabaseSeeder)
 database/seeders/data/         plan_cuentas_2026.csv (plan de cuentas inicial)
 database/factories/            PersonalFactory, UsuarioFactory, EntidadFactory (solo para pruebas)
@@ -458,8 +480,8 @@ resources/js/pages/            Páginas (lo que renderiza Inertia::render) — s
 resources/js/layouts/          AppLayout.vue (menú lateral + cabecera + flash + modal), GuestLayout.vue (login)
 resources/js/components/ui/    Componentes genéricos reutilizables (ver abajo)
 resources/js/components/layout/ MenuLateral, BarraSuperior, MenuUsuario (los usa AppLayout)
-resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, DocumentoGeneralForm, FiltroCorte, TablaEstado, LineasAuditadas)
-resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman), useEliminarDocumento
+resources/js/components/<modulo>/ Formularios y modales de un módulo (CuentaForm, EntidadForm, PersonalForm, RolForm, ModalRestablecerPassword, ComprobanteForm, SelectorTipo, LineaCaptura, SelectorCuenta, ModalAnular, ModalEscaneado, ModalDocumentoIdentidad, DocumentoGeneralForm, FiltroCorte, TablaEstado, ModalCuentasEstado, LineasSeguimiento, PartidaForm, RegistrarDeuda, ElegirDeudas)
+resources/js/composables/      usePermission (can, hasRole), useTema, useConfirmacion, useGuardado (avisos que se confirman), useEliminarDocumento, usePartidas
 resources/js/utils/            montos.js (centavos con BigInt, sin float), documentos.js (filtro y ayuda del CI) y coloresAcciones.js (color de los botones de acción de los índices)
 public/images/logo.png         Logo vertical: reportes PDF, menú lateral e ícono de la pestaña (reemplazar el archivo para cambiarlo)
 public/images/logo-horizontal.png  Logo horizontal del login (GuestLayout)
@@ -599,7 +621,7 @@ Referencias: `EntidadController` + `pages/entidades/*` (CRUD simple con estado, 
 - Una prueba por módulo en `tests/Feature/`: `ConfiguracionInicialTest`, `LoginTest`, `PlanCuentasTest`,
   `EntidadesTest`, `PersonalTest`, `UsuariosTest`, `RolesTest`, `RolesUsuariosTest` (seeders), `ComprobantesTest`
   (usa `travelTo()` para fijar la fecha), `EscaneadosTest`, `GestionesTest` (cierre manual, automático al iniciar sesión y reapertura, con `travelTo()`), `DocumentosIdentidadTest` y `DocumentosGeneralesTest` (`Storage::fake()` y `UploadedFile::fake()`),
-  `AuditoriaTest` (también usa `Storage::fake()`), `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `BalanceGeneralTest` (y la base `SaldosCuentas`), `EstadoResultadosTest`, `EvolucionPatrimonioTest`, `FlujoEfectivoTest`, `ArchivoSiatTest`, `PaginacionTest`, `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla, cambios simultáneos, pantallas antiguas y consultas repetidas) y `AvisosTest`
+  `SeguimientoTest` (también usa `Storage::fake()`), `CotizacionesTest` (`Http::fake()`; `TestCase` impide que una prueba salga a internet), `ReportesTest` (Libro Diario), `LibroMayorTest`, `SumasYSaldosTest`, `BalanceGeneralTest` (y la base `SaldosCuentas`), `EstadoResultadosTest`, `EvolucionPatrimonioTest`, `FlujoEfectivoTest`, `ArchivoSiatTest`, `PaginacionTest`, `EstadoCuentaTest` (deudas, cobros, reporte y cuentas elegidas), `SeguridadTest` (cabeceras, accesos, peticiones mal formadas, disco que falla, cambios simultáneos, pantallas antiguas y consultas repetidas) y `AvisosTest`
   (nombres, cheques y personas repetidas); `tests/Unit/MontosTest` prueba los centavos y el literal.
 - Usan SQLite en memoria (`RefreshDatabase`); no tocan MariaDB. Para ir rápido, siembra solo
   `RolesPermisosSeeder` y `UsuariosSeeder`; `DatabaseSeeder` completo (459 cuentas) solo donde haga falta.
@@ -653,9 +675,9 @@ composer audit && npm audit                       # fallos de seguridad conocido
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 56 permisos, `Gate::before` y el módulo Roles).
-- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (43 permisos: todo menos usuarios,
-  personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 63 permisos, `Gate::before` y el módulo Roles).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (50 permisos: todo menos usuarios,
+  personal, seguimiento y `plan_cuentas.eliminar`; tampoco entra a Roles).
 - Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).
 - Los nombres de los roles están en `Usuario::ROL_SUPER_ADMINISTRADOR` / `Usuario::ROL_CONTADOR`
@@ -666,7 +688,8 @@ Después de `php artisan migrate:fresh --seed`:
 - Comprobantes: el formato final del PDF según el cliente.
 - No hay «Cambiar mi contraseña»: la restablece el administrador (decisión de la Auditoría 4).
 - `UsuariosSeeder` reinicia contraseñas si se vuelve a ejecutar (Auditoría 2, hallazgo 4: diferido por el usuario).
-- Manuales `.odt` (versión 1.4): falta describir comprobantes, gestiones, cotizaciones, documentos y reportes, y cambiar «Empleados» por «Personal». La Auditoría ya está
+- Manuales `.odt` (versión 1.4): falta describir comprobantes, gestiones, cotizaciones, documentos y reportes, y cambiar «Empleados» por «Personal». El Seguimiento ya está, con su
+  nombre anterior («Auditoría»)
   (sus capturas: `../CF3J/fuentes/capturar_auditoria.sh`).
 - `../CF3J/fuentes/tomar_capturas.sh`: `demo_datos.php` todavía usa el modelo `Empleado`, que ya no existe.
 - Contenido del dashboard y el resto de módulos.

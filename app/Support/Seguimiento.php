@@ -2,12 +2,12 @@
 
 namespace App\Support;
 
-use App\Models\AuditoriaRegistro;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
 use App\Models\Cotizacion;
 use App\Models\DetalleComprobante;
 use App\Models\Gestion;
+use App\Models\SeguimientoRegistro;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +16,7 @@ use LogicException;
 
 // Anota quién cambia los comprobantes (con su escaneado) y las gestiones, lo único que se supervisa: compara la «foto» de los datos antes y después del cambio.
 // Va siempre en la misma transacción que el cambio: se guardan los dos o ninguno
-class Auditoria
+class Seguimiento
 {
     // Módulos del filtro: etiqueta y tablas que abarcan
     public const MODULOS = [
@@ -77,14 +77,14 @@ class Auditoria
     }
 
     // Anota una acción con los campos distintos entre las dos fotos; si nada cambió, no anota nada
-    public static function registrar(string $cf3j_accion, Model $cf3j_modelo, array $cf3j_antes, array $cf3j_despues, ?string $cf3j_motivo = null, bool $cf3j_porSistema = false): ?AuditoriaRegistro
+    public static function registrar(string $cf3j_accion, Model $cf3j_modelo, array $cf3j_antes, array $cf3j_despues, ?string $cf3j_motivo = null, bool $cf3j_porSistema = false): ?SeguimientoRegistro
     {
         if (! isset(self::ACCIONES[$cf3j_accion])) {
-            throw new InvalidArgumentException("Acción de auditoría desconocida: {$cf3j_accion}.");
+            throw new InvalidArgumentException("Acción de seguimiento desconocida: {$cf3j_accion}.");
         }
 
         if (DB::transactionLevel() === 0) {
-            throw new LogicException('La auditoría se anota en la misma transacción que el cambio.');
+            throw new LogicException('El seguimiento se anota en la misma transacción que el cambio.');
         }
 
         $cf3j_cambios = [];
@@ -101,7 +101,7 @@ class Auditoria
             return null;
         }
 
-        $cf3j_registro = AuditoriaRegistro::create([
+        $cf3j_registro = SeguimientoRegistro::create([
             'usuario_id' => $cf3j_porSistema ? null : Auth::id(),
             'tabla_afectada' => $cf3j_modelo->getTable(),
             'registro_id' => $cf3j_modelo->getKey(),
@@ -128,7 +128,7 @@ class Auditoria
             $cf3j_modelo instanceof Comprobante => self::fotoComprobante($cf3j_modelo),
             $cf3j_modelo instanceof ComprobanteEscaneado => ['archivo' => basename($cf3j_modelo->ruta_archivo)],
             $cf3j_modelo instanceof Gestion => $cf3j_modelo->only(['estado', 'tipo_cierre']),
-            default => throw new InvalidArgumentException('La auditoría no conoce el modelo '.$cf3j_modelo::class.'.'),
+            default => throw new InvalidArgumentException('El seguimiento no conoce el modelo '.$cf3j_modelo::class.'.'),
         };
     }
 

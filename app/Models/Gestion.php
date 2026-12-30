@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Support\Auditoria;
+use App\Support\Seguimiento;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -155,7 +155,7 @@ class Gestion extends Model
     // Cierra a mano o automáticamente (quién: null si es automático); se llama dentro de conBloqueo()
     public function cerrar(string $cf3j_tipo, ?int $cf3j_usuarioId = null): void
     {
-        $cf3j_fotoAntes = Auditoria::foto($this);
+        $cf3j_fotoAntes = Seguimiento::foto($this);
         $this->update([
             'estado' => self::ESTADO_CERRADA,
             'tipo_cierre' => $cf3j_tipo,
@@ -163,7 +163,7 @@ class Gestion extends Model
             'cerrada_en' => now(),
         ]);
         // El cierre automático corre al entrar un usuario, pero no lo hizo él
-        Auditoria::registrar('CERRAR', $this, $cf3j_fotoAntes, Auditoria::foto($this), cf3j_porSistema: $cf3j_usuarioId === null);
+        Seguimiento::registrar('CERRAR', $this, $cf3j_fotoAntes, Seguimiento::foto($this), cf3j_porSistema: $cf3j_usuarioId === null);
     }
 
     // Cierra automáticamente, aunque falten escaneados, las gestiones pasadas que siguen abiertas y cuyo plazo ya llegó;

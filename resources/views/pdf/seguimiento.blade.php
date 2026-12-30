@@ -1,9 +1,9 @@
-{{-- Auditoría en PDF: una tabla por acción (la genera App\Exports\AuditoriaExportador con DomPDF) --}}
+{{-- Seguimiento en PDF: una tabla por acción (lo genera App\Exports\SeguimientoExportador con DomPDF) --}}
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Auditoría</title>
+    <title>Seguimiento</title>
     @include('pdf.partes.estilos')
     <style>
         .accion { width: 100%; border-collapse: collapse; margin-bottom: 8px; table-layout: fixed; }

@@ -19,12 +19,12 @@ beforeEach(function () {
 test('se crean los dos roles con sus permisos', function () {
     expect(Role::pluck('name')->sort()->values()->all())
         ->toBe([Usuario::ROL_CONTADOR, Usuario::ROL_SUPER_ADMINISTRADOR])
-        ->and(Permission::count())->toBe(56)
-        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(56)
-        ->and(Role::findByName(Usuario::ROL_CONTADOR)->permissions()->count())->toBe(43);
+        ->and(Permission::count())->toBe(63)
+        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(63)
+        ->and(Role::findByName(Usuario::ROL_CONTADOR)->permissions()->count())->toBe(50);
 });
 
-test('el contador no administra usuarios, roles, personal ni auditoría', function () {
+test('el contador no administra usuarios, roles, personal ni seguimiento', function () {
     $cf3j_contador = Usuario::where('email', 'contador@campoferial3dejulio.com')->first();
 
     expect($cf3j_contador->hasRole(Usuario::ROL_CONTADOR))->toBeTrue()
@@ -34,7 +34,7 @@ test('el contador no administra usuarios, roles, personal ni auditoría', functi
         ->and($cf3j_contador->can('usuarios.ver'))->toBeFalse()
         ->and($cf3j_contador->can('roles.ver'))->toBeFalse()
         ->and($cf3j_contador->can('personal.ver'))->toBeFalse()
-        ->and($cf3j_contador->can('auditoria.ver'))->toBeFalse();
+        ->and($cf3j_contador->can('seguimiento.ver'))->toBeFalse();
 });
 
 test('el súper administrador puede todo, incluso permisos no registrados', function () {
@@ -58,7 +58,7 @@ test('volver a ejecutar los seeders no duplica datos', function () {
 
     expect(Usuario::count())->toBe(2)
         ->and(Role::count())->toBe(2)
-        ->and(Permission::count())->toBe(56);
+        ->and(Permission::count())->toBe(63);
 });
 
 test('cada usuario de prueba tiene su propia contraseña', function () {
@@ -75,7 +75,7 @@ test('el seeder elimina los permisos que ya no están en la lista', function () 
     $this->seed(RolesPermisosSeeder::class);
 
     expect(Permission::where('name', 'entidades.eliminar')->exists())->toBeFalse()
-        ->and(Permission::count())->toBe(56)
+        ->and(Permission::count())->toBe(63)
         ->and(Permission::where('name', 'entidades.desactivar')->exists())->toBeTrue();
 });
 

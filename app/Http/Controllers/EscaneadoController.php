@@ -8,7 +8,7 @@ use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
 use App\Models\ComprobanteEscaneadoHistorial;
 use App\Models\Gestion;
-use App\Support\Auditoria;
+use App\Support\Seguimiento;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
@@ -64,7 +64,7 @@ class EscaneadoController extends Controller implements HasMiddleware
                     return Gestion::errorCerrada($cf3j_gestion->anio);
                 }
 
-                Auditoria::crear(fn () => ComprobanteEscaneado::create([
+                Seguimiento::crear(fn () => ComprobanteEscaneado::create([
                     'comprobante_id' => $comprobante->id, 'usuario_id' => $cf3j_peticion->user()->id, 'ruta_archivo' => $cf3j_ruta,
                 ]), 'SUBIR');
 
@@ -117,11 +117,11 @@ class EscaneadoController extends Controller implements HasMiddleware
                     return self::ERROR_SIN_ESCANEADO;
                 }
 
-                $cf3j_fotoAntes = Auditoria::foto($cf3j_archivo);
+                $cf3j_fotoAntes = Seguimiento::foto($cf3j_archivo);
                 $cf3j_rutaOriginal = $cf3j_archivo->ruta_archivo;
                 $cf3j_archivado = ComprobanteEscaneadoHistorial::archivar($cf3j_archivo, $comprobante, $cf3j_peticion->user()->id, ComprobanteEscaneadoHistorial::MOTIVO_REEMPLAZADO);
                 $cf3j_archivo->update(['ruta_archivo' => $cf3j_ruta, 'usuario_id' => $cf3j_peticion->user()->id]);
-                Auditoria::registrar('REEMPLAZAR', $cf3j_archivo, $cf3j_fotoAntes, Auditoria::foto($cf3j_archivo));
+                Seguimiento::registrar('REEMPLAZAR', $cf3j_archivo, $cf3j_fotoAntes, Seguimiento::foto($cf3j_archivo));
 
                 return null;
             });

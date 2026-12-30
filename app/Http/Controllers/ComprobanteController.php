@@ -7,19 +7,21 @@ use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\AnularComprobanteRequest;
 use App\Http\Requests\StoreComprobanteRequest;
 use App\Http\Requests\UpdateComprobanteRequest;
-use App\Models\AuditoriaRegistro;
 use App\Models\Comprobante;
 use App\Models\ComprobanteEscaneado;
 use App\Models\ComprobanteEscaneadoHistorial;
 use App\Models\Cotizacion;
 use App\Models\Cuenta;
+use App\Models\CuentaEstadoCuenta;
 use App\Models\DetalleComprobante;
 use App\Models\Entidad;
 use App\Models\Gestion;
 use App\Models\Personal;
-use App\Support\Auditoria;
+use App\Models\SeguimientoRegistro;
 use App\Support\Busqueda;
+use App\Support\EnlacesPartidas;
 use App\Support\Montos;
+use App\Support\Seguimiento;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -261,7 +263,7 @@ class ComprobanteController extends Controller implements HasMiddleware
             ]);
 
             $this->guardarLineas($cf3j_comprobante, $cf3j_datos['detalles']);
-            Auditoria::registrar('CREAR', $cf3j_comprobante, [], Auditoria::foto($cf3j_comprobante->refresh()));
+            Seguimiento::registrar('CREAR', $cf3j_comprobante, [], Seguimiento::foto($cf3j_comprobante->refresh()));
 
             return $cf3j_comprobante;
         }));
@@ -333,11 +335,29 @@ class ComprobanteController extends Controller implements HasMiddleware
             'tipos' => Comprobante::TIPOS,
             'monedas' => Comprobante::MONEDAS,
             'abrirPdf' => $cf3j_peticion->boolean('imprimir'),
-            // Historial de cambios (auditoría), del más reciente al más antiguo; null sin el permiso
-            'historial' => $cf3j_peticion->user()->can('auditoria.ver')
-                ? AuditoriaRegistro::query()->where('comprobante_id', $comprobante->id)->with(['usuario.personal', 'detalles:id,auditoria_id,campo'])->orderByDesc('id')->get()->map->resumen()
+            'porCobrar' => $this->enlacesPorCobrar($cf3j_peticion, $comprobante),
+            // Historial de cambios (seguimiento), del más reciente al más antiguo; null sin el permiso
+            'historial' => $cf3j_peticion->user()->can('seguimiento.ver')
+                ? SeguimientoRegistro::query()->where('comprobante_id', $comprobante->id)->with(['usuario.personal', 'detalles:id,seguimiento_id,campo'])->orderByDesc('id')->get()->map->resumen()
                 : null,
         ]);
+    }
+
+    // Lo que falta relacionar con el Estado de Cuenta: deuda sin registrar (debe) o cobro sin su deuda (haber); null si no le corresponde
+    private function enlacesPorCobrar(Request $cf3j_peticion, Comprobante $cf3j_comprobante): ?array
+    {
+        $cf3j_usuario = $cf3j_peticion->user();
+
+        if (! ($cf3j_usuario->can('partidas.crear') || $cf3j_usuario->can('partidas.cobrar')) || EnlacesPartidas::motivoNoEnlazable($cf3j_comprobante)) {
+            return null;
+        }
+
+        $cf3j_movimientos = EnlacesPartidas::movimientos(CuentaEstadoCuenta::ids())->where('comprobantes.id', $cf3j_comprobante->id)->get();
+
+        return $cf3j_movimientos->isEmpty() ? null : [
+            'deuda' => $cf3j_usuario->can('partidas.crear') && $cf3j_movimientos->contains(fn (DetalleComprobante $cf3j_movimiento) => $cf3j_movimiento->total_debe > $cf3j_movimiento->registrado),
+            'cobro' => $cf3j_usuario->can('partidas.cobrar') && $cf3j_movimientos->contains(fn (DetalleComprobante $cf3j_movimiento) => $cf3j_movimiento->total_haber > $cf3j_movimiento->enlazado),
+        ];
     }
 
     // Formulario de edición (vigente y de la gestión en curso; la fecha no sale de su mes)
@@ -415,7 +435,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                     }
 
                     $cf3j_antes = $cf3j_actual->datosImpresos();
-                    $cf3j_fotoAntes = Auditoria::foto($cf3j_actual);
+                    $cf3j_fotoAntes = Seguimiento::foto($cf3j_actual);
 
                     // El correlativo puede corregirse (vacío: se conserva); el mes queda fijo porque la fecha no sale de él
                     $cf3j_actual->update([
@@ -435,7 +455,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                     // Si cambió lo que se imprime, el escaneado firmado ya no coincide: pasa al historial (al final, para no dejar el PDF movido)
                     $cf3j_escaneado = ComprobanteEscaneado::query()->where('comprobante_id', $cf3j_actual->id)->lockForUpdate()->first();
 
-                    $cf3j_fotoDespues = Auditoria::foto($cf3j_actual->refresh());
+                    $cf3j_fotoDespues = Seguimiento::foto($cf3j_actual->refresh());
 
                     if ($cf3j_escaneado && $cf3j_antes !== $cf3j_actual->datosImpresos()) {
                         $cf3j_rutaOriginal = $cf3j_escaneado->ruta_archivo;
@@ -445,7 +465,7 @@ class ComprobanteController extends Controller implements HasMiddleware
                         $cf3j_fotoDespues['escaneado'] = 'PASÓ AL HISTORIAL';
                     }
 
-                    Auditoria::registrar('EDITAR', $cf3j_actual, $cf3j_fotoAntes, $cf3j_fotoDespues);
+                    Seguimiento::registrar('EDITAR', $cf3j_actual, $cf3j_fotoAntes, $cf3j_fotoDespues);
 
                     return null;
                 });
@@ -483,14 +503,14 @@ class ComprobanteController extends Controller implements HasMiddleware
                 return $cf3j_motivo;
             }
 
-            $cf3j_fotoAntes = Auditoria::foto($cf3j_actual);
+            $cf3j_fotoAntes = Seguimiento::foto($cf3j_actual);
             $cf3j_actual->update([
                 'estado' => Comprobante::ESTADO_ANULADO,
                 'motivo_anulacion' => $cf3j_peticion->validated('motivo'),
                 'anulado_por' => $cf3j_peticion->user()->id,
                 'anulado_en' => now(),
             ]);
-            Auditoria::registrar('ANULAR', $cf3j_actual, $cf3j_fotoAntes, Auditoria::foto($cf3j_actual), $cf3j_actual->motivo_anulacion);
+            Seguimiento::registrar('ANULAR', $cf3j_actual, $cf3j_fotoAntes, Seguimiento::foto($cf3j_actual), $cf3j_actual->motivo_anulacion);
 
             return null;
         });

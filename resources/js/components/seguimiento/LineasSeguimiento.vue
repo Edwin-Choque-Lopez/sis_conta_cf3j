@@ -1,5 +1,5 @@
 <script setup>
-// Líneas de un comprobante guardadas en la auditoría; resalta las que no están iguales en el otro lado
+// Líneas de un comprobante guardadas en el seguimiento; resalta las que no están iguales en el otro lado
 import { computed } from 'vue';
 import { aCentavos, mostrarMonto } from '@/utils/montos';
 

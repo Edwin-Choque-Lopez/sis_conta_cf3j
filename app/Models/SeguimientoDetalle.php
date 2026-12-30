@@ -3,29 +3,29 @@
 namespace App\Models;
 
 use App\Models\Concerns\SoloInsercion;
-use App\Support\Auditoria;
 use App\Support\Montos;
+use App\Support\Seguimiento;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 // Un campo que cambió en una acción, con su valor de antes y el nuevo
-#[Table('auditoria_detalles', timestamps: false)]
-#[Fillable(['auditoria_id', 'campo', 'valor_anterior', 'valor_nuevo'])]
-class AuditoriaDetalle extends Model
+#[Table('seguimiento_detalles', timestamps: false)]
+#[Fillable(['seguimiento_id', 'campo', 'valor_anterior', 'valor_nuevo'])]
+class SeguimientoDetalle extends Model
 {
     use SoloInsercion;
 
     public function registro(): BelongsTo
     {
-        return $this->belongsTo(AuditoriaRegistro::class, 'auditoria_id');
+        return $this->belongsTo(SeguimientoRegistro::class, 'seguimiento_id');
     }
 
     // Nombre visible del campo
     public function etiqueta(): string
     {
-        return Auditoria::CAMPOS[$this->campo] ?? $this->campo;
+        return Seguimiento::CAMPOS[$this->campo] ?? $this->campo;
     }
 
     // Valor de antes o nuevo: lista en las líneas del comprobante (se guardan en JSON), texto en lo demás

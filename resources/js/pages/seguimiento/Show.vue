@@ -1,10 +1,10 @@
 <script setup>
-// Detalle de una acción de la auditoría (AuditoriaController@show): quién, cuándo, desde dónde y cada valor antes y después
+// Detalle de una acción del seguimiento (SeguimientoController@show): quién, cuándo, desde dónde y cada valor antes y después
 import { Link } from '@inertiajs/vue3';
 import { ArrowLeft, FileText } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
-import LineasAuditadas from '@/components/auditoria/LineasAuditadas.vue';
-import { COLORES_ACCION_AUDITORIA } from '@/components/auditoria/acciones';
+import LineasSeguimiento from '@/components/seguimiento/LineasSeguimiento.vue';
+import { COLORES_ACCION_SEGUIMIENTO } from '@/components/seguimiento/acciones';
 
 defineProps({
     registro: { type: Object, required: true },
@@ -26,7 +26,7 @@ const volver = () => window.history.back();
     <AppLayout :titulo="registro.titulo" :subtitulo="`${registro.accion_texto} · ${registro.fecha_hora}`">
         <template #acciones>
             <button type="button" class="btn btn-ghost" @click="volver"><ArrowLeft class="size-4" /> Volver</button>
-            <Link :href="route('auditoria.index')" class="btn btn-outline">Ver toda la auditoría</Link>
+            <Link :href="route('seguimiento.index')" class="btn btn-outline">Ver todo el seguimiento</Link>
             <Link v-if="comprobante?.visible" :href="route('comprobantes.show', comprobante.id)" class="btn btn-primary">
                 <FileText class="size-4" /> Ver comprobante
             </Link>
@@ -41,7 +41,7 @@ const volver = () => window.history.back();
                 </div>
                 <div>
                     <dt class="text-sm text-base-content/60">Acción</dt>
-                    <dd><span class="badge badge-soft" :class="COLORES_ACCION_AUDITORIA[registro.accion]">{{ registro.accion_texto }}</span></dd>
+                    <dd><span class="badge badge-soft" :class="COLORES_ACCION_SEGUIMIENTO[registro.accion]">{{ registro.accion_texto }}</span></dd>
                 </div>
                 <div>
                     <dt class="text-sm text-base-content/60">Fecha y hora</dt>
@@ -79,8 +79,8 @@ const volver = () => window.history.back();
                                 <th class="font-medium">{{ cf3j_cambio.etiqueta }}</th>
 
                                 <template v-if="cf3j_cambio.campo === 'detalles'">
-                                    <td><LineasAuditadas :lineas="cf3j_cambio.anterior ?? []" :comparar="cf3j_cambio.nuevo ?? []" :color="cf3j_fondoAntes" /></td>
-                                    <td><LineasAuditadas :lineas="cf3j_cambio.nuevo ?? []" :comparar="cf3j_cambio.anterior ?? []" :color="cf3j_fondoDespues" /></td>
+                                    <td><LineasSeguimiento :lineas="cf3j_cambio.anterior ?? []" :comparar="cf3j_cambio.nuevo ?? []" :color="cf3j_fondoAntes" /></td>
+                                    <td><LineasSeguimiento :lineas="cf3j_cambio.nuevo ?? []" :comparar="cf3j_cambio.anterior ?? []" :color="cf3j_fondoDespues" /></td>
                                 </template>
 
                                 <template v-else>

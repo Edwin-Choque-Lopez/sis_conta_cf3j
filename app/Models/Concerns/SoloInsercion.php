@@ -9,7 +9,7 @@ trait SoloInsercion
 {
     protected static function bootSoloInsercion(): void
     {
-        $cf3j_rechazar = fn () => throw new LogicException('Los registros de auditoría no se modifican ni se eliminan.');
+        $cf3j_rechazar = fn () => throw new LogicException('Los registros de seguimiento no se modifican ni se eliminan.');
 
         static::updating($cf3j_rechazar);
         static::deleting($cf3j_rechazar);

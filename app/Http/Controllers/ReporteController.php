@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\ArchivoSiatExportador;
 use App\Exports\BalanceGeneralExportador;
+use App\Exports\EstadoCuentaExportador;
 use App\Exports\EstadoResultadosExportador;
 use App\Exports\EvolucionPatrimonioExportador;
 use App\Exports\FlujoEfectivoExportador;
@@ -12,10 +13,13 @@ use App\Exports\LibroDiarioExportador;
 use App\Exports\LibroMayorExportador;
 use App\Exports\SumasYSaldosExportador;
 use App\Http\Controllers\Concerns\PaginaListados;
+use App\Http\Requests\CuentasEstadoCuentaRequest;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
+use App\Models\CuentaEstadoCuenta;
 use App\Models\Gestion;
 use App\Reportes\BalanceGeneral;
+use App\Reportes\EstadoCuenta;
 use App\Reportes\EstadoResultados;
 use App\Reportes\EstadosFinancieros;
 use App\Reportes\EvolucionPatrimonio;
@@ -25,10 +29,14 @@ use App\Reportes\LibroMayor;
 use App\Reportes\Periodo;
 use App\Reportes\SumasYSaldos;
 use App\Support\Montos;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
@@ -50,7 +58,9 @@ class ReporteController extends Controller implements HasMiddleware
             new Middleware('permission:reportes.evolucion_patrimonio', only: ['evolucionPatrimonio', 'exportarEvolucionPatrimonio']),
             new Middleware('permission:reportes.flujo_efectivo', only: ['flujoEfectivo', 'exportarFlujoEfectivo']),
             new Middleware('permission:reportes.archivo_siat', only: ['archivoSiat', 'exportarArchivoSiat']),
-            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados', 'exportarEvolucionPatrimonio', 'exportarFlujoEfectivo', 'exportarArchivoSiat']),
+            new Middleware('permission:reportes.estado_cuenta', only: ['estadoCuenta', 'exportarEstadoCuenta', 'guardarCuentasEstadoCuenta']),
+            new Middleware('permission:reportes.estado_cuenta_cuentas', only: ['guardarCuentasEstadoCuenta']),
+            new Middleware('permission:reportes.exportar', only: ['exportarLibroDiario', 'exportarLibroMayor', 'exportarSumasYSaldos', 'exportarBalanceGeneral', 'exportarEstadoResultados', 'exportarEvolucionPatrimonio', 'exportarFlujoEfectivo', 'exportarArchivoSiat', 'exportarEstadoCuenta']),
         ];
     }
 
@@ -398,6 +408,86 @@ class ReporteController extends Controller implements HasMiddleware
             'fechaMinima' => Periodo::fechaMinima()->toDateString(),
             'fechaMaxima' => Periodo::fechaMaxima()->toDateString(),
         ];
+    }
+
+    // Estado de Cuenta en pantalla: lo que se debe a la empresa al cierre de un mes, por cuenta
+    public function estadoCuenta(Request $cf3j_peticion): Response
+    {
+        $cf3j_estado = $this->estadoDeCuenta($cf3j_peticion);
+        $cf3j_corte = $cf3j_estado->periodo->hasta;
+
+        return Inertia::render('reportes/EstadoCuenta', [
+            'bloques' => $cf3j_estado->bloques()->map(fn (array $cf3j_bloque) => [
+                ...$cf3j_bloque,
+                'filas' => $cf3j_bloque['filas']->map(fn (array $cf3j_fila) => [...$cf3j_fila, 'saldo' => Montos::mostrar($cf3j_fila['saldo'])]),
+                'total' => Montos::mostrar($cf3j_bloque['total']),
+                'mayor' => Montos::mostrar($cf3j_bloque['mayor']),
+                'diferencia' => $cf3j_bloque['diferencia'] === 0 ? null : Montos::mostrar($cf3j_bloque['diferencia']),
+            ]),
+            'descripcion' => $cf3j_estado->periodo->textoCorte(),
+            'avisos' => $cf3j_estado->avisos(),
+            'sinEnlazar' => $cf3j_estado->sinEnlazar(),
+            'filtros' => ['gestion' => $cf3j_corte->year, 'mes' => $cf3j_corte->month, 'cuentas' => $cf3j_estado->cuentas->pluck('id')],
+            'gestiones' => $this->gestionesVisibles(),
+            // En la gestión en curso, solo los meses transcurridos
+            'meses' => array_slice(Comprobante::MESES, 0, $cf3j_corte->year === Gestion::anioActual() ? now()->month : 12, true),
+            'desde' => $cf3j_estado->periodo->desde->toDateString(),
+            'hasta' => $cf3j_corte->toDateString(),
+            // Las de la lista del reporte; y todas las que se pueden elegir, con las que ya estaban
+            'cuentas' => $this->opcionesCuentas(CuentaEstadoCuenta::cuentas()),
+            'elegibles' => $this->opcionesCuentas(CuentaEstadoCuenta::elegibles()->get()->merge(CuentaEstadoCuenta::cuentas())->sortBy('codigo_cuenta')->values()),
+        ]);
+    }
+
+    // Descarga el Estado de Cuenta con el mismo mes y las mismas cuentas de la pantalla
+    public function exportarEstadoCuenta(Request $cf3j_peticion, string $formato): RespuestaHttp
+    {
+        $cf3j_exportador = new EstadoCuentaExportador($this->estadoDeCuenta($cf3j_peticion));
+
+        if ($formato === 'pdf' && ($cf3j_error = $cf3j_exportador->errorPdf())) {
+            Inertia::flash('error', $cf3j_error);
+
+            return to_route('reportes.estado_cuenta', $cf3j_peticion->query());
+        }
+
+        return $formato === 'pdf' ? $cf3j_exportador->pdf() : $cf3j_exportador->excel();
+    }
+
+    // Guarda las cuentas del Estado de Cuenta; quitar una no borra sus deudas
+    public function guardarCuentasEstadoCuenta(CuentasEstadoCuentaRequest $cf3j_peticion): RedirectResponse
+    {
+        DB::transaction(function () use ($cf3j_peticion) {
+            CuentaEstadoCuenta::query()->delete();
+            CuentaEstadoCuenta::query()->insert(array_map(fn ($cf3j_id) => ['cuenta_id' => (int) $cf3j_id], $cf3j_peticion->validated('cuentas')));
+        });
+        Inertia::flash('success', 'Cuentas del Estado de Cuenta actualizadas.');
+
+        // Sin ?cuentas=, para que salgan todas las de la lista nueva
+        return to_route('reportes.estado_cuenta', array_filter($cf3j_peticion->only(['gestion', 'mes']), is_scalar(...)));
+    }
+
+    // Estado de Cuenta según la dirección: ?gestion=, ?mes= y ?cuentas=1,2 (por defecto, el mes actual y toda la lista)
+    private function estadoDeCuenta(Request $cf3j_peticion): EstadoCuenta
+    {
+        $cf3j_anio = (int) $this->textoFiltro($cf3j_peticion, 'gestion');
+        $cf3j_anio = Gestion::esVisible($cf3j_anio) ? $cf3j_anio : Gestion::anioActual();
+        $cf3j_ultimoMes = $cf3j_anio === Gestion::anioActual() ? now()->month : 12;
+        $cf3j_mes = (int) $this->textoFiltro($cf3j_peticion, 'mes');
+        $cf3j_mes = $cf3j_mes >= 1 && $cf3j_mes <= $cf3j_ultimoMes ? $cf3j_mes : $cf3j_ultimoMes;
+
+        $cf3j_lista = CuentaEstadoCuenta::cuentas();
+        $cf3j_elegidas = $cf3j_lista->only(array_map(intval(...), explode(',', $this->textoFiltro($cf3j_peticion, 'cuentas'))));
+
+        return new EstadoCuenta(
+            Periodo::alCorte(Carbon::create($cf3j_anio, $cf3j_mes, 1)->endOfMonth()->toDateString()),
+            ($cf3j_elegidas->isEmpty() ? $cf3j_lista : $cf3j_elegidas)->values(),
+        );
+    }
+
+    // Cuentas como opciones de la pantalla
+    private function opcionesCuentas(Collection $cf3j_cuentas): Collection
+    {
+        return $cf3j_cuentas->map(fn (Cuenta $cf3j_cuenta) => ['id' => $cf3j_cuenta->id, 'codigo' => $cf3j_cuenta->codigo_cuenta, 'nombre' => $cf3j_cuenta->nombre_cuenta]);
     }
 
     // Libro Diario según los filtros de la dirección

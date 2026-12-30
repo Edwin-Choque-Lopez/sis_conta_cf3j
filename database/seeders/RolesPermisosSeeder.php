@@ -14,21 +14,22 @@ class RolesPermisosSeeder extends Seeder
     // Permisos por módulo: el nombre final es "modulo.accion"
     private const PERMISOS = [
         'comprobantes_escaneados' => ['ver', 'ver_historial', 'subir', 'reemplazar'],
-        'auditoria' => ['ver', 'exportar'],
+        'seguimiento' => ['ver', 'exportar'],
         'comprobantes' => ['ver', 'crear', 'copiar', 'editar', 'anular', 'imprimir'],
         'cotizaciones' => ['ver', 'crear', 'editar'],
         'documentos_identidad' => ['ver', 'subir', 'reemplazar', 'descargar'],
         'documentos_generales' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
+        'partidas' => ['ver', 'crear', 'editar', 'eliminar', 'cobrar'],
         'personal' => ['ver', 'crear', 'editar', 'desactivar'],
         'entidades' => ['ver', 'crear', 'editar', 'desactivar'],
         'gestiones' => ['ver', 'cerrar', 'reabrir'],
         'plan_cuentas' => ['ver', 'crear', 'editar', 'desactivar', 'eliminar', 'exportar'],
-        'reportes' => ['libro_diario', 'libro_mayor', 'balance_comprobacion', 'balance_general', 'estado_resultados', 'evolucion_patrimonio', 'flujo_efectivo', 'archivo_siat', 'exportar'],
+        'reportes' => ['libro_diario', 'libro_mayor', 'balance_comprobacion', 'balance_general', 'estado_resultados', 'evolucion_patrimonio', 'flujo_efectivo', 'archivo_siat', 'estado_cuenta', 'estado_cuenta_cuentas', 'exportar'],
         'usuarios' => ['ver', 'crear', 'editar', 'desactivar', 'asignar_roles', 'restablecer_password'],
     ];
 
     // Módulos de administración que el CONTADOR no maneja (el módulo Roles no tiene permisos: es solo del SUPER ADMINISTRADOR)
-    private const MODULOS_SOLO_ADMINISTRADOR = ['auditoria', 'personal', 'usuarios'];
+    private const MODULOS_SOLO_ADMINISTRADOR = ['seguimiento', 'personal', 'usuarios'];
 
     // Permisos sueltos que el CONTADOR tampoco tiene
     private const PERMISOS_SOLO_ADMINISTRADOR = ['plan_cuentas.eliminar'];

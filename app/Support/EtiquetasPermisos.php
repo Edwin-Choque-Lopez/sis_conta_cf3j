@@ -7,7 +7,7 @@ class EtiquetasPermisos
 {
     // Título y descripción de cada módulo
     public const MODULOS = [
-        'auditoria' => ['Auditoría', 'Cambios en comprobantes y gestiones'],
+        'seguimiento' => ['Seguimiento', 'Cambios en comprobantes y gestiones'],
         'comprobantes' => ['Comprobantes', 'Ingresos, egresos y traspasos'],
         'comprobantes_escaneados' => ['Comprobantes escaneados', 'PDF firmado de cada comprobante'],
         'cotizaciones' => ['Cotizaciones', 'Dólar y UFV de cada día'],
@@ -15,6 +15,7 @@ class EtiquetasPermisos
         'documentos_identidad' => ['Documentos de identidad de entidades', 'CI o NIT escaneado de cada entidad'],
         'entidades' => ['Entidades', 'Personas y empresas con las que se trabaja'],
         'gestiones' => ['Gestiones', 'Cierre y reapertura del año contable'],
+        'partidas' => ['Partidas por cobrar', 'Deudas con la empresa y sus cobros'],
         'personal' => ['Personal', 'Personas que trabajan en la empresa'],
         'plan_cuentas' => ['Plan de cuentas', 'Cuentas contables'],
         'reportes' => ['Reportes', 'Libros y estados financieros'],
@@ -23,8 +24,8 @@ class EtiquetasPermisos
 
     // Descripción de acciones que necesitan más contexto que su nombre
     public const ACCIONES = [
-        'auditoria.ver' => 'Ver quién cambió comprobantes y gestiones',
-        'auditoria.exportar' => 'Exportar (también necesita Ver)',
+        'seguimiento.ver' => 'Ver quién cambió comprobantes y gestiones',
+        'seguimiento.exportar' => 'Exportar (también necesita Ver)',
         'comprobantes.copiar' => 'Copiar (también necesita Ver y Crear)',
         'comprobantes_escaneados.ver' => 'Ver el PDF escaneado',
         'comprobantes_escaneados.subir' => 'Subir el PDF escaneado',
@@ -37,12 +38,18 @@ class EtiquetasPermisos
         'documentos_identidad.descargar' => 'Descargar un CI o NIT escaneado',
         'gestiones.cerrar' => 'Cerrar la gestión anterior',
         'gestiones.reabrir' => 'Reabrir la gestión anterior',
+        'partidas.crear' => 'Registrar deudas',
+        'partidas.editar' => 'Editar deudas',
+        'partidas.eliminar' => 'Eliminar deudas sin cobros',
+        'partidas.cobrar' => 'Registrar y quitar cobros',
         'reportes.balance_comprobacion' => 'Balance de comprobación de sumas y saldos',
         'reportes.balance_general' => 'Balance general',
         'reportes.estado_resultados' => 'Estado de resultados',
         'reportes.evolucion_patrimonio' => 'Evolución del patrimonio',
         'reportes.flujo_efectivo' => 'Flujo de efectivo',
         'reportes.archivo_siat' => 'Archivo de los estados financieros para el SIAT',
+        'reportes.estado_cuenta' => 'Estado de cuenta',
+        'reportes.estado_cuenta_cuentas' => 'Elegir las cuentas del estado de cuenta',
         'usuarios.asignar_roles' => 'Asignar roles',
         'usuarios.restablecer_password' => 'Restablecer contraseña',
     ];

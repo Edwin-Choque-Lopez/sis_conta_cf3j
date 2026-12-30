@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\CambiaEstado;
 use App\Http\Requests\StoreCuentaRequest;
 use App\Http\Requests\UpdateCuentaRequest;
 use App\Models\Cuenta;
+use App\Models\CuentaEstadoCuenta;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -294,6 +295,8 @@ class CuentaController extends Controller implements HasMiddleware
                 return 'No se puede eliminar: la cuenta tiene movimientos registrados. Puede desactivarla.';
             }
 
+            // Si estaba elegida para el Estado de Cuenta, sale de la lista
+            CuentaEstadoCuenta::query()->where('cuenta_id', $cuenta->id)->delete();
             $cuenta->delete();
 
             // Si el padre se quedó sin subcuentas vuelve a ser hoja y acepta movimientos (salvo el nivel 1 y los padres de bloque)

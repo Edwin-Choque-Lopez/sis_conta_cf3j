@@ -1,7 +1,7 @@
 <?php
 
-use App\Http\Controllers\AuditoriaController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\CobroPartidaController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\CotizacionController;
 use App\Http\Controllers\CuentaController;
@@ -11,9 +11,11 @@ use App\Http\Controllers\DocumentoIdentidadController;
 use App\Http\Controllers\EntidadController;
 use App\Http\Controllers\EscaneadoController;
 use App\Http\Controllers\GestionController;
+use App\Http\Controllers\PartidaController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RolController;
+use App\Http\Controllers\SeguimientoController;
 use App\Http\Controllers\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
@@ -69,6 +71,13 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/comprobantes/{comprobante}/escaneado/historial/{historial}', [EscaneadoController::class, 'verHistorial'])
         ->name('comprobantes.escaneado.historial');
 
+    // Partidas por cobrar (deudas) y los comprobantes que las cobran
+    Route::get('/partidas/pendientes', [PartidaController::class, 'pendientes'])->name('partidas.pendientes');
+    Route::get('/partidas/enlazar/{comprobante}', [PartidaController::class, 'enlazar'])->name('partidas.enlazar');
+    Route::post('/partidas/cobros', [CobroPartidaController::class, 'store'])->name('partidas.cobros.store');
+    Route::delete('/partidas/cobros/{cobro}', [CobroPartidaController::class, 'destroy'])->name('partidas.cobros.destroy');
+    Route::resource('partidas', PartidaController::class);
+
     // Cotizaciones del dólar y la UFV: de la API o registradas a mano (no se eliminan)
     Route::resource('cotizaciones', CotizacionController::class)
         ->only(['index', 'store', 'update'])
@@ -107,6 +116,12 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->name('reportes.flujo_efectivo.exportar');
     Route::get('/reportes/archivo-siat', [ReporteController::class, 'archivoSiat'])->name('reportes.archivo_siat');
     Route::get('/reportes/archivo-siat/exportar', [ReporteController::class, 'exportarArchivoSiat'])->name('reportes.archivo_siat.exportar');
+
+    Route::get('/reportes/estado-de-cuenta', [ReporteController::class, 'estadoCuenta'])->name('reportes.estado_cuenta');
+    Route::put('/reportes/estado-de-cuenta/cuentas', [ReporteController::class, 'guardarCuentasEstadoCuenta'])->name('reportes.estado_cuenta.cuentas');
+    Route::get('/reportes/estado-de-cuenta/exportar/{formato}', [ReporteController::class, 'exportarEstadoCuenta'])
+        ->whereIn('formato', ['xlsx', 'pdf'])
+        ->name('reportes.estado_cuenta.exportar');
 
     // Entidades: personas o empresas (no se eliminan, se desactivan)
     Route::resource('entidades', EntidadController::class)
@@ -153,12 +168,12 @@ Route::middleware(['auth', 'activo'])->group(function () {
         ->except('show')
         ->parameters(['roles' => 'rol']);
 
-    // Auditoría: solo consulta y exportación (los registros no se editan ni se eliminan)
-    Route::get('/auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
-    Route::get('/auditoria/exportar/{formato}', [AuditoriaController::class, 'exportar'])
+    // Seguimiento: solo consulta y exportación (los registros no se editan ni se eliminan)
+    Route::get('/seguimiento', [SeguimientoController::class, 'index'])->name('seguimiento.index');
+    Route::get('/seguimiento/exportar/{formato}', [SeguimientoController::class, 'exportar'])
         ->whereIn('formato', ['xlsx', 'pdf'])
-        ->name('auditoria.exportar');
-    Route::get('/auditoria/{registro}', [AuditoriaController::class, 'show'])
+        ->name('seguimiento.exportar');
+    Route::get('/seguimiento/{registro}', [SeguimientoController::class, 'show'])
         ->whereNumber('registro')
-        ->name('auditoria.show');
+        ->name('seguimiento.show');
 });

@@ -2,11 +2,11 @@
 // Ficha de un comprobante (ComprobanteController@show): solo lectura; tras guardar abre su PDF para firmarlo
 import { onMounted, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Building2, Copy, FileCheck, FileText, History, Pencil, Printer, RefreshCw, Upload, User } from 'lucide-vue-next';
+import { ArrowLeft, Ban, Building2, Copy, FileCheck, FileText, HandCoins, History, Link2, Pencil, Printer, RefreshCw, Upload, User } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ModalAnular from '@/components/comprobantes/ModalAnular.vue';
 import ModalEscaneado from '@/components/comprobantes/ModalEscaneado.vue';
-import { COLORES_ACCION_AUDITORIA } from '@/components/auditoria/acciones';
+import { COLORES_ACCION_SEGUIMIENTO } from '@/components/seguimiento/acciones';
 import { ESTILOS_TIPO } from '@/components/comprobantes/tiposComprobante';
 import { usePermission } from '@/composables/usePermission';
 
@@ -15,7 +15,8 @@ const cf3j_props = defineProps({
     tipos: { type: Object, required: true },
     monedas: { type: Object, required: true },
     abrirPdf: { type: Boolean, default: false }, // true: se acaba de guardar
-    historial: { type: Array, default: null }, // auditoría del comprobante; null sin el permiso
+    porCobrar: { type: Object, default: null }, // { deuda, cobro }: qué falta relacionar con el Estado de Cuenta; null si no usa sus cuentas
+    historial: { type: Array, default: null }, // seguimiento del comprobante; null sin el permiso
 });
 
 const { can } = usePermission();
@@ -53,6 +54,7 @@ onMounted(() => {
                 <Copy class="size-4" /> Copiar
             </Link>
             <a v-if="can('comprobantes.imprimir')" :href="cf3j_urlPdf" target="_blank" class="btn btn-outline"><Printer class="size-4" /> Imprimir</a>
+            <Link v-if="porCobrar && !porCobrar.deuda && !porCobrar.cobro" :href="route('partidas.enlazar', comprobante.id)" class="btn btn-outline"><Link2 class="size-4" /> Deudas y cobros</Link>
             <!-- Escaneado firmado: uno por comprobante; se ve y se reemplaza, o se sube si aún no existe -->
             <template v-if="comprobante.escaneado">
                 <a v-if="can('comprobantes_escaneados.ver')" :href="route('comprobantes.escaneado.ver', comprobante.id)" target="_blank" class="btn btn-outline">
@@ -79,6 +81,17 @@ onMounted(() => {
             <FileText class="size-5" />
             <span>Imprima el comprobante, hágalo firmar y guárdelo. Si el PDF no se abrió solo, use el botón.</span>
             <a :href="cf3j_urlPdf" target="_blank" class="btn btn-sm btn-primary">Abrir PDF para firmar</a>
+        </div>
+
+        <!-- Usa una cuenta del Estado de Cuenta y falta relacionarlo -->
+        <div v-if="porCobrar?.deuda || porCobrar?.cobro" role="alert" class="alert alert-warning alert-soft mb-4">
+            <HandCoins class="size-5" />
+            <span>
+                {{ porCobrar.deuda ? 'Este comprobante crea una deuda por cobrar que falta registrar.' : '' }}
+                {{ porCobrar.cobro ? 'Este comprobante cobra una deuda: falta elegir cuál.' : '' }}
+                Sin eso, el Estado de Cuenta queda incompleto.
+            </span>
+            <Link :href="route('partidas.enlazar', comprobante.id)" class="btn btn-sm btn-primary">{{ porCobrar.deuda ? 'Registrar deuda' : 'Elegir deuda' }}</Link>
         </div>
 
         <div v-if="comprobante.anulacion" role="alert" class="alert alert-error alert-soft mb-4">
@@ -207,18 +220,18 @@ onMounted(() => {
             </div>
         </div>
 
-        <!-- Historial de cambios: solo para quien ve la auditoría -->
+        <!-- Historial de cambios: solo para quien ve el seguimiento -->
         <div v-if="historial" class="card bg-base-100 border border-base-300 mt-4">
             <div class="card-body">
                 <h2 class="card-title text-base"><History class="size-4" /> Historial de cambios</h2>
-                <p v-if="!historial.length" class="text-sm text-base-content/60">Sin cambios anotados: se registró antes de tener la auditoría.</p>
+                <p v-if="!historial.length" class="text-sm text-base-content/60">Sin cambios anotados: se registró antes de tener el seguimiento.</p>
                 <ul v-else class="flex flex-col gap-2">
                     <li v-for="cf3j_registro in historial" :key="cf3j_registro.id" class="flex flex-wrap items-center gap-2 text-sm">
-                        <span class="badge badge-soft badge-sm" :class="COLORES_ACCION_AUDITORIA[cf3j_registro.accion]">{{ cf3j_registro.accion_texto }}</span>
+                        <span class="badge badge-soft badge-sm" :class="COLORES_ACCION_SEGUIMIENTO[cf3j_registro.accion]">{{ cf3j_registro.accion_texto }}</span>
                         <span>{{ cf3j_registro.usuario }}, {{ cf3j_registro.fecha_hora }}</span>
                         <span v-if="cf3j_registro.accion === 'EDITAR'" class="text-base-content/60">{{ cf3j_registro.campos.join(', ') }}</span>
                         <span v-else-if="cf3j_registro.tabla !== 'Comprobante'" class="text-base-content/60">{{ cf3j_registro.tabla }}</span>
-                        <Link :href="route('auditoria.show', cf3j_registro.id)" class="link link-primary">Ver detalle</Link>
+                        <Link :href="route('seguimiento.show', cf3j_registro.id)" class="link link-primary">Ver detalle</Link>
                     </li>
                 </ul>
             </div>

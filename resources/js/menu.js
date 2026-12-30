@@ -4,7 +4,7 @@
 // Un ítem solo se muestra si su ruta existe (Ziggy), el usuario tiene el permiso (Spatie) y, si lo indica, el rol (`rol`);
 // un grupo o un submenú sin ítems visibles no se muestra. El backend valida siempre el permiso de cada ruta.
 import {
-    BookOpen, Building2, CalendarCheck, Coins, FileText, FolderOpen, History, IdCard, LayoutDashboard, LibraryBig, Scale, ShieldCheck, Users,
+    BookOpen, Building2, ChartColumn, CalendarCheck, Coins, FileText, FolderOpen, HandCoins, History, IdCard, LayoutDashboard, LibraryBig, Scale, ShieldCheck, Users,
 } from 'lucide-vue-next';
 import { ROL_SUPER_ADMINISTRADOR } from '@/composables/usePermission';
 
@@ -21,6 +21,7 @@ export const menu = [
         items: [
             { label: 'Plan de cuentas', ruta: 'plan_cuentas.index', icono: BookOpen, permiso: 'plan_cuentas.ver' },
             { label: 'Comprobantes', ruta: 'comprobantes.index', icono: FileText, permiso: 'comprobantes.ver' },
+            { label: 'Partidas por cobrar', ruta: 'partidas.index', icono: HandCoins, permiso: 'partidas.ver' },
             { label: 'Entidades', ruta: 'entidades.index', icono: Building2, permiso: 'entidades.ver' },
             { label: 'Cotizaciones', ruta: 'cotizaciones.index', icono: Coins, permiso: 'cotizaciones.ver' },
             { label: 'Gestiones', ruta: 'gestiones.index', icono: CalendarCheck, permiso: 'gestiones.ver' },
@@ -49,6 +50,11 @@ export const menu = [
                     { label: 'Archivo para el SIAT', ruta: 'reportes.archivo_siat', permiso: 'reportes.archivo_siat' },
                 ],
             },
+            {
+                label: 'Análisis',
+                icono: ChartColumn,
+                hijos: [{ label: 'Estado de Cuenta', ruta: 'reportes.estado_cuenta', permiso: 'reportes.estado_cuenta' }],
+            },
         ],
     },
     {
@@ -57,7 +63,7 @@ export const menu = [
             { label: 'Personal', ruta: 'personal.index', icono: IdCard, permiso: 'personal.ver' },
             { label: 'Usuarios', ruta: 'usuarios.index', icono: Users, permiso: 'usuarios.ver' },
             { label: 'Roles', ruta: 'roles.index', icono: ShieldCheck, permiso: null, rol: ROL_SUPER_ADMINISTRADOR },
-            { label: 'Auditoría', ruta: 'auditoria.index', icono: History, permiso: 'auditoria.ver' },
+            { label: 'Seguimiento', ruta: 'seguimiento.index', icono: History, permiso: 'seguimiento.ver' },
         ],
     },
 ];

@@ -259,9 +259,15 @@ class Cuenta extends Model
         return $this->hasMany(DetalleComprobante::class);
     }
 
-    // ¿La cuenta se usó en algún comprobante (vigente o anulado)?
+    // Deudas por cobrar registradas en la cuenta (los saldos anteriores al sistema no tienen comprobante)
+    public function partidas(): HasMany
+    {
+        return $this->hasMany(PartidaPorCobrar::class);
+    }
+
+    // ¿La cuenta se usó en algún comprobante (vigente o anulado) o tiene deudas por cobrar?
     public function tieneMovimientos(): bool
     {
-        return $this->detalles()->exists();
+        return $this->detalles()->exists() || $this->partidas()->exists();
     }
 }

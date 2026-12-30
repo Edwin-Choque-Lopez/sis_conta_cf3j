@@ -1,5 +1,5 @@
 <script setup>
-// Auditoría (AuditoriaController@index): quién cambió los comprobantes y las gestiones. Solo consulta
+// Seguimiento (SeguimientoController@index): quién cambió los comprobantes y las gestiones. Solo consulta
 import { computed, reactive } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Eye } from 'lucide-vue-next';
@@ -7,7 +7,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import BotonExportar from '@/components/ui/BotonExportar.vue';
 import CampoBusqueda from '@/components/ui/CampoBusqueda.vue';
 import Paginacion from '@/components/ui/Paginacion.vue';
-import { COLORES_ACCION_AUDITORIA } from '@/components/auditoria/acciones';
+import { COLORES_ACCION_SEGUIMIENTO } from '@/components/seguimiento/acciones';
 import { usePermission } from '@/composables/usePermission';
 import { COLORES_ACCION } from '@/utils/coloresAcciones';
 
@@ -37,7 +37,7 @@ const parametros = (cf3j_valores) =>
     Object.fromEntries(Object.entries(cf3j_valores).filter(([cf3j_clave, cf3j_valor]) => cf3j_valor && !(cf3j_clave === 'modulo' && cf3j_valor === cf3j_props.moduloDefecto)));
 
 const filtrar = () => {
-    router.get(route('auditoria.index'), parametros(cf3j_filtros), { preserveState: true, preserveScroll: true, replace: true });
+    router.get(route('seguimiento.index'), parametros(cf3j_filtros), { preserveState: true, preserveScroll: true, replace: true });
 };
 
 // Se exporta lo que se ve: los filtros ya aplicados, sin la paginación
@@ -52,9 +52,9 @@ const resumenCampos = (cf3j_registro) => {
 </script>
 
 <template>
-    <AppLayout titulo="Auditoría" subtitulo="Quién cambió los comprobantes y las gestiones">
+    <AppLayout titulo="Seguimiento" subtitulo="Quién cambió los comprobantes y las gestiones">
         <template #acciones>
-            <BotonExportar v-if="can('auditoria.exportar')" ruta="auditoria.exportar" :parametros="cf3j_parametrosExportar" :formatos="['xlsx', 'pdf']" />
+            <BotonExportar v-if="can('seguimiento.exportar')" ruta="seguimiento.exportar" :parametros="cf3j_parametrosExportar" :formatos="['xlsx', 'pdf']" />
         </template>
 
         <div class="card bg-base-100 border border-base-300">
@@ -101,7 +101,7 @@ const resumenCampos = (cf3j_registro) => {
                                 <td class="whitespace-nowrap">{{ cf3j_registro.fecha_hora }}</td>
                                 <td>{{ cf3j_registro.usuario }}</td>
                                 <td>
-                                    <span class="badge badge-soft badge-sm whitespace-nowrap" :class="COLORES_ACCION_AUDITORIA[cf3j_registro.accion]">{{ cf3j_registro.accion_texto }}</span>
+                                    <span class="badge badge-soft badge-sm whitespace-nowrap" :class="COLORES_ACCION_SEGUIMIENTO[cf3j_registro.accion]">{{ cf3j_registro.accion_texto }}</span>
                                 </td>
                                 <td>
                                     <span class="font-medium">{{ cf3j_registro.referencia }}</span>
@@ -111,7 +111,7 @@ const resumenCampos = (cf3j_registro) => {
                                 </td>
                                 <td class="max-w-md">{{ resumenCampos(cf3j_registro) || '—' }}</td>
                                 <td class="text-right">
-                                    <Link :href="route('auditoria.show', cf3j_registro.id)" class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.ver" title="Ver antes y después">
+                                    <Link :href="route('seguimiento.show', cf3j_registro.id)" class="btn btn-ghost btn-sm btn-square" :class="COLORES_ACCION.ver" title="Ver antes y después">
                                         <Eye class="size-4" />
                                     </Link>
                                 </td>

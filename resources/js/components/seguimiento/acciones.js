@@ -1,5 +1,5 @@
-// Color de la insignia de cada acción de la auditoría (colores semánticos de daisyUI)
-export const COLORES_ACCION_AUDITORIA = {
+// Color de la insignia de cada acción del seguimiento (colores semánticos de daisyUI)
+export const COLORES_ACCION_SEGUIMIENTO = {
     CREAR: 'badge-success',
     EDITAR: 'badge-warning',
     ANULAR: 'badge-error',

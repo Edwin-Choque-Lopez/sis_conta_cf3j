@@ -247,7 +247,7 @@ test('volver a sembrar los permisos respeta lo que se cambió en el rol CONTADOR
     $cf3j_contador = Role::findByName(Usuario::ROL_CONTADOR);
     expect($cf3j_contador->hasPermissionTo('comprobantes.anular'))->toBeFalse()
         ->and($cf3j_contador->hasPermissionTo('reportes.exportar'))->toBeTrue()
-        ->and($cf3j_contador->permissions()->count())->toBe(42);
+        ->and($cf3j_contador->permissions()->count())->toBe(49);
 });
 
 test('desactivar desde una pantalla antigua no vuelve a activar', function (string $cf3j_ruta) {

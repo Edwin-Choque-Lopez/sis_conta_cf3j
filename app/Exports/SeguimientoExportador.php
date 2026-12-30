@@ -3,9 +3,9 @@
 namespace App\Exports;
 
 use App\Exports\Concerns\FormatoReporte;
-use App\Models\AuditoriaRegistro;
+use App\Models\SeguimientoRegistro;
 use App\Models\Usuario;
-use App\Support\Auditoria;
+use App\Support\Seguimiento;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,8 +18,8 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-// Exporta la auditoría filtrada a Excel (una fila por campo que cambió, para filtrar) y a PDF (agrupada por acción, para imprimir)
-class AuditoriaExportador
+// Exporta el seguimiento filtrado a Excel (una fila por campo que cambió, para filtrar) y a PDF (agrupada por acción, para imprimir)
+class SeguimientoExportador
 {
     use FormatoReporte;
 
@@ -71,8 +71,8 @@ class AuditoriaExportador
         $this->prepararReporteLargo();
 
         $cf3j_libro = new Spreadsheet;
-        $cf3j_hoja = $cf3j_libro->getActiveSheet()->setTitle('Auditoría');
-        $this->encabezadoExcel($cf3j_hoja, 'AUDITORÍA — '.$this->descripcion());
+        $cf3j_hoja = $cf3j_libro->getActiveSheet()->setTitle('Seguimiento');
+        $this->encabezadoExcel($cf3j_hoja, 'SEGUIMIENTO — '.$this->descripcion());
         $this->titulosExcel($cf3j_hoja, array_keys(self::COLUMNAS), self::FILA_TITULOS, 'J');
 
         $cf3j_primeraFila = self::FILA_TITULOS + 1;
@@ -116,11 +116,11 @@ class AuditoriaExportador
             $cf3j_acciones[] = [...$cf3j_accion, 'filas' => array_merge(...array_map($this->partirFila(...), $cf3j_accion['filas']))];
         }
 
-        $cf3j_pdf = Pdf::loadView('pdf.auditoria', [
+        $cf3j_pdf = Pdf::loadView('pdf.seguimiento', [
             'cf3j_acciones' => $cf3j_acciones,
             'cf3j_empresa' => config('empresa'),
             'cf3j_logo' => $this->logoBase64(),
-            'cf3j_tituloReporte' => 'AUDITORÍA',
+            'cf3j_tituloReporte' => 'SEGUIMIENTO',
             'cf3j_subtitulo' => $this->descripcion(),
             'cf3j_fecha' => now()->format('d/m/Y H:i'),
             'cf3j_detalle' => count($cf3j_acciones) === 1 ? '1 acción' : count($cf3j_acciones).' acciones',
@@ -135,7 +135,7 @@ class AuditoriaExportador
     // Registros que cumplen los filtros
     private function consulta(): Builder
     {
-        return AuditoriaRegistro::query()->filtrar($this->filtros);
+        return SeguimientoRegistro::query()->filtrar($this->filtros);
     }
 
     // Acciones del más reciente al más antiguo, leídas por partes para no cargar todo a la vez
@@ -146,8 +146,8 @@ class AuditoriaExportador
                 'fecha_hora' => $cf3j_registro->fecha_hora,
                 'usuario' => $cf3j_registro->nombreUsuario(),
                 'ip' => $cf3j_registro->ip_address,
-                'accion' => Auditoria::ACCIONES[$cf3j_registro->accion] ?? $cf3j_registro->accion,
-                'tabla' => Auditoria::TABLAS[$cf3j_registro->tabla_afectada] ?? $cf3j_registro->tabla_afectada,
+                'accion' => Seguimiento::ACCIONES[$cf3j_registro->accion] ?? $cf3j_registro->accion,
+                'tabla' => Seguimiento::TABLAS[$cf3j_registro->tabla_afectada] ?? $cf3j_registro->tabla_afectada,
                 'referencia' => $cf3j_registro->referencia,
                 'titulo' => $cf3j_registro->titulo(),
                 'motivo' => $cf3j_registro->motivo,
@@ -178,10 +178,10 @@ class AuditoriaExportador
         [$cf3j_desde, $cf3j_hasta] = [$cf3j_fecha('desde'), $cf3j_fecha('hasta')];
 
         return implode(' · ', array_filter([
-            Auditoria::MODULOS[$this->filtros['modulo']]['etiqueta'],
+            Seguimiento::MODULOS[$this->filtros['modulo']]['etiqueta'],
             trim(($cf3j_desde ? "Desde el {$cf3j_desde}" : '').($cf3j_hasta ? ($cf3j_desde ? ' hasta el ' : 'Hasta el ').$cf3j_hasta : '')),
             $this->filtros['usuario'] === '' ? null : 'Usuario: '.$this->nombreUsuario($this->filtros['usuario']),
-            $this->filtros['accion'] === '' ? null : 'Acción: '.Auditoria::ACCIONES[$this->filtros['accion']],
+            $this->filtros['accion'] === '' ? null : 'Acción: '.Seguimiento::ACCIONES[$this->filtros['accion']],
             $this->filtros['buscar'] === '' ? null : "Búsqueda: {$this->filtros['buscar']}",
         ]));
     }
@@ -189,16 +189,16 @@ class AuditoriaExportador
     // Nombre del usuario del filtro
     private function nombreUsuario(string $cf3j_valor): string
     {
-        if ($cf3j_valor === AuditoriaRegistro::FILTRO_SISTEMA) {
+        if ($cf3j_valor === SeguimientoRegistro::FILTRO_SISTEMA) {
             return 'Sistema';
         }
 
         return Usuario::query()->with('personal')->find($cf3j_valor)?->nombreVisible() ?? 'desconocido';
     }
 
-    // auditoria-comprobantes-20261229.pdf
+    // seguimiento-comprobantes-20261229.pdf
     private function nombreArchivo(string $cf3j_extension): string
     {
-        return 'auditoria-'.str_replace('_', '-', $this->filtros['modulo']).'-'.now()->format('Ymd').".{$cf3j_extension}";
+        return 'seguimiento-'.str_replace('_', '-', $this->filtros['modulo']).'-'.now()->format('Ymd').".{$cf3j_extension}";
     }
 }
