@@ -7,7 +7,6 @@ use App\Http\Controllers\Concerns\PaginaListados;
 use App\Http\Requests\StoreDocumentoGeneralRequest;
 use App\Http\Requests\UpdateDocumentoGeneralRequest;
 use App\Models\DocumentoGeneral;
-use App\Models\Usuario;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -21,7 +20,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 
-// Documentos generales (contratos, órdenes de servicio y solicitudes): cada usuario ve y administra los suyos
+// Documentos generales (contratos, órdenes de servicio y solicitudes): son de todos; lo que hace cada usuario depende solo de sus permisos
 class DocumentoGeneralController extends Controller implements HasMiddleware
 {
     use GuardaArchivos, PaginaListados;
@@ -44,7 +43,6 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
     // Listado con búsqueda en todos los datos, filtros por tipo y fecha de subida, y paginación
     public function index(Request $cf3j_peticion): Response
     {
-        $cf3j_usuario = $cf3j_peticion->user();
         $cf3j_filtros = [
             'buscar' => $this->textoFiltro($cf3j_peticion, 'buscar'),
             'tipo' => $this->textoFiltro($cf3j_peticion, 'tipo'),
@@ -54,7 +52,6 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
         ];
 
         $cf3j_documentos = DocumentoGeneral::query()
-            ->visiblesPara($cf3j_usuario)
             ->when($cf3j_filtros['buscar'] !== '', fn ($cf3j_consulta) => $cf3j_consulta->buscar($cf3j_filtros['buscar']))
             ->when(array_key_exists($cf3j_filtros['tipo'], DocumentoGeneral::TIPOS), fn ($cf3j_consulta) => $cf3j_consulta->where('tipo', $cf3j_filtros['tipo']))
             ->when($cf3j_filtros['desde'], fn ($cf3j_consulta, $cf3j_desde) => $cf3j_consulta->where('subido_en', '>=', $cf3j_desde.' 00:00:00'))
@@ -63,13 +60,12 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
             ->orderByDesc('id')
             ->paginate($this->porPagina($cf3j_peticion))
             ->withQueryString()
-            ->through(fn (DocumentoGeneral $cf3j_documento) => $this->resumen($cf3j_documento, $cf3j_usuario));
+            ->through(fn (DocumentoGeneral $cf3j_documento) => $this->resumen($cf3j_documento));
 
         return Inertia::render('documentos_generales/Index', [
             'documentos' => $cf3j_documentos,
             'filtros' => $cf3j_filtros,
             'tipos' => DocumentoGeneral::TIPOS,
-            'veTodos' => $cf3j_usuario->can('documentos_generales.ver_todos'),
         ]);
     }
 
@@ -102,20 +98,16 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
     }
 
     // Ficha del documento con todos sus datos
-    public function show(Request $cf3j_peticion, DocumentoGeneral $documento): Response
+    public function show(DocumentoGeneral $documento): Response
     {
-        $this->verificarAcceso($cf3j_peticion, $documento);
-
         return Inertia::render('documentos_generales/Show', [
-            'documento' => $this->resumen($documento, $cf3j_peticion->user()),
+            'documento' => $this->resumen($documento),
             'tipos' => DocumentoGeneral::TIPOS,
         ]);
     }
 
-    public function edit(Request $cf3j_peticion, DocumentoGeneral $documento): Response
+    public function edit(DocumentoGeneral $documento): Response
     {
-        $this->verificarAcceso($cf3j_peticion, $documento, true);
-
         return Inertia::render('documentos_generales/Edit', [
             'documento' => [
                 ...$documento->only(['id', 'tipo', 'codigo', 'referencia', 'razon_social']),
@@ -159,10 +151,8 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
     }
 
     // Elimina el documento y su PDF, sin recuperación
-    public function destroy(Request $cf3j_peticion, DocumentoGeneral $documento): RedirectResponse
+    public function destroy(DocumentoGeneral $documento): RedirectResponse
     {
-        $this->verificarAcceso($cf3j_peticion, $documento, true);
-
         // Se bloquea antes de leer la ruta, por si otro usuario está cambiando el PDF
         $cf3j_ruta = DB::transaction(function () use ($documento) {
             $cf3j_documento = DocumentoGeneral::query()->lockForUpdate()->findOrFail($documento->id);
@@ -178,22 +168,20 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
     }
 
     // Muestra el PDF en el navegador
-    public function ver(Request $cf3j_peticion, DocumentoGeneral $documento): RespuestaHttp
+    public function ver(DocumentoGeneral $documento): RespuestaHttp
     {
-        return $this->responder($cf3j_peticion, $documento, 'inline');
+        return $this->responder($documento, 'inline');
     }
 
     // Descarga el PDF
-    public function descargar(Request $cf3j_peticion, DocumentoGeneral $documento): RespuestaHttp
+    public function descargar(DocumentoGeneral $documento): RespuestaHttp
     {
-        return $this->responder($cf3j_peticion, $documento, 'attachment');
+        return $this->responder($documento, 'attachment');
     }
 
     // Respuesta con el PDF (inline o attachment) o regreso a la ficha si el archivo se perdió
-    private function responder(Request $cf3j_peticion, DocumentoGeneral $cf3j_documento, string $cf3j_disposicion): RespuestaHttp
+    private function responder(DocumentoGeneral $cf3j_documento, string $cf3j_disposicion): RespuestaHttp
     {
-        $this->verificarAcceso($cf3j_peticion, $cf3j_documento);
-
         if (! Storage::disk(DocumentoGeneral::DISCO)->exists($cf3j_documento->ruta_archivo)) {
             Inertia::flash('error', self::ERROR_ARCHIVO_PERDIDO);
 
@@ -208,22 +196,14 @@ class DocumentoGeneralController extends Controller implements HasMiddleware
         ], $cf3j_disposicion);
     }
 
-    // Un documento ajeno responde 404 si no se puede ver y 403 si solo se puede ver
-    private function verificarAcceso(Request $cf3j_peticion, DocumentoGeneral $cf3j_documento, bool $cf3j_administrar = false): void
-    {
-        abort_unless($cf3j_documento->puedeVerlo($cf3j_peticion->user()), 404);
-        abort_if($cf3j_administrar && ! $cf3j_documento->puedeAdministrarlo($cf3j_peticion->user()), 403);
-    }
-
-    // Datos del documento para el listado y la ficha; "administrable" muestra los botones Editar y Eliminar
-    private function resumen(DocumentoGeneral $cf3j_documento, Usuario $cf3j_usuario): array
+    // Datos del documento para el listado y la ficha
+    private function resumen(DocumentoGeneral $cf3j_documento): array
     {
         return [
             ...$cf3j_documento->only(['id', 'tipo', 'codigo', 'referencia', 'razon_social']),
             'titulo' => $cf3j_documento->titulo(),
             'subido_en' => $cf3j_documento->subido_en->format('d/m/Y H:i'),
             'subido_por' => $cf3j_documento->usuario->personal->nombre_completo,
-            'administrable' => $cf3j_documento->puedeAdministrarlo($cf3j_usuario),
         ];
     }
 

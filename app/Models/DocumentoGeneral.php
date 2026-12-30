@@ -97,26 +97,6 @@ class DocumentoGeneral extends Model
         return $this->referencia ?? $this->nombreTipo().' '.($this->codigo ?? $this->razon_social);
     }
 
-    // ¿Puede verlo? Quien lo subió o quien tiene el permiso de ver todos
-    public function puedeVerlo(Usuario $cf3j_usuario): bool
-    {
-        return $this->usuario_id === $cf3j_usuario->id || $cf3j_usuario->can('documentos_generales.ver_todos');
-    }
-
-    // ¿Puede editarlo o eliminarlo? Solo quien lo subió o el súper administrador (además del permiso de cada acción)
-    public function puedeAdministrarlo(Usuario $cf3j_usuario): bool
-    {
-        return $this->usuario_id === $cf3j_usuario->id || $cf3j_usuario->esSuperAdministrador();
-    }
-
-    // Documentos que el usuario puede ver
-    public function scopeVisiblesPara(Builder $cf3j_consulta, Usuario $cf3j_usuario): void
-    {
-        if (! $cf3j_usuario->can('documentos_generales.ver_todos')) {
-            $cf3j_consulta->where('usuario_id', $cf3j_usuario->id);
-        }
-    }
-
     // Documentos que contienen todas las palabras, en cualquier dato y orden
     public function scopeBuscar(Builder $cf3j_consulta, string $cf3j_texto): void
     {

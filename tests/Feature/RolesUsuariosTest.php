@@ -19,9 +19,9 @@ beforeEach(function () {
 test('se crean los dos roles con sus permisos', function () {
     expect(Role::pluck('name')->sort()->values()->all())
         ->toBe([Usuario::ROL_CONTADOR, Usuario::ROL_SUPER_ADMINISTRADOR])
-        ->and(Permission::count())->toBe(64)
-        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(64)
-        ->and(Role::findByName(Usuario::ROL_CONTADOR)->permissions()->count())->toBe(50);
+        ->and(Permission::count())->toBe(56)
+        ->and(Role::findByName(Usuario::ROL_SUPER_ADMINISTRADOR)->permissions()->count())->toBe(56)
+        ->and(Role::findByName(Usuario::ROL_CONTADOR)->permissions()->count())->toBe(43);
 });
 
 test('el contador no administra usuarios, roles, personal ni auditoría', function () {
@@ -58,7 +58,7 @@ test('volver a ejecutar los seeders no duplica datos', function () {
 
     expect(Usuario::count())->toBe(2)
         ->and(Role::count())->toBe(2)
-        ->and(Permission::count())->toBe(64);
+        ->and(Permission::count())->toBe(56);
 });
 
 test('cada usuario de prueba tiene su propia contraseña', function () {
@@ -75,7 +75,7 @@ test('el seeder elimina los permisos que ya no están en la lista', function () 
     $this->seed(RolesPermisosSeeder::class);
 
     expect(Permission::where('name', 'entidades.eliminar')->exists())->toBeFalse()
-        ->and(Permission::count())->toBe(64)
+        ->and(Permission::count())->toBe(56)
         ->and(Permission::where('name', 'entidades.desactivar')->exists())->toBeTrue();
 });
 
@@ -87,4 +87,13 @@ test('el seeder quita los permisos del módulo de roles a los roles que los ten�
 
     expect(Permission::where('name', 'like', 'roles.%')->exists())->toBeFalse()
         ->and($cf3j_rolAntiguo->refresh()->permissions()->count())->toBe(0);
+});
+
+test('la vista de roles muestra los cinco permisos de documentos generales y ningún módulo descartado', function () {
+    $this->actingAs(Usuario::where('email', 'admin@campoferial3dejulio.com')->first());
+
+    $cf3j_modulos = collect($this->get(route('roles.create'))->assertOk()->viewData('page')['props']['modulos'])->keyBy('modulo');
+
+    expect(array_column($cf3j_modulos['documentos_generales']['permisos'], 'accion'))->toEqualCanonicalizing(['Ver', 'Subir', 'Editar', 'Eliminar', 'Descargar'])
+        ->and($cf3j_modulos->keys()->all())->not->toContain('activos_fijos')->not->toContain('depreciacion_activos');
 });

@@ -21,12 +21,12 @@ El esquema de base de datos aprobado (`../BdD.md`) se traslada al código módul
 | Comprobantes | Listo | `comprobantes.*` | `ComprobanteController` | `comprobantes.ver/crear/copiar/editar/anular/imprimir` |
 | Comprobantes escaneados (tabla `comprobantes_escaneados`, 1:1) | Listo | `comprobantes.escaneado.ver/subir/reemplazar` | `EscaneadoController` | `comprobantes_escaneados.ver/ver_historial/subir/reemplazar` |
 | Documentos de identidad de entidades (tabla `documentos_identidad_entidad`, 1:N) | Listo (en `entidades/Show`) | `entidades.documentos.subir/ver/descargar/reemplazar` | `DocumentoIdentidadController` | `documentos_identidad.ver/subir/reemplazar/descargar` |
-| Documentos generales (tabla `documentos_generales`: contratos, órdenes de servicio y solicitudes) | Listo | `documentos_generales.*` | `DocumentoGeneralController` | `documentos_generales.ver/ver_todos/subir/editar/eliminar/descargar` |
+| Documentos generales (tabla `documentos_generales`: contratos, órdenes de servicio y solicitudes) | Listo | `documentos_generales.*` | `DocumentoGeneralController` | `documentos_generales.ver/subir/editar/eliminar/descargar` |
 | Gestiones (tabla `gestiones`: cierre y reapertura del año contable) | Listo | `gestiones.index/cerrar/reabrir` | `GestionController` | `gestiones.ver/cerrar/reabrir` |
 | Cotizaciones (tabla `cotizaciones`: dólar y UFV de cada día) | Listo | `cotizaciones.index/store/update/obtener` | `CotizacionController` | `cotizaciones.ver/crear/editar` |
 | Reportes: Libro Diario, Libro Mayor, Balance de Sumas y Saldos, Balance General, Estado de Resultados, Evolución del Patrimonio, Flujo de Efectivo y Archivo para el SIAT (sin tabla propia) | Listos | `reportes.libro_diario`, `reportes.libro_mayor`, `reportes.sumas_y_saldos`, `reportes.balance_general`, `reportes.estado_resultados`, `reportes.evolucion_patrimonio`, `reportes.flujo_efectivo`, `reportes.archivo_siat` y su `.exportar` | `ReporteController` | `reportes.libro_diario/libro_mayor/balance_comprobacion/balance_general/estado_resultados/evolucion_patrimonio/flujo_efectivo/archivo_siat/exportar` |
 | Auditoría (tablas `auditoria_registros` y `auditoria_detalles`: quién cambió los comprobantes y las gestiones) | Listo | `auditoria.index/show/exportar` | `AuditoriaController` | `auditoria.ver/exportar` (al sembrar, solo el SUPER ADMINISTRADOR) |
-| Demás reportes, activos fijos, depreciación | Pendientes | — | — | Ya existen en `PERMISOS`; el menú los muestra solo cuando exista su ruta |
+| Demás reportes | Pendientes | — | — | El menú los muestra solo cuando exista su ruta. **No habrá módulos de activos fijos ni de depreciación** (decisión del usuario, 30/12/2026) |
 
 Comandos propios (`routes/console.php`): `gestiones:cerrar-vencidas` (cierre automático), `personas:repetidas` (lista los CI que
 están a la vez en Personal y en Entidades; solo consulta) y `comprobantes:desordenados` (fechas que no siguen el orden del número; solo consulta).
@@ -337,10 +337,9 @@ manuales `.odt` y el diccionario de datos deben actualizarse, o actualízalos si
 - `titulo()` nombra el documento: la referencia o, si falta, el tipo con su código o razón social. No se guarda la fecha del documento: el filtro usa `subido_en`.
 - **Búsqueda:** `texto_busqueda` reúne todos los datos sin tildes y en minúsculas; lo arma el modelo en `saving` (no uses `update()` masivo, que no lo
   dispara). `scopeBuscar()` exige todas las palabras con `like '%…%'`, por eso no lleva índice. Los filtros usan (`tipo`, `codigo`) y `subido_en`.
-- **Acceso:** `ver` muestra solo los que subió el usuario y `ver_todos` (solo del SUPER ADMINISTRADOR al sembrar; se otorga en Roles), los de todos.
-  Editar y eliminar, solo los propios, aunque se tenga `ver_todos`; el SUPER ADMINISTRADOR administra todos (`puedeVerlo()`, `puedeAdministrarlo()`).
-  Un documento que no puede ver responde 404; uno que solo puede ver, 403 al cambiarlo. `UpdateDocumentoGeneralRequest::authorize()` lo revisa antes de validar.
-- `usuario_id` es quien lo subió y no cambia al editar. El código repetido en el mismo tipo pide confirmar; el aviso nombra el otro documento solo si se puede ver.
+- **Acceso:** los documentos son de todos (decisión de los contadores, 30/12/2026: no son sensibles). Ver, descargar, subir, editar y eliminar dependen solo
+  de su permiso, sin importar quién lo subió. `eliminar` no se da a todos: se otorga por rol en Roles.
+- `usuario_id` es quien lo subió y no cambia al editar. El código repetido en el mismo tipo pide confirmar y el aviso nombra el otro documento.
 - Solo PDF de hasta 10 MB en `storage/app/private/documentos_generales/{año}/`. Editar puede cambiar el PDF (el anterior se borra; `update` va por POST)
   y eliminar borra el registro y el archivo, sin recuperación. Una versión nueva se sube como otro documento.
 
@@ -509,7 +508,7 @@ tests/Feature/                 Pruebas Pest (una por módulo)
 - **Etiquetas de permisos:** `App\Support\EtiquetasPermisos` da el título, la descripción del módulo y el texto de cada acción
   que muestran `roles` (`RolForm`) y `usuarios/Show`; al crear un permiso, agrega aquí su texto.
 - **Permisos:** nombre `{modulo}.{accion}` (`ver`, `crear`, `editar`, `eliminar`, `desactivar` y otros especiales como
-  `activos_fijos.dar_baja`). Todo permiso nuevo va en la constante `PERMISOS` de `RolesPermisosSeeder`; el seeder
+  `comprobantes.anular`). Todo permiso nuevo va en la constante `PERMISOS` de `RolesPermisosSeeder`; el seeder
   borra los que ya no están en la lista (y a un CONTADOR que ya existe solo le agrega los nuevos, sin pisar lo que se cambió en Roles), así que renombrar uno se aplica con
   `php artisan db:seed --class=RolesPermisosSeeder` (sin `migrate:fresh`). Los módulos o permisos solo para el
   administrador van en `MODULOS_SOLO_ADMINISTRADOR` / `PERMISOS_SOLO_ADMINISTRADOR`.
@@ -654,9 +653,9 @@ composer audit && npm audit                       # fallos de seguridad conocido
 ## Datos de desarrollo
 
 Después de `php artisan migrate:fresh --seed`:
-- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 64 permisos, `Gate::before` y el módulo Roles).
-- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (50 permisos: todo menos usuarios,
-  personal, auditoría, `plan_cuentas.eliminar` y `documentos_generales.ver_todos`; tampoco entra a Roles).
+- `admin@campoferial3dejulio.com` / `admin123` → rol **SUPER ADMINISTRADOR** (los 56 permisos, `Gate::before` y el módulo Roles).
+- `contador@campoferial3dejulio.com` / `contador123` → rol **CONTADOR** (43 permisos: todo menos usuarios,
+  personal, auditoría y `plan_cuentas.eliminar`; tampoco entra a Roles).
 - Los usuarios iniciales y su personal están en la constante `USUARIOS` de `UsuariosSeeder` (contraseñas solo
   para desarrollo).
 - Los nombres de los roles están en `Usuario::ROL_SUPER_ADMINISTRADOR` / `Usuario::ROL_CONTADOR`
@@ -671,4 +670,3 @@ Después de `php artisan migrate:fresh --seed`:
   (sus capturas: `../CF3J/fuentes/capturar_auditoria.sh`).
 - `../CF3J/fuentes/tomar_capturas.sh`: `demo_datos.php` todavía usa el modelo `Empleado`, que ya no existe.
 - Contenido del dashboard y el resto de módulos.
-- Observación abierta del diccionario de datos: `vidautil` como texto.

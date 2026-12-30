@@ -14,7 +14,6 @@ const cf3j_props = defineProps({
     documentos: { type: Object, required: true }, // paginate() de Laravel
     filtros: { type: Object, default: () => ({}) },
     tipos: { type: Object, required: true },
-    veTodos: { type: Boolean, default: false },
 });
 
 const { can } = usePermission();
@@ -36,7 +35,7 @@ const filtrar = () => {
 </script>
 
 <template>
-    <AppLayout titulo="Documentos generales" :subtitulo="veTodos ? 'Contratos, órdenes de servicio y solicitudes' : 'Los documentos que usted subió'">
+    <AppLayout titulo="Documentos generales" subtitulo="Contratos, órdenes de servicio y solicitudes">
         <template #acciones>
             <Link v-if="can('documentos_generales.subir')" :href="route('documentos_generales.create')" class="btn btn-primary">
                 <Plus class="size-4" /> Subir documento
@@ -88,7 +87,7 @@ const filtrar = () => {
                                 <td>{{ cf3j_documento.razon_social }}</td>
                                 <td>
                                     {{ cf3j_documento.subido_en.split(' ')[0] }}
-                                    <span v-if="veTodos" class="block text-xs text-base-content/60">{{ cf3j_documento.subido_por }}</span>
+                                    <span class="block text-xs text-base-content/60">{{ cf3j_documento.subido_por }}</span>
                                 </td>
                                 <td>
                                     <div class="flex justify-end gap-1">
@@ -113,7 +112,7 @@ const filtrar = () => {
                                             <Download class="size-4" />
                                         </a>
                                         <Link
-                                            v-if="cf3j_documento.administrable && can('documentos_generales.editar')"
+                                            v-if="can('documentos_generales.editar')"
                                             :href="route('documentos_generales.edit', cf3j_documento.id)"
                                             class="btn btn-ghost btn-sm btn-square"
                                             :class="COLORES_ACCION.editar"
@@ -122,7 +121,7 @@ const filtrar = () => {
                                             <Pencil class="size-4" />
                                         </Link>
                                         <button
-                                            v-if="cf3j_documento.administrable && can('documentos_generales.eliminar')"
+                                            v-if="can('documentos_generales.eliminar')"
                                             type="button"
                                             class="btn btn-ghost btn-sm btn-square"
                                             :class="COLORES_ACCION.eliminar"

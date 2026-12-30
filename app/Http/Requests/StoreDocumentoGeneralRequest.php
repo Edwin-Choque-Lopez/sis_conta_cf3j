@@ -105,21 +105,15 @@ class StoreDocumentoGeneralRequest extends FormRequest
             return null;
         }
 
-        $cf3j_otros = DocumentoGeneral::query()
+        // Si hay varios, se nombra el más reciente
+        $cf3j_otro = DocumentoGeneral::query()
             ->where('tipo', $this->input('tipo'))
             ->where('codigo', $this->input('codigo'))
             ->when($this->route('documento'), fn ($cf3j_consulta, $cf3j_actual) => $cf3j_consulta->whereKeyNot($cf3j_actual->id))
-            ->orderByDesc('id')->get();
+            ->latest('id')->first();
 
-        if ($cf3j_otros->isEmpty()) {
-            return null;
-        }
-
-        // El otro documento se nombra solo si el usuario puede ver ese documento
-        $cf3j_visible = $cf3j_otros->first(fn (DocumentoGeneral $cf3j_otro) => $cf3j_otro->puedeVerlo($this->user()));
-
-        return "Ya existe un documento del tipo {$this->tipoElegido()['nombre']} con el código {$this->input('codigo')}"
-            .($cf3j_visible ? ": «{$cf3j_visible->titulo()}»" : '').'. ¿Desea guardarlo de todos modos?';
+        return $cf3j_otro === null ? null
+            : "Ya existe un documento del tipo {$cf3j_otro->nombreTipo()} con el código {$cf3j_otro->codigo}: «{$cf3j_otro->titulo()}». ¿Desea guardarlo de todos modos?";
     }
 
     // Configuración del tipo elegido; null si no es válido

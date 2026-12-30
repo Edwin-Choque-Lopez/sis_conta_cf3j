@@ -13,14 +13,12 @@ class RolesPermisosSeeder extends Seeder
 {
     // Permisos por módulo: el nombre final es "modulo.accion"
     private const PERMISOS = [
-        'activos_fijos' => ['ver', 'crear', 'editar', 'dar_baja'],
         'comprobantes_escaneados' => ['ver', 'ver_historial', 'subir', 'reemplazar'],
         'auditoria' => ['ver', 'exportar'],
         'comprobantes' => ['ver', 'crear', 'copiar', 'editar', 'anular', 'imprimir'],
         'cotizaciones' => ['ver', 'crear', 'editar'],
-        'depreciacion_activos' => ['ver', 'calcular', 'generar_comprobante'],
         'documentos_identidad' => ['ver', 'subir', 'reemplazar', 'descargar'],
-        'documentos_generales' => ['ver', 'ver_todos', 'subir', 'editar', 'eliminar', 'descargar'],
+        'documentos_generales' => ['ver', 'subir', 'editar', 'eliminar', 'descargar'],
         'personal' => ['ver', 'crear', 'editar', 'desactivar'],
         'entidades' => ['ver', 'crear', 'editar', 'desactivar'],
         'gestiones' => ['ver', 'cerrar', 'reabrir'],
@@ -33,7 +31,7 @@ class RolesPermisosSeeder extends Seeder
     private const MODULOS_SOLO_ADMINISTRADOR = ['auditoria', 'personal', 'usuarios'];
 
     // Permisos sueltos que el CONTADOR tampoco tiene
-    private const PERMISOS_SOLO_ADMINISTRADOR = ['plan_cuentas.eliminar', 'documentos_generales.ver_todos'];
+    private const PERMISOS_SOLO_ADMINISTRADOR = ['plan_cuentas.eliminar'];
 
     public function run(): void
     {

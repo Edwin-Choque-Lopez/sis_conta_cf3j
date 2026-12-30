@@ -37,10 +37,10 @@ const cf3j_datos = computed(() => {
             <a v-if="can('documentos_generales.descargar')" :href="route('documentos_generales.descargar', documento.id)" class="btn">
                 <Download class="size-4" /> Descargar
             </a>
-            <Link v-if="documento.administrable && can('documentos_generales.editar')" :href="route('documentos_generales.edit', documento.id)" class="btn">
+            <Link v-if="can('documentos_generales.editar')" :href="route('documentos_generales.edit', documento.id)" class="btn">
                 <Pencil class="size-4" /> Editar
             </Link>
-            <button v-if="documento.administrable && can('documentos_generales.eliminar')" type="button" class="btn btn-error btn-outline" @click="eliminar(documento)">
+            <button v-if="can('documentos_generales.eliminar')" type="button" class="btn btn-error btn-outline" @click="eliminar(documento)">
                 <Trash2 class="size-4" /> Eliminar
             </button>
         </template>

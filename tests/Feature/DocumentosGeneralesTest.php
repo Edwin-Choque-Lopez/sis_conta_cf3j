@@ -1,6 +1,6 @@
 <?php
 
-// Documentos generales: tipos y lo obligatorio de cada uno, búsqueda, documentos propios y ajenos, cambio de PDF y eliminación
+// Documentos generales: tipos y lo obligatorio de cada uno, búsqueda, permisos, cambio de PDF y eliminación
 
 use App\Models\DocumentoGeneral;
 use App\Models\Usuario;
@@ -71,8 +71,7 @@ test('sube un documento con su código y su razón social en mayúsculas', funct
     $this->get(route('documentos_generales.show', $cf3j_documento))
         ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->component('documentos_generales/Show')
             ->where('documento.titulo', 'Alquiler del pabellón Quirquincho')
-            ->where('documento.subido_en', '29/12/2026 10:00')
-            ->where('documento.administrable', true));
+            ->where('documento.subido_en', '29/12/2026 10:00'));
 });
 
 test('solo hay cuatro tipos, con su configuración completa', function () {
@@ -164,36 +163,37 @@ test('filtra por tipo y por la fecha de subida, con los extremos incluidos', fun
         ->and(titulosDocumentos($this, $this->contador, ['desde' => '2026-02-31']))->toHaveCount(2);
 });
 
-test('sin ver_todos cada usuario ve solo lo que subió', function () {
-    $cf3j_ajeno = subirDocumento($this, $this->admin, ['referencia' => 'Del administrador']);
-    subirDocumento($this, $this->contador, ['referencia' => 'Del contador', 'codigo' => 'OTRO-1']);
+test('cualquier usuario con los permisos ve, descarga, edita y elimina lo que subió otro', function () {
+    $cf3j_ajeno = subirDocumento($this, $this->admin);
+    $cf3j_usuario = usuarioDocumentos(['ver', 'descargar', 'editar', 'eliminar']);
 
-    expect(titulosDocumentos($this, $this->contador))->toBe(['Del contador'])
-        ->and(titulosDocumentos($this, $this->contador, ['buscar' => 'administrador']))->toBe([])
-        ->and(titulosDocumentos($this, $this->admin))->toHaveCount(2);
+    expect(titulosDocumentos($this, $cf3j_usuario))->toBe(['Alquiler del pabellón Quirquincho']);
 
-    $this->actingAs($this->contador);
-    foreach (['show', 'edit', 'ver', 'descargar'] as $cf3j_accion) {
-        $this->get(route("documentos_generales.{$cf3j_accion}", $cf3j_ajeno))->assertNotFound();
+    foreach (['show', 'ver', 'edit'] as $cf3j_accion) {
+        $this->get(route("documentos_generales.{$cf3j_accion}", $cf3j_ajeno))->assertOk();
     }
-    $this->post(route('documentos_generales.update', $cf3j_ajeno), [])->assertNotFound();
-    $this->delete(route('documentos_generales.destroy', $cf3j_ajeno))->assertNotFound();
+    $this->get(route('documentos_generales.descargar', $cf3j_ajeno))->assertOk()->assertDownload('contrato-cf3j-015-2025.pdf');
 
-    expect($cf3j_ajeno->fresh()->referencia)->toBe('Del administrador');
+    $this->post(route('documentos_generales.update', $cf3j_ajeno), datosDocumento(['referencia' => 'Corregido por otro', 'archivo' => null]))
+        ->assertSessionHasNoErrors()->assertRedirect(route('documentos_generales.show', $cf3j_ajeno));
+    expect($cf3j_ajeno->fresh()->referencia)->toBe('Corregido por otro');
+
+    $this->delete(route('documentos_generales.destroy', $cf3j_ajeno))->assertRedirect(route('documentos_generales.index'));
+    expect(DocumentoGeneral::count())->toBe(0);
 });
 
-test('ver_todos permite ver y descargar los ajenos, pero no cambiarlos', function () {
-    $cf3j_ajeno = subirDocumento($this, $this->contador);
-    $cf3j_usuario = usuarioDocumentos(['ver', 'ver_todos', 'editar', 'eliminar', 'descargar']);
+test('quien ve, descarga y sube, pero no tiene el permiso de eliminar, no elimina ni lo suyo ni lo ajeno', function () {
+    $cf3j_ajeno = subirDocumento($this, $this->admin);
+    $cf3j_usuario = usuarioDocumentos(['ver', 'descargar', 'subir']);
+    $cf3j_propio = subirDocumento($this, $cf3j_usuario, ['codigo' => 'OTRO-1']);
 
-    $this->actingAs($cf3j_usuario)->get(route('documentos_generales.show', $cf3j_ajeno))
-        ->assertInertia(fn (Assert $cf3j_pagina) => $cf3j_pagina->where('documento.administrable', false));
-    $this->get(route('documentos_generales.descargar', $cf3j_ajeno))->assertOk()->assertDownload('contrato-cf3j-015-2025.pdf');
-    $this->get(route('documentos_generales.edit', $cf3j_ajeno))->assertForbidden();
-    $this->post(route('documentos_generales.update', $cf3j_ajeno), datosDocumento())->assertForbidden();
-    $this->delete(route('documentos_generales.destroy', $cf3j_ajeno))->assertForbidden();
+    foreach ([$cf3j_ajeno, $cf3j_propio] as $cf3j_documento) {
+        $this->get(route('documentos_generales.descargar', $cf3j_documento))->assertOk();
+        $this->delete(route('documentos_generales.destroy', $cf3j_documento))->assertForbidden();
+        Storage::disk(DocumentoGeneral::DISCO)->assertExists($cf3j_documento->ruta_archivo);
+    }
 
-    expect(DocumentoGeneral::count())->toBe(1);
+    expect(DocumentoGeneral::count())->toBe(2);
 });
 
 test('cada acción exige su permiso', function () {
@@ -211,13 +211,10 @@ test('cada acción exige su permiso', function () {
     $this->actingAs(Usuario::factory()->create())->get(route('documentos_generales.index'))->assertForbidden();
 });
 
-test('avisa si el código ya existe en el mismo tipo y nombra el documento solo a quien puede verlo', function () {
+test('avisa si el código ya existe en el mismo tipo y nombra el documento', function () {
     subirDocumento($this, $this->admin);
 
     $this->actingAs($this->contador)->post(route('documentos_generales.store'), datosDocumento())->assertSessionHasErrors([
-        'confirmacion' => 'Ya existe un documento del tipo Contrato con el código CF3J-015/2025. ¿Desea guardarlo de todos modos?',
-    ]);
-    $this->actingAs($this->admin)->post(route('documentos_generales.store'), datosDocumento())->assertSessionHasErrors([
         'confirmacion' => 'Ya existe un documento del tipo Contrato con el código CF3J-015/2025: «Alquiler del pabellón Quirquincho». ¿Desea guardarlo de todos modos?',
     ]);
 

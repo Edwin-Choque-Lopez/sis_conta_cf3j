@@ -7,13 +7,11 @@ class EtiquetasPermisos
 {
     // Título y descripción de cada módulo
     public const MODULOS = [
-        'activos_fijos' => ['Activos fijos', 'Bienes de la empresa'],
         'auditoria' => ['Auditoría', 'Cambios en comprobantes y gestiones'],
         'comprobantes' => ['Comprobantes', 'Ingresos, egresos y traspasos'],
         'comprobantes_escaneados' => ['Comprobantes escaneados', 'PDF firmado de cada comprobante'],
         'cotizaciones' => ['Cotizaciones', 'Dólar y UFV de cada día'],
-        'depreciacion_activos' => ['Depreciación de activos', 'Cálculo y comprobante de depreciación'],
-        'documentos_generales' => ['Documentos generales', 'Contratos, órdenes de servicio y solicitudes'],
+        'documentos_generales' => ['Documentos generales', 'Contratos, órdenes de servicio y solicitudes (todo necesita Ver)'],
         'documentos_identidad' => ['Documentos de identidad de entidades', 'CI o NIT escaneado de cada entidad'],
         'entidades' => ['Entidades', 'Personas y empresas con las que se trabaja'],
         'gestiones' => ['Gestiones', 'Cierre y reapertura del año contable'],
@@ -33,12 +31,6 @@ class EtiquetasPermisos
         'comprobantes_escaneados.reemplazar' => 'Reemplazar el PDF escaneado',
         'comprobantes_escaneados.ver_historial' => 'Ver el historial de escaneados anteriores',
         'cotizaciones.crear' => 'Registrar a mano u obtener del BCB',
-        'documentos_generales.ver' => 'Ver solo los documentos que subió',
-        'documentos_generales.ver_todos' => 'Ver los documentos de todos (también necesita Ver)',
-        'documentos_generales.subir' => 'Subir documentos (también necesita Ver)',
-        'documentos_generales.editar' => 'Editar solo los que subió (también necesita Ver)',
-        'documentos_generales.eliminar' => 'Eliminar solo los que subió (también necesita Ver)',
-        'documentos_generales.descargar' => 'Descargar los que puede ver (también necesita Ver)',
         'documentos_identidad.ver' => 'Ver el CI o NIT escaneado',
         'documentos_identidad.subir' => 'Subir un CI o NIT escaneado',
         'documentos_identidad.reemplazar' => 'Reemplazar un CI o NIT escaneado',
